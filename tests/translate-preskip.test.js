@@ -86,7 +86,7 @@ const { remainingFor } = require(HELPER);
   nextResult = { data: [{ remaining: 5 }], error: null };
   await remainingFor('editorial', 'ja', { since: '2026-05-10' });
   const e = calls[0].args;
-  t('에디토리얼 min_done 은 40 (MIN_TRANSLATED.description)', e.p_min_done === 40, e);
+  t('에디토리얼 ja min_done 은 16 (MIN_TRANSLATED.description × CJK 0.4, 2026-11-29)', e.p_min_done === 16, e);
   t('에디토리얼 min_src 는 30 (MIN_SOURCE.editorial)', e.p_min_src === 30, e);
   t('kind 를 그대로 넘긴다', e.p_kind === 'editorial' && e.p_lang === 'ja', e);
   t('since 문자열도 그대로 넘어간다', e.p_since === '2026-05-10', e);

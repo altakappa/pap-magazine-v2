@@ -83,12 +83,17 @@ const { minDoneFor, remainingFor, MIN_TRANSLATED } = require(HELPER);
   t('예전 문턱 100 에서는 인정되지 않았다 (사고 재현)', !(80 >= 100));
   t('같은 기사 de 168자는 전에도 지금도 완료', 168 >= minDoneFor('body', 'de'));
 
-  console.log('\n=== ② 에디토리얼 description 은 손대지 않는다 ===');
-  /* ja 에디토리얼에는 16~39자 행이 178건 있다. 여기까지 낮추면 그게 통째로
-     '완료' 가 된다 — 정상인지 잘린 것인지 안 재봤으므로 건드리지 않는다. */
-  for (const l of ['ja', 'zh', 'de', 'ru', 'it']) {
+  console.log('\n=== ② 에디토리얼 description 도 CJK 는 16 (2026-11-29) ===');
+  /* 11/29 실측: ja 1~39자 207건은 전부 원본이 비어 큐 대상이 아니다.
+     원본 있는 짧은 행은 zh 1건(Internal Topography, 원문 56자 → zh 35자)뿐이고
+     그 한 건이 15분마다 다시 번역되며 '정체' 경보를 울렸다. */
+  t('ja description 은 16', minDoneFor('description', 'ja') === 16, minDoneFor('description', 'ja'));
+  t('zh description 은 16', minDoneFor('description', 'zh') === 16, minDoneFor('description', 'zh'));
+  for (const l of ['de', 'ru', 'it', 'fr', 'es']) {
     t(l + ' description 은 40 그대로', minDoneFor('description', l) === 40, minDoneFor('description', l));
   }
+  t('막고 있던 zh 35자가 이제 완료로 인정된다', 35 >= minDoneFor('description', 'zh'));
+  t('예전 문턱 40 에서는 인정되지 않았다 (사고 재현)', !(35 >= 40));
   t('기준값 자체는 안 바뀌었다', MIN_TRANSLATED.body === 100 && MIN_TRANSLATED.description === 40);
   t('모르는 필드는 40 으로 떨어진다', minDoneFor('nope', 'ja') === 40);
 
@@ -101,7 +106,7 @@ const { minDoneFor, remainingFor, MIN_TRANSLATED } = require(HELPER);
   t('잔량 조회가 de 에 100 을 넘긴다', calls[0] && calls[0].args.p_min_done === 100, calls[0] && calls[0].args);
   calls.length = 0;
   await remainingFor('editorial', 'ja');
-  t('에디토리얼 ja 는 40 (안 낮췄다)', calls[0] && calls[0].args.p_min_done === 40, calls[0] && calls[0].args);
+  t('에디토리얼 ja 는 16 (2026-11-29 description 에도 CJK 비율)', calls[0] && calls[0].args.p_min_done === 16, calls[0] && calls[0].args);
 
   const helper = fs.readFileSync(HELPER, 'utf8');
   t('큐 RPC 경로도 minDoneFor 를 쓴다',

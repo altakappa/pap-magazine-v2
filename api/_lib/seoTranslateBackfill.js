@@ -78,13 +78,27 @@ const MIN_TRANSLATED = { description: 40, body: 100 };
  *
  * 에디토리얼 description 은 **일부러 손대지 않는다.** ja 에디토리얼에는
  * 16~39자 행이 178건 있어서, 여기까지 낮추면 그게 통째로 '완료'가 된다.
- * 그 178건이 정상인지 잘린 것인지 아직 안 재봤다 — 재보고 따로 판단한다. */
+ * 그 178건이 정상인지 잘린 것인지 아직 안 재봤다 — 재보고 따로 판단한다.
+ *
+ * ─── 2026-11-29 — 재봤다. description 에도 같은 비율을 쓴다 ─────────────
+ * 사건: '번역 백필 정체' 경보. 3시간 13회 실행 전부 note 가
+ *     zh/edi:1/남0
+ * 매 실행 1건 처리, 다음 실행에 또 1건. 같은 행을 15분마다 다시 썼다:
+ *     editorial 30c53ea0 (Internal Topography), 원문 한국어 56자
+ *     → zh description 35자. 35 < 40 이라 '완료'로 안 세고 큐 맨 앞에 남았다.
+ * 2026-08-08 아티클 본문과 똑같은 poison pill 이다(원문이 짧으면 CJK 번역은
+ * 라틴 문턱을 못 넘는다).
+ * 위에 미뤄 둔 '178건' 을 실측했다(11/29): ja 에디토리얼 description 1~39자
+ * 행은 지금 207건이고 **전부 원본 description 이 비어 있다**(src NULL).
+ * 원본이 없는 행은 큐 조건(min_src 30)에 이미 걸려 대상이 아니므로, 문턱을
+ * 16(=40×0.4)으로 내려도 그 207건이 큐에서 빠지거나 '가짜 완주' 로 바뀌는
+ * 일은 없다. 원본이 있는 1~39자 행은 zh 1건(=막고 있던 그 건)뿐이다. */
 const CJK_DONE_LANGS = new Set(['ja', 'zh']);
 const CJK_DONE_RATIO = 0.4;
 function minDoneFor(doneField, lang) {
   const base = MIN_TRANSLATED[doneField] || 40;
-  /* 본문만 적용한다. description 은 위 주석의 이유로 그대로 둔다. */
-  if (doneField !== 'body' || !CJK_DONE_LANGS.has(lang)) return base;
+  /* 2026-11-29 부터 description 에도 적용한다(위 주석 끝 참조). */
+  if (!Object.prototype.hasOwnProperty.call(MIN_TRANSLATED, doneField) || !CJK_DONE_LANGS.has(lang)) return base;
   return Math.round(base * CJK_DONE_RATIO);
 }
 
