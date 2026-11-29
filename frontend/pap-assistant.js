@@ -120,16 +120,37 @@
 
   function el(id){ return document.getElementById(id); }
 
+  /* 2026-11-29 — 답이 마크다운(# 제목, **굵게**, - 목록, [글](주소))으로 오는데 글자 그대로 찍혀
+     손님 화면에 '#', '**' 가 보였다(실측: 영어 답 첫 줄 "# PAP Membership"). 아주 작은 변환기.
+     순서가 안전의 핵심이다: ① 전부 이스케이프 ② 링크를 자리표시로 빼 두고 ③ 꾸밈 변환 ④ 링크를 되돌린다.
+     모델 출력도 신뢰 대상이 아니다 — 태그는 우리가 만든 <strong>·<a> 둘뿐이고 주소는 http(s) 만. */
+  function mdLite(text) {
+    var links = [];
+    function keep(html){ links.push(html); return '\u0000' + (links.length - 1) + '\u0000'; }
+    function anchor(u, label){ return '<a href="' + u + '" target="_blank" rel="noopener">' + label + '</a>'; }
+    var h = esc(text);
+    h = h.replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)<]+)\)/g, function (_, label, u) { return keep(anchor(u, label)); });
+    h = h.replace(/https?:\/\/[^\s<\u0000]+/g, function (u) {
+      var tail = (u.match(/[.,;:!?)]+$/) || [''])[0];   // 문장 끝 마침표·괄호는 주소가 아니다
+      var url = tail ? u.slice(0, -tail.length) : u;
+      return keep(anchor(url, url)) + tail;
+    });
+    h = h.replace(/^[ \t]*#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/gm, '<strong>$1</strong>');
+    h = h.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
+    h = h.replace(/__([^_\n]+?)__/g, '<strong>$1</strong>');
+    h = h.replace(/^[ \t]*[-*\u2022][ \t]+/gm, '\u2022 ');
+    h = h.replace(/\n{3,}/g, '\n\n');
+    h = h.replace(/\u0000(\d+)\u0000/g, function (_, i) { return links[+i]; });
+    return h;
+  }
+
   function addUser(text){
     var d = document.createElement('div'); d.className = 'pap-asst-u'; d.textContent = text;
     el('pap-asst-l').appendChild(d); scroll();
   }
   function addBot(text, sources){
     var d = document.createElement('div'); d.className = 'pap-asst-a';
-    /* 링크만 앵커로 바꾼다. 그 외 전부 이스케이프 — 모델 출력도 신뢰 대상이 아니다. */
-    d.innerHTML = esc(text).replace(/(https?:\/\/[^\s<]+)/g, function (u) {
-      return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>';
-    });
+    d.innerHTML = mdLite(text);
     el('pap-asst-l').appendChild(d);
     if (sources && sources.length) {
       var s = document.createElement('div'); s.className = 'pap-asst-s';

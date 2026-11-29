@@ -91,8 +91,8 @@ t('봇이라고 먼저 말한다 (사람인 척하지 않는다)', /bot:'/.test(
 t('9개 언어', ['ko','en','de','it','fr','es','ja','zh','ru'].every((l) => (new RegExp('\\n    ' + l + ': \\{ open:')).test(W)));
 t('막히면 사람에게 가는 길을 띄운다', /function addHuman/.test(W) && /mailto:contact@pap-magazine\.com/.test(W));
 t('상한과 그 밖의 실패를 구분해 말한다', /daily_cap/.test(W) && /t\('busy'\)/.test(W));
-t('모델 출력을 그대로 innerHTML 하지 않는다 (링크만 앵커로)',
-  /esc\(text\)\.replace\(/.test(W), '모델 출력도 신뢰 대상이 아니다');
+t('모델 출력을 그대로 innerHTML 하지 않는다 (먼저 이스케이프 후 mdLite 변환 · 2026-11-29)',
+  /var h = esc\(text\);/.test(W) && /d\.innerHTML = mdLite\(text\);/.test(W), '모델 출력도 신뢰 대상이 아니다');
 t('첫 화면을 무겁게 하지 않는다 (누를 때까지 아무것도 안 부른다)',
   !/fetch\(/.test(W.slice(0, W.indexOf('function send'))));
 t('홈에 붙어 있다', /pap-assistant\.js\?v=/.test(R('frontend/index.html')));
