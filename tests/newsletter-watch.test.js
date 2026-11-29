@@ -158,6 +158,39 @@ console.log('\n[8] 배선');
   t('회복하면 정상 알림도 보낸다', /✅ 뉴스레터 정상/.test(w));
 }
 
+console.log('\n[9] 묵은 찌꺼기로 울지 않는다 (2026-11-29)');
+{
+  /* 실측: draft 7건이 영구히 같은 알림을 울렸다. 65~201일 된 미리보기·샘플·
+     버려진 주간 draft 였다. 사람이 손쓸 일이 아니라 폐기된 것들이다. */
+  const fresh = camp({ created_at: ago(1) });
+  t('preview- 이름은 정체로 세지 않는다',
+    J([camp({ status: 'draft', name: 'preview-news-2026-09-28', created_at: ago(20) }), fresh], NOW).healthy === true);
+  t('-sample- 이름도 세지 않는다',
+    J([camp({ status: 'draft', name: 'news-weekly-sample-1778586017515', created_at: ago(20) }), fresh], NOW).healthy === true);
+  t('30일 넘은 draft 는 정체가 아니라 폐기로 본다',
+    J([camp({ status: 'draft', name: 'news-weekly-2026-06-02', created_at: ago(181) }), fresh], NOW).healthy === true);
+  /* 조용히 무시만 하면 쌓이는 걸 아무도 모른다 — 문구에는 남긴다. */
+  t('버려진 건수는 문구에 남긴다',
+    /버려진 draft 1건/.test(J([camp({ status: 'draft', name: 'x', created_at: ago(181) }), fresh], NOW).reason),
+    J([camp({ status: 'draft', name: 'x', created_at: ago(181) }), fresh], NOW).reason);
+  /* 3~30일 창 = 사람이 예약을 잊은 구간. 여기선 여전히 울어야 한다. */
+  t('3~30일 창 안이면 여전히 운다',
+    J([camp({ status: 'draft', name: 'creator-monthly-2026-10', created_at: ago(29) }), fresh], NOW).cause === 'stuck-draft');
+  t('이름이 없어도(옛 행) 세긴 센다',
+    J([camp({ status: 'draft', created_at: ago(5) }), fresh], NOW).cause === 'stuck-draft');
+}
+
+console.log('\n[10] draft 정체가 "생성 멈춤" 을 가리지 않는다');
+{
+  /* 종전 순서(draft 먼저 return)에서는 묵은 draft 가 남아 있는 동안
+     주간 크론이 완전히 죽어도 'no-new' 가 절대 뜨지 않았다. 더 치명적인
+     쪽이 가려지는 구조였다. */
+  const d = J([camp({ status: 'draft', name: 'creator-monthly-2026-10', created_at: ago(19) })], NOW);
+  t('생성 멈춤이 먼저 잡힌다', d.cause === 'no-new', d.cause);
+  t('그러면서 draft 건수도 함께 알려준다', /draft 정체도 1건/.test(d.reason), d.reason);
+  t('draft 수를 필드로도 싣는다', d.drafts === 1, JSON.stringify(d));
+}
+
 console.log('\npassed: ' + pass + '   failed: ' + fail);
 if (fail) { console.log('❌ newsletter-watch tests FAILED'); process.exit(1); }
 console.log('✅ newsletter-watch tests passed');

@@ -1803,6 +1803,10 @@ const YT_VIDEO_ALERT_KEY = 'youtube-video-health';
  */
 const NEWSLETTER_ALERT_KEY = 'nl:weekly';
 
+/* 미리보기·샘플 캠페인은 애초에 보낼 것이 아니다 — 정체로 세면 안 된다.
+   watcher 는 name 만 읽어 오므로(subject 는 select 에 없다) 이름으로 가른다. */
+const PREVIEW_RE = /(^|[-_])(preview|sample)([-_]|$)|미리보기|샘플/i;
+
 function judgeNewsletter(rows, nowMs) {
   const list = (rows || []).slice();
   if (!list.length) {
@@ -1821,21 +1825,41 @@ function judgeNewsletter(rows, nowMs) {
       reason: "'발송 완료' 인데 실제로 나간 게 0통인 캠페인 " + zeroSent.length + '건 — SMTP 설정을 의심할 것' };
   }
 
+  /* 2026-11-29 — draft 정체를 세는 기준을 좁혔다.
+     종전에는 'draft 이고 3일 넘음' 을 전부 셌다. 그래서
+       · 미리보기·샘플 (애초에 보낼 것이 아닌 것)
+       · 몇 달 전에 버려진 draft (정체가 아니라 폐기된 것)
+     까지 세어, 실측 7건(65~201일)이 영구히 같은 알림을 울렸다.
+     더 나쁜 건 아래 ①(생성 멈춤) 판정이 이 return 에 가려, 주간 크론이 죽어도
+     드러나지 않았다는 것이다. 이제 사람이 손쓸 수 있는 창만 '정체'로 본다. */
+  const STUCK_MIN_MS = 3 * 86400000;
+  const STUCK_MAX_MS = 30 * 86400000;
+  const isDraft = (r) => r.status === 'draft' && !PREVIEW_RE.test(String(r.name || ''));
+  const staleDrafts = list.filter((r) => {
+    if (!isDraft(r)) return false;
+    const age = nowMs - ms(r);
+    return age > STUCK_MIN_MS && age <= STUCK_MAX_MS;
+  });
+  const abandoned = list.filter((r) => isDraft(r) && (nowMs - ms(r)) > STUCK_MAX_MS).length;
+
+  /* ① 생성 정체 — 주간이니 10일이면 두 번 놓친 것이다.
+     draft 정체보다 먼저 본다: 아무것도 만들어지지 않는 쪽이 더 치명적이고,
+     draft 가 쌓여 있다는 이유로 이 신호가 가려지면 안 된다. */
+  if (daysSince >= 10) {
+    return { healthy: false, cause: 'no-new', daysSince, drafts: staleDrafts.length,
+      reason: '마지막 캠페인 생성이 ' + daysSince + '일 전 — 주간 크론이 두 번 이상 걸렀다'
+        + (staleDrafts.length ? ' · draft 정체도 ' + staleDrafts.length + '건' : '') };
+  }
+
   /* ② draft 정체 — 크론이 만들었는데 status 가 draft 면 영원히 안 나간다. */
-  const staleDrafts = list.filter((r) => r.status === 'draft' && (nowMs - ms(r)) > 3 * 86400000);
   if (staleDrafts.length) {
     return { healthy: false, cause: 'stuck-draft', daysSince, drafts: staleDrafts.length,
       reason: 'draft 로 3일 넘게 멈춘 캠페인 ' + staleDrafts.length + '건 — 예약해야 발송된다' };
   }
 
-  /* ① 생성 정체 — 주간이니 10일이면 두 번 놓친 것이다. */
-  if (daysSince >= 10) {
-    return { healthy: false, cause: 'no-new', daysSince,
-      reason: '마지막 캠페인 생성이 ' + daysSince + '일 전 — 주간 크론이 두 번 이상 걸렀다' };
-  }
-
   return { healthy: true, cause: null, daysSince,
-    reason: '최근 캠페인 ' + daysSince + '일 전 · draft 정체 없음' };
+    reason: '최근 캠페인 ' + daysSince + '일 전 · draft 정체 없음'
+      + (abandoned ? ' · 버려진 draft ' + abandoned + '건' : '') };
 }
 
 function buildNewsletterAlert(d, site) {
