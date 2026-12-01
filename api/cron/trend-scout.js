@@ -41,6 +41,13 @@ function parseRss(xml, source) {
   return items;
 }
 
+/** 같은 날짜 행의 남의 항목(kind 있음, 'trend' 제외)은 보존하고 스카우트 항목만 새 결과로 바꾼다. 순수 함수. */
+function isScoutItem(x) { return !x || typeof x !== 'object' || !x.kind || x.kind === 'trend'; }
+function mergeScoutItems(existingItems, scored) {
+  const others = (Array.isArray(existingItems) ? existingItems : []).filter((x) => !isScoutItem(x));
+  return others.concat(Array.isArray(scored) ? scored : []);
+}
+
 const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /* ─── 시간 예산 (2026-08-10 신설) ─────────────────────────────────────
@@ -123,7 +130,13 @@ module.exports = withCronGuard('trend-scout', async function handler(req, res) {
       }),
       signal: AbortSignal.timeout(claudeMs),
     });
-    if (!resp.ok) throw new Error('Claude ' + resp.status);
+    if (!resp.ok) {
+      /* 2026-12-01 — 'Claude 404' 한 마디로는 모델 이름 문제인지 경로 문제인지 못 가른다(11/30 실패).
+         Anthropic 오류 본문의 type·message 앞부분만 붙인다(키·토큰은 본문에 없다). */
+      let why = '';
+      try { const eb = await resp.json(); const e = (eb && eb.error) || {}; why = [e.type, e.message].filter(Boolean).join(': ').slice(0, 100); } catch (_) { /* 본문 없음 */ }
+      throw new Error('Claude ' + resp.status + (why ? ' ' + why : ''));
+    }
     const j = await resp.json();
     const block = Array.isArray(j.content) ? j.content.find((b) => b && typeof b.text === 'string') : null;
     let scored = [];
@@ -135,15 +148,31 @@ module.exports = withCronGuard('trend-scout', async function handler(req, res) {
       .filter((x) => x && x.title && typeof x.score === 'number')
       .sort((a, b) => b.score - a.score).slice(0, 12);
 
-    // 4) 저장 (KST 날짜당 1건 upsert)
+    // 4) 저장 (KST 날짜당 1행 — 같은 행을 competitor-watch·ad-candidate-scan 도 쓴다)
+    /* 2026-12-01 화요일 견고화 — 종전엔 upsert 로 items 를 통째로 갈아 끼웠다.
+       competitor-watch 는 같은 KST 날짜 행에 01:07·03:07·05:07 KST 결과를 이미 병합해 두는데,
+       06:00 KST 의 이 크론이 그걸 지우고 있었다(10/19~11/26 12회차 · 경쟁사 브리핑 약 86건 증발,
+       11/27 행 실측: competitor 항목이 22:07 UTC 부터만 남음). 이제 kind 가 붙은 남의 항목은 남기고
+       종전 스카우트 항목(kind 없음·'trend' — daily-digest-email 의 분류와 같다)만 새 결과로 바꾼다. */
     const kstDate = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-    const { error } = await supabaseAdmin.from('trend_reports')
-      .upsert({ report_date: kstDate, items: scored, model }, { onConflict: 'report_date' });
-    if (error) throw error;
+    const { data: existing, error: readErr } = await supabaseAdmin.from('trend_reports')
+      .select('id, items').eq('report_date', kstDate).maybeSingle();
+    if (readErr) throw readErr;
+    let kept = 0;
+    if (existing) {
+      const merged = mergeScoutItems(existing.items, scored);
+      kept = merged.length - scored.length;
+      const { error } = await supabaseAdmin.from('trend_reports').update({ items: merged }).eq('id', existing.id);
+      if (error) throw error;
+    } else {
+      const { error } = await supabaseAdmin.from('trend_reports')
+        .insert({ report_date: kstDate, items: scored, model });
+      if (error) throw error;
+    }
 
     return res.status(200).json({
       ok: true, report_date: kstDate,
-      collected: items.length, scored: scored.length,
+      collected: items.length, scored: scored.length, kept_others: kept,
       top: scored.slice(0, 3).map((x) => x.title),
     });
   } catch (err) {
@@ -151,3 +180,6 @@ module.exports = withCronGuard('trend-scout', async function handler(req, res) {
     return res.status(500).json({ error: 'trend scout failed', detail: String(err && err.message || err).slice(0, 150) });
   }
 });
+
+module.exports.mergeScoutItems = mergeScoutItems;
+module.exports.isScoutItem = isScoutItem;
