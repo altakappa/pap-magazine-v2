@@ -7,7 +7,7 @@
  * Returns: { data: { translated: string } }
  */
 
-const { claudeModel } = require('../_lib/claudeModel');
+const { claudeModel, claudeText } = require('../_lib/claudeModel');
 const { handleCors } = require('../_lib/cors');
 const { requireAdmin } = require('../_lib/auth');
 const { rateLimit } = require('../_lib/rateLimit');
@@ -97,7 +97,7 @@ module.exports = async function handler(req, res) {
     }
 
     const result = await response.json();
-    const translated = result.content && result.content[0] && result.content[0].text;
+    const translated = claudeText(result);
 
     if (!translated) {
       return res.status(502).json({ error: 'Empty translation response' });

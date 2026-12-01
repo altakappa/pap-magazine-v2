@@ -23,7 +23,7 @@
  * 필요 환경변수: ANTHROPIC_API_KEY
  */
 
-const { claudeModel } = require('./claudeModel');
+const { claudeModel, claudeText, claudeBlockTypes } = require('./claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const { supabaseAdmin } = require('./supabase');
 
@@ -752,10 +752,14 @@ async function callClaude(prompt, maxTokens, model, timeoutMs) {
     throw new Error('Claude API 실패 (' + apiRes.status + '): ' + body.slice(0, 200));
   }
   const j = await apiRes.json();
-  return {
-    text: (j.content && j.content[0] && j.content[0].text) || '',
-    stopReason: j.stop_reason,
-  };
+  const text = claudeText(j);
+  /* 글자가 0이면 칸 종류를 남긴다. 12/01 정체 때 로그가 len=0 만 말해서
+     "모델이 빈 답을 했다" 와 "우리가 엉뚱한 칸을 읽었다" 를 못 갈랐다. */
+  if (!text) {
+    console.error('[claude] 글자 0 · stop_reason=' + j.stop_reason +
+      ' · blocks=' + claudeBlockTypes(j) + ' · model=' + model);
+  }
+  return { text, stopReason: j.stop_reason };
 }
 
 /* 배치 프롬프트 — kind 별로 다르다.

@@ -35,4 +35,34 @@ function claudeModel(preferred) {
   return RETIRED[m] || m;
 }
 
-module.exports = { claudeModel, DEFAULT_CLAUDE_MODEL, RETIRED };
+/**
+ * Messages API 응답에서 글자만 모은다 (2026-12-01 추가).
+ *
+ * 사건: 12/01 오전 새 기사 1편(저스트 메이크업 시즌2)의 영문 FAQ 와 다국어 번역이
+ * 매 회차 "응답에서 배열을 찾지 못함" 으로 멈췄다. 로그는 stop_reason=end_turn,
+ * 길이 0. 모델은 끝까지 답했는데 우리가 읽은 글자가 0이었다.
+ * 가장 유력한 원인(아직 확인 전): 호출부 9곳이 content[0].text 만 읽었다.
+ * 응답의 첫 칸이 글자 칸이 아니면(생각 칸 등) 뒤에 붙은 진짜 답을 통째로 버린다.
+ * 같은 기사가 es 번역에서는 한 번 성공했다 = 내용 문제보다 응답 모양이 회차마다
+ * 다를 가능성이 크다. 어느 쪽이든 type 이 'text' 인 칸을 전부 이어 붙이는 것이
+ * 맞는 읽기다. 상담봇(assistant/ask)은 처음부터 이렇게 읽었다.
+ * 확인 방법: 그래도 0이면 seoTranslateBackfill.callClaude 가 칸 종류를 로그에 남긴다.
+ *
+ * @param {object} json Messages API 응답 본문
+ * @returns {string} 글자 칸을 이어 붙인 문자열(없으면 '')
+ */
+function claudeText(json) {
+  const blocks = (json && Array.isArray(json.content)) ? json.content : [];
+  return blocks
+    .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
+    .map((b) => b.text)
+    .join('');
+}
+
+/** 진단용: 응답 칸의 종류 목록. 글자가 0일 때 로그에 남긴다. */
+function claudeBlockTypes(json) {
+  const blocks = (json && Array.isArray(json.content)) ? json.content : [];
+  return blocks.map((b) => (b && b.type) || '?').join(',');
+}
+
+module.exports = { claudeModel, claudeText, claudeBlockTypes, DEFAULT_CLAUDE_MODEL, RETIRED };

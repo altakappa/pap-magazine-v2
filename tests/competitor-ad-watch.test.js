@@ -101,7 +101,7 @@ function fakeDb(o) {
     { id: 2, handle: 'hypejackmag', permalink: 'https://www.instagram.com/p/M/', caption_head: '#광고 카리나 MLB', ad_tag: '#광고', ad_where: 'head', brand: 'MLB', ad_category: '패션', created_at: new Date(kst9 - 3600000).toISOString() },
   ];
   const clone = () => pending.map((p) => Object.assign({}, p));
-  const okFetch = async () => ({ ok: true, json: async () => ({ content: [{ text: '[{"i":0,"brand":"게스","category":"패션"}]' }] }) });
+  const okFetch = async () => ({ ok: true, json: async () => ({ content: [{ type: 'text', text: '[{"i":0,"brand":"게스","category":"패션"}]' }] }) });
 
   let sentText = '';
   let db = fakeDb({ pending: clone(), articles: [{ title: '구출된 카리나, MLB 커브패딩', instagram_caption: '#광고 MLB' }] });

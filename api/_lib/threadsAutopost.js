@@ -26,7 +26,7 @@
  * env: ANTHROPIC_API_KEY, ANTHROPIC_MODEL(기본 claude-sonnet-4-5) — 선택.
  */
 
-const { claudeModel } = require('./claudeModel');
+const { claudeModel, claudeText } = require('./claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const papVoice = require('./papVoice');
 
@@ -175,7 +175,7 @@ async function generateThreadsText(art, url) {
     if (!r.ok) { await reportAiResponse(r, 'threadsAutopost'); throw new Error('Claude API ' + r.status); }
     const j = await r.json();
     let raw = '';
-    try { raw = String(j.content[0].text || '').trim(); } catch (_) { throw new Error('응답 형식 이상'); }
+    try { raw = claudeText(j).trim(); } catch (_) { throw new Error('응답 형식 이상'); }
     raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
     let parsed = null;
     try { parsed = JSON.parse(raw); }

@@ -25,7 +25,7 @@
  * Rate limit: same RATE_LIMITS.api bucket.
  */
 
-const { claudeModel } = require('../../../_lib/claudeModel');
+const { claudeModel, claudeText } = require('../../../_lib/claudeModel');
 const { supabaseAdmin } = require('../../../_lib/supabase');
 const { requireAdmin } = require('../../../_lib/auth');
 const { handleCors } = require('../../../_lib/cors');
@@ -148,7 +148,7 @@ module.exports = async function handler(req, res) {
   // 5) Parse JSON array from Claude's text response.
   let raw = '';
   try {
-    raw = String(claudeJson.content[0].text || '').trim();
+    raw = claudeText(claudeJson).trim();
   } catch (_) {
     return res.status(502).json({ error: 'Claude 응답 형식이 예상과 다릅니다.' });
   }

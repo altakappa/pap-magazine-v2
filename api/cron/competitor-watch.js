@@ -24,7 +24,7 @@
  * 수동: 관리자 토큰 GET ?dry=1 (저장·핑 없이 결과만)
  */
 
-const { claudeModel } = require('../_lib/claudeModel');
+const { claudeModel, claudeText } = require('../_lib/claudeModel');
 const { bearerOk } = require('../_lib/secretCompare');
 const { supabaseAdmin } = require('../_lib/supabase');
 const { requireAdmin } = require('../_lib/auth');
@@ -194,7 +194,7 @@ module.exports = withCronGuard('competitor-watch', async function handler(req, r
       });
       if (apiRes.ok) {
         const j = await apiRes.json();
-        const text = (j.content && j.content[0] && j.content[0].text) || '';
+        const text = claudeText(j);
         /* 2026-08-18 — JSON.parse 한 번이 전부라 08-16 에 통째로 죽었다
            ('Unexpected non-whitespace character after JSON at position 502').
            번역·뉴스레터가 이미 만들어 둔 복구 계단을 여기서도 쓴다 —

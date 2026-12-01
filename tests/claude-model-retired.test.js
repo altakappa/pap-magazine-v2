@@ -55,6 +55,30 @@ const badReq = users.filter(u => {
 }).map(u => u.p);
 t('require 경로가 전부 api/_lib/claudeModel 로 맞다', badReq.length === 0, badReq);
 
+console.log('\n=== ④ 응답 글자는 text 칸을 전부 읽는다 (12/01 FAQ·번역 정체) ===');
+{
+  const { claudeText, claudeBlockTypes } = require('../api/_lib/claudeModel');
+  t('첫 칸이 생각 칸이어도 답을 읽는다',
+    claudeText({ content: [{ type: 'thinking', thinking: 'x' }, { type: 'text', text: '[1]' }] }) === '[1]');
+  t('글자 칸 여러 개는 이어 붙인다',
+    claudeText({ content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] }) === 'ab');
+  t('빈 응답·이상한 모양은 빈 문자열', claudeText(null) === '' && claudeText({}) === '' && claudeText({ content: 'x' }) === '');
+  t('칸 종류 진단', claudeBlockTypes({ content: [{ type: 'thinking' }, { type: 'text' }] }) === 'thinking,text');
+  const firstOnly = [];
+  (function walk(d) {
+    for (const n of fs.readdirSync(d)) {
+      const p = path.join(d, n);
+      if (fs.statSync(p).isDirectory()) { walk(p); continue; }
+      if (!/\.js$/.test(n) || /pepperit/i.test(n)) continue; // 페퍼릿은 PAP 범위 밖
+      fs.readFileSync(p, 'utf8').split('\n').forEach((line, i) => {
+        if (/^\s*(\*|\/\/)/.test(line)) return;
+        if (/content\[0\]\s*(&&[^;]*)?\.text|content\[0\]\.text/.test(line)) firstOnly.push(p + ':' + (i + 1));
+      });
+    }
+  })(path.join(__dirname, '..', 'api'));
+  t('content[0].text 만 읽는 곳 0곳', firstOnly.length === 0, firstOnly);
+}
+
 console.log(`\npassed: ${pass}   failed: ${fail}`);
 if (fail) process.exit(1);
 console.log('✓ claude-model-retired tests passed');

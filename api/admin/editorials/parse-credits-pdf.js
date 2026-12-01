@@ -32,7 +32,7 @@
  * Rate limit: same `RATE_LIMITS.api` bucket as other admin POSTs.
  */
 
-const { claudeModel } = require('../../_lib/claudeModel');
+const { claudeModel, claudeText } = require('../../_lib/claudeModel');
 const { requireAdmin } = require('../../_lib/auth');
 const { handleCors } = require('../../_lib/cors');
 const { rateLimit, RATE_LIMITS } = require('../../_lib/rateLimit');
@@ -186,7 +186,7 @@ module.exports = async function handler(req, res) {
   // Claude messages API → first content block's text → must be JSON.
   let raw = '';
   try {
-    raw = String(claudeJson.content[0].text || '').trim();
+    raw = claudeText(claudeJson).trim();
   } catch (_) {
     return res.status(502).json({ error: 'Claude 응답이 예상 형식이 아닙니다.' });
   }

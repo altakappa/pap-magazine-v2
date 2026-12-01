@@ -19,7 +19,7 @@
  * 알림은 '누구에게 연락할지' 까지만 알려 준다. 메일·DM 발송은 사람이 한다.
  */
 
-const { claudeModel } = require('./claudeModel');
+const { claudeModel, claudeText } = require('./claudeModel');
 const { parseJsonArray } = require('./jsonRepair');
 
 const WATCH_HANDLES = [
@@ -106,7 +106,7 @@ async function extractBrands(rows, opts) {
     });
     if (!r.ok) return {};
     const j = await r.json();
-    const text = (j.content && j.content[0] && j.content[0].text) || '';
+    const text = claudeText(j);
     if (text.indexOf('[') === -1) return {};
     const parsed = parseJsonArray(text, 'competitor-ad-watch');
     const map = {};

@@ -14,7 +14,7 @@
  * 둘 다 없으면 oEmbed fallback (제한적 — caption + media url 정도만)을 시도.
  */
 
-const { claudeModel } = require('./claudeModel');
+const { claudeModel, claudeText } = require('./claudeModel');
 const papVoice = require('./papVoice');
 const { parseJsonObject } = require('./jsonRepair');
 
@@ -667,7 +667,7 @@ async function generateArticleFromPost(post, opts){
   }
   const j = await apiRes.json();
   let raw = '';
-  try { raw = String(j.content[0].text || '').trim(); }
+  try { raw = claudeText(j).trim(); }
   catch (_) { throw new Error('Claude 응답 형식 이상.'); }
   raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
   /* 2026-08-18 — JSON.parse 두 번 시도가 전부였다. 실측 실패:
