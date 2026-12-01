@@ -23,6 +23,7 @@
  *   ?revert=1&id=<article_id>    적용 취소, old_body 로 복원
  */
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('../_lib/stripHtml');
 const { reportAiFailure } = require('../_lib/aiCreditWatch');
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -95,7 +96,7 @@ const TOOL = {
 
 async function generateBody(art) {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY 환경변수 누락.');
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
   const imgs = await visionBlocks(art.gallery);
 
   const prompt = [

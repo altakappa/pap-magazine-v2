@@ -10,6 +10,7 @@
  * 결과는 반환만 하고 DB에 쓰지 않는다 — 최종 판단·기록은 기존 review 플로우.
  */
 
+const { claudeModel } = require('../../../_lib/claudeModel');
 const { supabaseAdmin } = require('../../../_lib/supabase');
 const { handleCors } = require('../../../_lib/cors');
 const { requireAdmin } = require('../../../_lib/auth');
@@ -36,7 +37,7 @@ module.exports = async function handler(req, res) {
     const subMeta = { ...sub };
     if (Array.isArray(subMeta.file_urls)) subMeta.file_urls = subMeta.file_urls.length + '개 파일 첨부';
 
-    const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+    const model = claudeModel(process.env.ANTHROPIC_MODEL);
     const resp = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },

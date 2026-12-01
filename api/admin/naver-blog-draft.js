@@ -16,6 +16,7 @@
  * 소비자: frontend/naver-blog.html (관리자 도구 페이지)
  */
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('../_lib/stripHtml');
 const { reportAiFailure } = require('../_lib/aiCreditWatch');   // AI 장애 알림 (2026-07-30)
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -128,7 +129,7 @@ function salvageDraft(text) {
 
 /* 초안 1건을 모델에서 받아온다. 실패 시 throw (호출자가 문구를 붙인다). */
 async function requestDraft(prompt, maxTokens, label) {
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
   const apiRes = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {

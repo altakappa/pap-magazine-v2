@@ -6,6 +6,7 @@
  * 데이터 분석가로서 답한다. 데이터에 없는 것은 없다고 말하도록 강제.
  */
 
+const { claudeModel } = require('./_lib/claudeModel');
 const { supabaseAdmin } = require('./_lib/supabase');
 const { handleCors } = require('./_lib/cors');
 const { requireAdmin } = require('./_lib/auth');
@@ -51,7 +52,7 @@ module.exports = async function handler(req, res) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5',
+        model: claudeModel(process.env.ANTHROPIC_MODEL),
         max_tokens: 800,
         system: 'PAP 매거진(인스타그램 중심 패션·뷰티·컬쳐 매거진)의 데이터 분석가. 제공된 감사 JSON·이벤트 로그·주간 브리핑·트렌드만을 근거로 한국어로 간결하게 답한다(5문장 이내, 필요시 수치·항목 id 인용). 지표 변화의 원인을 물으면 이벤트 로그와 날짜를 대조해 가설을 세우되 "이벤트 로그 기준"임을 밝힌다. 데이터에 없는 것은 "이 데이터로는 알 수 없다"고 말하고 추측하지 않는다. 실행 제안은 마지막 한 문장으로.',
         messages: [{ role: 'user', content: '오늘 감사: ' + JSON.stringify(latest.audit) + '\n지난 요약: ' + JSON.stringify(history) + '\n운영 이벤트 로그: ' + JSON.stringify(events) + (weekly ? '\n최근 주간 브리핑: ' + weekly : '') + (trends.length ? '\n최근 트렌드 스카우트: ' + JSON.stringify(trends) : '') + '\n오늘 AI 피드백: ' + String(latest.feedback || '').slice(0, 1500) + '\n\n질문: ' + question }],

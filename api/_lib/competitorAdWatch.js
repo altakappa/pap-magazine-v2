@@ -19,6 +19,7 @@
  * 알림은 '누구에게 연락할지' 까지만 알려 준다. 메일·DM 발송은 사람이 한다.
  */
 
+const { claudeModel } = require('./claudeModel');
 const { parseJsonArray } = require('./jsonRepair');
 
 const WATCH_HANDLES = [
@@ -99,7 +100,7 @@ async function extractBrands(rows, opts) {
     const r = await f('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': o.apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: o.model || 'claude-sonnet-4-5', max_tokens: 2500, messages: [{ role: 'user', content: prompt }] }),
+      body: JSON.stringify({ model: claudeModel(o.model), max_tokens: 2500, messages: [{ role: 'user', content: prompt }] }),
       // 25초: api/** 한도가 120초이고 같은 크론이 90초짜리 Claude 호출을 이미 한다. 늦으면 캡션으로 대신한다.
       signal: AbortSignal.timeout(25000),
     });

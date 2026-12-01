@@ -12,6 +12,7 @@
  * 수동 트리거: 관리자 토큰 POST 허용.
  */
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { bearerOk } = require('../_lib/secretCompare');
 const { supabaseAdmin } = require('../_lib/supabase');
 const { requireAdmin } = require('../_lib/auth');
@@ -113,7 +114,7 @@ module.exports = withCronGuard('trend-scout', async function handler(req, res) {
         note: '시간 부족으로 채점 생략 (남은 ' + Math.round(msLeft() / 1000) + '초) — 다음 실행이 재시도',
       });
     }
-    const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+    const model = claudeModel(process.env.ANTHROPIC_MODEL);
     const resp = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },

@@ -24,6 +24,7 @@
 
 'use strict';
 
+const { claudeModel } = require('./claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const papVoice = require('./papVoice');
 
@@ -200,7 +201,7 @@ async function _ask(system, payload, limit, platform) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5',
+        model: claudeModel(process.env.ANTHROPIC_MODEL),
         max_tokens: 700,
         // 2026-10-04 도메니코 지시 — 스레드도 X 와 같은 존댓말. 어미 분기는 toneFor 한 곳.
         // 어느 쪽이든 본문과 마지막 문장의 어미가 갈리면 안 된다. 예전에

@@ -32,6 +32,7 @@
  * Rate limit: same `RATE_LIMITS.api` bucket as other admin POSTs.
  */
 
+const { claudeModel } = require('../../_lib/claudeModel');
 const { requireAdmin } = require('../../_lib/auth');
 const { handleCors } = require('../../_lib/cors');
 const { rateLimit, RATE_LIMITS } = require('../../_lib/rateLimit');
@@ -118,7 +119,7 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
   const prompt = [
     'You are parsing an editorial credit sheet PDF transcript for PAP Magazine.',
     'Extract the production credits and fashion brand list, then return ONLY a JSON object.',

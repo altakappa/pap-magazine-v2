@@ -22,6 +22,7 @@
 
 'use strict';
 
+const { claudeModel } = require('./claudeModel');
 const { supabaseAdmin } = require('./supabase');
 const { normalizeFaq, callClaude, LANG_NAMES } = require('./seoTranslateBackfill');
 /* 네 칸짜리 계단(jsonRepair). seoTranslateBackfill 의 동명 함수는 세 칸이고
@@ -469,7 +470,7 @@ async function runEditorialFaqI18nBatch({ batch = 8, timeoutMs = 90000, model, n
     e.statusCode = 503;
     throw e;
   }
-  const useModel = model || process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const useModel = claudeModel(model || process.env.ANTHROPIC_MODEL);
   const srcMap = await recentWithFaq();
   if (!srcMap.size) return { processed: 0, remaining: 0, note: '화보FAQ 언어판 0 · 원본 FAQ 없음' };
 

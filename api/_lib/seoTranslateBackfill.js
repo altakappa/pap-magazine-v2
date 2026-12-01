@@ -23,6 +23,7 @@
  * 필요 환경변수: ANTHROPIC_API_KEY
  */
 
+const { claudeModel } = require('./claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const { supabaseAdmin } = require('./supabase');
 
@@ -1017,7 +1018,7 @@ async function runOnQueue({ lang, kind, cfg, size, timeoutMs, deadlineAt, timing
    *   ① 배치 한 번에 JSON 으로 (기존과 동일 — 정상일 때 동작·비용 변화 없음)
    *   ② 배치에서 빠진 건은 1건씩 구분자 포맷으로 재시도 (따옴표로 안 깨짐)
    *   ③ 그래도 실패한 건은 이번 회차에서 제외하고 다음 건으로 (최대 3패스) */
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
   const failedIds = new Set();
   const errors = [];
   let processed = 0;

@@ -21,6 +21,7 @@
  * 수동 트리거: 관리자 토큰 POST 허용.
  */
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { bearerOk } = require('../_lib/secretCompare');
 const papVoice = require('../_lib/papVoice');
 const { withCronGuard } = require('../_lib/cronGuard');   // 실행기록·실패알림 (2026-08-07)
@@ -68,7 +69,7 @@ function parseRss(xml, source) {
 let lastRepair = 'none';
 
 async function claude(system, userContent, maxTokens, timeoutMs) {
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
   const resp = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },

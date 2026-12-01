@@ -11,6 +11,7 @@
  * 소비자: api/cron/sync-pepperit.js
  */
 
+const { claudeModel } = require('./claudeModel');
 const { reportAiFailure } = require('./aiCreditWatch');   // AI 장애 알림 (2026-07-30)
 const { parseJsonObject } = require('./jsonRepair');
 
@@ -104,7 +105,7 @@ const PEPPERIT_CATEGORIES = ['NEWS', 'LOOK', 'MOMENT', 'SCHEDULE', 'COUPLE', 'NE
 // Claude 로 페퍼릿 톤 기사 생성 (Z세대 케이팝 데일리 — PAP 과 톤 완전 분리)
 async function generatePepperitArticle(post) {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY 환경변수 누락.');
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
 
   const blocks = [];
   for (const u of (post.mediaUrls || []).slice(0, 1)) {

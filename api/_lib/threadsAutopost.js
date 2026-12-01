@@ -26,6 +26,7 @@
  * env: ANTHROPIC_API_KEY, ANTHROPIC_MODEL(기본 claude-sonnet-4-5) — 선택.
  */
 
+const { claudeModel } = require('./claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const papVoice = require('./papVoice');
 
@@ -148,7 +149,7 @@ async function generateThreadsText(art, url) {
   }
 
   try {
-    const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+    const model = claudeModel(process.env.ANTHROPIC_MODEL);
     const user = [
       '기사 제목: ' + String(art.title || ''),
       '카테고리: ' + String(art.category || ''),

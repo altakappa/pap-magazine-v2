@@ -24,6 +24,7 @@
  * 수동: 관리자 토큰 GET ?dry=1 (저장·핑 없이 결과만)
  */
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { bearerOk } = require('../_lib/secretCompare');
 const { supabaseAdmin } = require('../_lib/supabase');
 const { requireAdmin } = require('../_lib/auth');
@@ -128,7 +129,7 @@ module.exports = withCronGuard('competitor-watch', async function handler(req, r
     try {
       adWatch = await runAdWatch({
         db: supabaseAdmin, accounts: adAccs, nowMs: Date.now(), dry,
-        apiKey: process.env.ANTHROPIC_API_KEY, model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5',
+        apiKey: process.env.ANTHROPIC_API_KEY, model: claudeModel(process.env.ANTHROPIC_MODEL),
         send: sendTextToTelegramPersonalSafe,
       });
     } catch (e) {
@@ -164,7 +165,7 @@ module.exports = withCronGuard('competitor-watch', async function handler(req, r
     let items = [];
     if (fresh.length && process.env.ANTHROPIC_API_KEY) {
       // 3) 새 토픽만 Claude 분류
-      const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+      const model = claudeModel(process.env.ANTHROPIC_MODEL);
       const prompt = [
         '너는 PAP MAGAZINE(아트 기반 패션·뷰티·컬쳐 매거진)의 편집장 보좌 AI다.',
         '아래는 경쟁 인스타 매거진들의 최근 24시간 신규 인기 게시물과, 우리 최근 기사 제목들이다.',

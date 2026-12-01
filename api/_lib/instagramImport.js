@@ -14,6 +14,7 @@
  * 둘 다 없으면 oEmbed fallback (제한적 — caption + media url 정도만)을 시도.
  */
 
+const { claudeModel } = require('./claudeModel');
 const papVoice = require('./papVoice');
 const { parseJsonObject } = require('./jsonRepair');
 
@@ -401,7 +402,7 @@ function isLikelyEditorialCaption(caption){
 //   출력: { title_ko, title_en, body_ko, body_en, category, tags, slug }
 async function generateArticleFromPost(post, opts){
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY 환경변수 누락.');
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
 
   /* ── 비전 컨텍스트: 캐러셀 앞 VISION_MAX 장 (2026-08-20, 1장 → 4장) ──
    *

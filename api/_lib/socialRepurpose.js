@@ -13,6 +13,7 @@
  * 키가 없거나 호출이 실패하면 원문 기반의 안전한 폴백을 돌려준다(빈 값 아님).
  */
 
+const { claudeModel } = require('./claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const papVoice = require('./papVoice');
 
@@ -156,7 +157,7 @@ async function generateRepurpose({ platform, title, subtitle, contentText, image
     return { ...(_fallback(platform, cfg, { title, subtitle, contentText, tags })), image_urls: pickedImages };
   }
 
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
   const userParts = [
     'Title: ' + String(title || '').trim(),
     subtitle ? 'Subtitle: ' + String(subtitle).trim() : '',

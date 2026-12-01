@@ -22,6 +22,7 @@
  */
 'use strict';
 
+const { claudeModel } = require('./claudeModel');
 const { stripHtmlTight } = require('./stripHtml');   // 태그 제거는 공용 규칙 한 벌 (tests/strip-html.test.js)
 
 const BASE_KEYWORDS = ['DREAMY', 'SURREALISM', 'STORYTELLING', 'CREATIVITY'];
@@ -172,7 +173,7 @@ async function generateThemeCandidates(targetKey, context, opts) {
     const resp = await fetchImpl('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5', max_tokens: 3500, system, messages: [{ role: 'user', content: user }] }),
+      body: JSON.stringify({ model: claudeModel(process.env.ANTHROPIC_MODEL), max_tokens: 3500, system, messages: [{ role: 'user', content: user }] }),
       signal: AbortSignal.timeout(o.timeoutMs || 70000),
     });
     if (!resp.ok) {

@@ -22,6 +22,7 @@
 
 'use strict';
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { supabaseAdmin } = require('../_lib/supabase');
 const { handleCors } = require('../_lib/cors');
 const { rateLimit, RATE_LIMITS } = require('../_lib/rateLimit');
@@ -155,7 +156,7 @@ module.exports = async function handler(req, res) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: process.env.ASSISTANT_MODEL || 'claude-sonnet-4-5',
+        model: claudeModel(process.env.ASSISTANT_MODEL),
         max_tokens: MAX_TOKENS_OUT,
         system: buildSystem(sheet, found, lang),
         messages: msgs,

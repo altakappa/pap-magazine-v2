@@ -35,6 +35,7 @@
 
 'use strict';
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { supabaseAdmin } = require('../_lib/supabase');
 const { requireAdmin } = require('../_lib/auth');
 const { reportAiFailure } = require('../_lib/aiCreditWatch');
@@ -110,7 +111,7 @@ async function generateTitle(art, queries, qImps) {
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: process.env.TITLE_BACKFILL_MODEL || 'claude-sonnet-4-5-20250929',
+      model: claudeModel(process.env.TITLE_BACKFILL_MODEL),
       max_tokens: 1200,
       tools: [TOOL],
       tool_choice: { type: 'tool', name: 'emit_title' },

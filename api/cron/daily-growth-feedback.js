@@ -15,6 +15,7 @@
  * 수동 트리거: 관리자 토큰으로 POST 도 허용 (대시보드의 '지금 재분석' 버튼).
  */
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { bearerOk } = require('../_lib/secretCompare');
 const { reportAiResponse } = require('../_lib/aiCreditWatch');   // AI 장애 알림 (2026-07-30)
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -54,7 +55,7 @@ const FEEDBACK_SYSTEM = [
 
 async function generateFeedback(todayAudit, yesterdayAudit, events) {
   if (!process.env.ANTHROPIC_API_KEY) return { feedback: null, model: null, error: 'ANTHROPIC_API_KEY 미설정' };
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
   const user = [
     '오늘의 감사 JSON:',
     JSON.stringify(todayAudit),

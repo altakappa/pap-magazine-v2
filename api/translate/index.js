@@ -7,6 +7,7 @@
  * Returns: { data: { translated: string } }
  */
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { handleCors } = require('../_lib/cors');
 const { requireAdmin } = require('../_lib/auth');
 const { rateLimit } = require('../_lib/rateLimit');
@@ -80,7 +81,7 @@ module.exports = async function handler(req, res) {
       body: JSON.stringify({
         // Use Claude Sonnet 4.5 — current production-ready model with strong
         // multilingual + nuance handling. Override via env var if needed.
-        model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5',
+        model: claudeModel(process.env.ANTHROPIC_MODEL),
         max_tokens: 2048,
         system: systemPrompt,
         messages: [
@@ -107,7 +108,7 @@ module.exports = async function handler(req, res) {
         translated: translated.trim(),
         source: 'ko',
         target: 'en',
-        model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5',
+        model: claudeModel(process.env.ANTHROPIC_MODEL),
       }
     });
 

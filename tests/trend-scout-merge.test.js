@@ -132,7 +132,7 @@ const kst = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 
   db.trend_reports = []; writes.length = 0;
   res = await runScout();
   t('insert 1회', writes.filter((w) => w.op === 'insert').length === 1, writes);
-  t('model 칸 기록', db.trend_reports[0] && db.trend_reports[0].model === 'claude-sonnet-4-5', db.trend_reports);
+  t('model 칸 기록', db.trend_reports[0] && db.trend_reports[0].model === 'claude-sonnet-5-5', db.trend_reports);
 
   console.log('\n=== Claude 오류 본문이 사유에 남는다 (11/30 "Claude 404" 한 마디) ===');
   db.trend_reports = [{ id: 'r9', report_date: kst(), model: 'competitor-watch', items: [comp] }];

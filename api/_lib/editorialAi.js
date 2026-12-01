@@ -26,6 +26,7 @@
  * editorial isn't left with nothing.
  */
 
+const { claudeModel } = require('./claudeModel');
 const papVoice = require('./papVoice');
 
 /* Anthropic 장애(크레딧 소진·키 오류)를 원인 단계에서 텔레그램으로 알린다.
@@ -226,7 +227,7 @@ async function generateEditorialDescriptions({ title, artistStatement, imageUrls
   const raw = (artistStatement || '').trim();
   if (!process.env.ANTHROPIC_API_KEY) return _rawFallback(raw);
 
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
   const apiUrl = 'https://api.anthropic.com/v1/messages';
   const commonHeaders = {
     'Content-Type': 'application/json',

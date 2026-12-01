@@ -25,6 +25,7 @@
  * Rate limit: same RATE_LIMITS.api bucket.
  */
 
+const { claudeModel } = require('../../../_lib/claudeModel');
 const { supabaseAdmin } = require('../../../_lib/supabase');
 const { requireAdmin } = require('../../../_lib/auth');
 const { handleCors } = require('../../../_lib/cors');
@@ -82,7 +83,7 @@ module.exports = async function handler(req, res) {
   if (!process.env.ANTHROPIC_API_KEY) {
     return res.status(503).json({ error: 'ANTHROPIC_API_KEY가 설정되지 않았습니다.' });
   }
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
 
   // 3) Build messages array. If gallery is non-empty, send the first 3
   //    images as vision content blocks so Claude can see the mood. Text

@@ -42,6 +42,7 @@
 
 'use strict';
 
+const { claudeModel } = require('./claudeModel');
 const { supabaseAdmin } = require('./supabase');
 const { normalizeFaq, callClaude } = require('./seoTranslateBackfill');
 /* JSON 파싱은 jsonRepair 의 **네 칸짜리** 계단을 쓴다.
@@ -334,7 +335,7 @@ async function runFaqEnBatch({ batch = 8, timeoutMs = 90000, model } = {}) {
     e.statusCode = 503;
     throw e;
   }
-  const useModel = model || process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const useModel = claudeModel(model || process.env.ANTHROPIC_MODEL);
   const deadline = Date.now() + timeoutMs;
 
   /* 표별 누계. 파도마다 한 줄씩 찍으면 노트가 같은 라벨로 도배된다 —

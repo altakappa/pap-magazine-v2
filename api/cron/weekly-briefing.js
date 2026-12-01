@@ -16,6 +16,7 @@
  * 수동 트리거: 관리자 토큰 POST 허용.
  */
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { bearerOk } = require('../_lib/secretCompare');
 const { reportAiResponse } = require('../_lib/aiCreditWatch');   // AI 장애 알림 (2026-07-30)
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -203,7 +204,7 @@ module.exports = withCronGuard('weekly-briefing', async function handler(req, re
       JSON.stringify(subFunnel || {}),
     ].join('\n');
 
-    const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+    const model = claudeModel(process.env.ANTHROPIC_MODEL);
     let briefing = null;
     let aiError = null;
     try {

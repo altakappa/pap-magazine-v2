@@ -23,6 +23,7 @@
 
 'use strict';
 
+const { claudeModel } = require('./claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const { supabaseAdmin } = require('./supabase');
 const { buildGalleryFaq } = require('./galleryFaq');
@@ -268,7 +269,7 @@ async function runFaqBackfillBatch({ batch = 10, timeoutMs = 90000 } = {}) {
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5',
+      model: claudeModel(process.env.ANTHROPIC_MODEL),
       max_tokens: 4000,
       system: [
         'PAP MAGAZINE(서울·밀라노 기반, 아트를 중심으로 한 패션·뷰티·컬쳐 매거진)의 기사에',

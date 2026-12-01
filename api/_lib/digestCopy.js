@@ -51,6 +51,7 @@
  * 페퍼릿에는 태우지 않는다.
  */
 
+const { claudeModel } = require('./claudeModel');
 const papVoice = require('./papVoice');
 const socialHook = require('./socialHook');
 const { weightedLen } = require('./xPost');
@@ -238,7 +239,7 @@ async function generateNotes(items, bucket, platform) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5',
+        model: claudeModel(process.env.ANTHROPIC_MODEL),
         max_tokens: 1600,
         system: sys,
         messages: [{

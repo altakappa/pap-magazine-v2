@@ -21,6 +21,7 @@
 
 'use strict';
 
+const { claudeModel } = require('../_lib/claudeModel');
 const { supabaseAdmin } = require('../_lib/supabase');
 const { handleCors } = require('../_lib/cors');
 const { requireAdmin } = require('../_lib/auth');
@@ -74,7 +75,7 @@ module.exports = async function handler(req, res) {
   const limit = Math.max(1, Math.min(200, parseInt(req.query.limit, 10) || 40));
   const batchSize = Math.max(1, Math.min(40, parseInt(req.query.batch, 10) || 20));
   const apply = req.query.apply === '1' || req.query.apply === 'true';
-  const model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5';
+  const model = claudeModel(process.env.ANTHROPIC_MODEL);
 
   if (!process.env.ANTHROPIC_API_KEY) {
     return res.status(500).json({ error: 'ANTHROPIC_API_KEY 미설정' });
