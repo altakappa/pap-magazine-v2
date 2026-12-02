@@ -35,7 +35,7 @@ t('팀 티어시트는 유료 판정 뒤에만(스탠다드 이상은 원래 통
 
 // 내 화보 통계 + 공유 킷
 const mine = R('api/editorials/mine.js');
-t('mine.js: 통계(ig_post_latest 도달·좋아요·저장 + editorial_views)와 공유 킷은 유료만, 무료는 null', /const canStats = maxEdits > 0/.test(mine) && /from\('ig_post_latest'\)/.test(mine) && /from\('editorial_views'\)/.test(mine) && /stats: canStats \?/.test(mine) && /shareKit: canStats \?/.test(mine) && /pinterest\.com\/pin\//.test(mine));
+t('mine.js: 통계(인스타 도달·좋아요·저장 + editorial_views)와 공유 킷은 유료만, 무료는 null', /const canStats = maxEdits > 0/.test(mine) && /latestIgRowsForEditorials\(supabaseAdmin, rows\)/.test(mine) && /from\('editorial_views'\)/.test(mine) && /stats: canStats \?/.test(mine) && /shareKit: canStats \?/.test(mine) && /pinterest\.com\/pin\//.test(mine));
 const mp = R('frontend/mypage.html');
 t('마이페이지: 인스타 도달이 앞(금색), 웹 조회는 작게 뒤 · 공유 링크 · 복사 · 무료는 잠금 링크', /fmt\(st\.igReach\)/.test(mp) && mp.indexOf('fmt(st.igReach)') < mp.indexOf('fmt(st.webViews)') && /function mpCopyShare/.test(mp) && /utm_source=mypage_stats/.test(mp) && ['statReach','statWeb','shareKit','statsLocked'].every((k) => (mp.match(new RegExp(k + ":'", 'g')) || []).length === 9));
 

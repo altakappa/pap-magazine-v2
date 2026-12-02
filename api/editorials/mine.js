@@ -13,6 +13,7 @@
  */
 
 const { supabaseAdmin } = require('../_lib/supabase');
+const { latestIgRowsForEditorials } = require('../_lib/editorialIgMetrics');
 const { requireAuth } = require('../_lib/auth');
 const { handleCors } = require('../_lib/cors');
 const { rateLimit, RATE_LIMITS } = require('../_lib/rateLimit');
@@ -53,7 +54,7 @@ module.exports = async function handler(req, res) {
 
     const { data: rows, error } = await supabaseAdmin
       .from('editorials')
-      .select('id, title, slug, cover_image, thumbnail, published_date, status, source_submission_id, credits, fashion, credits_edit_count, updated_at, pinterest_pin_id')
+      .select('id, title, slug, cover_image, thumbnail, published_date, status, source_submission_id, source_instagram_url, credits, fashion, credits_edit_count, updated_at, pinterest_pin_id')
       .in('source_submission_id', subList.map((s) => s.id))
       .eq('status', 'published')
       .order('published_date', { ascending: false });
@@ -65,10 +66,13 @@ module.exports = async function handler(req, res) {
     if (canStats && (rows || []).length) {
       const ids = rows.map((r) => r.id);
       try {
-        const [{ data: ig }, { data: ev }] = await Promise.all([
-          supabaseAdmin.from('ig_post_latest').select('editorial_id, permalink, reach, like_count, saved').in('editorial_id', ids),
+        /* 2026-12-02 — 뷰 ig_post_latest 는 editorial_id 로 거르면 16초(8초 상한 초과)라
+           도달이 0으로 보일 수 있었다. 숏코드로 바로 찾는다(editorialIgMetrics). */
+        const [{ rows: ig, error: igErr }, { data: ev }] = await Promise.all([
+          latestIgRowsForEditorials(supabaseAdmin, rows),
           supabaseAdmin.from('editorial_views').select('editorial_id').in('editorial_id', ids).limit(50000),
         ]);
+        if (igErr) console.warn('[editorials/mine] ig 조회 일부 실패:', igErr);
         for (const p of (ig || [])) {
           const cur = statsById[p.editorial_id] || { igReach: 0, igLikes: 0, igSaves: 0, igUrl: null, webViews: 0 };
           cur.igReach = Math.max(cur.igReach, Number(p.reach || 0));

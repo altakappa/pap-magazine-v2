@@ -32,6 +32,7 @@ const { resolveEmailLang } = require('../_lib/emailLocale');
 const { sendTextToTelegramSafe } = require('../_lib/telegram');
 const { requireAdmin } = require('../_lib/auth');
 const R = require('../_lib/creatorReport');
+const { latestIgRowsForEditorials } = require('../_lib/editorialIgMetrics');
 
 const CRON_NAME = 'creator-report-card';
 const MAX_PER_RUN = 20;
@@ -54,8 +55,14 @@ async function buildOne(ed, now, langOverride) {
   const { data: profile } = await supabaseAdmin.from('profiles')
     .select('email, name, display_name, email_language, language, country').eq('id', sub.user_id).maybeSingle();
   if (!profile || !profile.email) return { skip: 'no_email' };
-  const { data: igRows } = await supabaseAdmin.from('ig_post_latest')
-    .select('reach, like_count, saved, shares, captured_at').eq('editorial_id', ed.id);
+  /* 2026-12-02 — 뷰 ig_post_latest 조회가 16초로 8초 상한에 끊겼는데 에러를 안 봐서
+     인스타 숫자 없이 성적표가 나갔다(HER OWN COPPÉLIA, 실제 도달 6,987). 숏코드로 바로 찾고,
+     실패하면 보내지 않는다(기록도 안 해서 다음 날 다시 본다). */
+  const { rows: igRows, error: igErr } = await latestIgRowsForEditorials(supabaseAdmin, [ed]);
+  if (igErr) {
+    console.error('[creator-report-card] ig 조회 실패', ed.id, igErr);
+    return { skip: 'ig_error' };
+  }
   const ig = R.pickIgMetrics(igRows);
   if (!R.worthSending(ig, ed.view_count)) return { skip: 'skipped_low' };
   const lang = langOverride || resolveEmailLang(profile);
@@ -78,7 +85,7 @@ module.exports = withCronGuard(CRON_NAME, async function handler(req, res) {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
     const { data: ed } = await supabaseAdmin.from('editorials')
-      .select('id, title, slug, status, published_date, view_count, source_submission_id').eq('id', String(req.query.render)).maybeSingle();
+      .select('id, title, slug, status, published_date, view_count, source_submission_id, source_instagram_url').eq('id', String(req.query.render)).maybeSingle();
     if (!ed) return res.status(404).json({ message: 'editorial not found' });
     const one = await buildOne(ed, Date.now(), req.query.lang ? String(req.query.lang) : null);
     if (one.skip) return res.status(200).json({ skip: one.skip });
@@ -100,7 +107,7 @@ module.exports = withCronGuard(CRON_NAME, async function handler(req, res) {
   const lines = [];
   try {
     const { data: rows, error } = await supabaseAdmin.from('editorials')
-      .select('id, title, slug, status, published_date, view_count, source_submission_id, report_card_sent_at, report_card_attempts')
+      .select('id, title, slug, status, published_date, view_count, source_submission_id, source_instagram_url, report_card_sent_at, report_card_attempts')
       .eq('status', 'published').not('source_submission_id', 'is', null).is('report_card_sent_at', null)
       .gte('published_date', fromDate).lte('published_date', toDate)
       .order('published_date', { ascending: true }).limit(MAX_PER_RUN);
@@ -116,7 +123,7 @@ module.exports = withCronGuard(CRON_NAME, async function handler(req, res) {
         stats.skipped += 1;
         // 받을 사람이 없는 건 영구 제외. 숫자가 아직 작은 건(skipped_low) 기록하지 않는다:
         // 인스타 수집이 늦게 붙을 수 있으니 45일 창 안에서 매일 다시 본다.
-        if (sendOn && one.skip !== 'skipped_low') {
+        if (sendOn && one.skip !== 'skipped_low' && one.skip !== 'ig_error') {
           await supabaseAdmin.from('editorials').update({ report_card_sent_at: new Date().toISOString(), report_card_status: one.skip }).eq('id', ed.id);
         }
         continue;

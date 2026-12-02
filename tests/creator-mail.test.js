@@ -83,7 +83,8 @@ ok(/23,258/.test(rc.html) && /2,959/.test(rc.html) && /110/.test(rc.html), '성�
 ok(/utm_source=creator_report_card/.test(rc.html) && /submission\.html/.test(rc.html), '성적표 CTA 는 다음 화보 제출 (utm)');
 ok(/19일/.test(rc.subject), '제목에 게재 일수');
 const rcNoIg = templates.creatorReportCard({ title: 'X', web: 40 }, 'en');
-ok(!/Instagram reach/.test(rcNoIg.html) && /Website views/.test(rcNoIg.html), '인스타 숫자가 없으면 그 줄을 싣지 않는다');
+ok(!/">Reach<\/td>/.test(rcNoIg.html) && /Website views/.test(rcNoIg.html), '인스타 숫자가 없으면 그 줄을 싣지 않는다');
+ok(/">Reach<\/td>/.test(templates.creatorReportCard({ title: 'X', ig: { reach: 5 }, web: 40 }, 'en').html), '숫자가 있으면 도달 줄이 있다');
 const base = { payload: { month: '2026-09', totals: { n: 2, reach: 5000 }, items: [{ slug: 'a', title: '가나', title_en: 'Gana', image: 'https://x/y.jpg', reach: 4000 }] } };
 const m1 = templates.creatorMonthly(base, { language: 'en' }, 'TOK');
 ok(/unsubscribe\?token=TOK/.test(m1.html), '월간 소식에 수신거부 링크');

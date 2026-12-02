@@ -30,6 +30,7 @@ const { withCronGuard, reportProduction } = require('../_lib/cronGuard');
 const { sendTextToTelegramSafe } = require('../_lib/telegram');
 const { requireAdmin } = require('../_lib/auth');
 const R = require('../_lib/creatorReport');
+const { latestIgRowsForEditorials } = require('../_lib/editorialIgMetrics');
 const T = require('../_lib/creatorTheme');   // 2026-09-24 이달의 테마 후보 3개 (브랜드 키워드 기반)
 
 const CRON_NAME = 'creator-monthly';
@@ -61,7 +62,7 @@ module.exports = withCronGuard(CRON_NAME, async function handler(req, res) {
     }
 
     const { data: eds, error } = await supabaseAdmin.from('editorials')
-      .select('id, slug, title, title_en, cover_image, thumbnail, published_date, tags')
+      .select('id, slug, title, title_en, cover_image, thumbnail, published_date, tags, source_instagram_url')
       .eq('status', 'published').not('source_submission_id', 'is', null)
       .gte('published_date', range.start).lt('published_date', range.end)
       .order('published_date', { ascending: true }).limit(200);
@@ -69,8 +70,11 @@ module.exports = withCronGuard(CRON_NAME, async function handler(req, res) {
     const ids = (eds || []).map((e) => e.id);
     const igById = {};
     if (ids.length) {
-      const { data: igRows } = await supabaseAdmin.from('ig_post_latest')
-        .select('editorial_id, reach, like_count, saved, shares, captured_at').in('editorial_id', ids);
+      /* 2026-12-02 — 뷰 ig_post_latest 는 editorial_id 로 거르면 16초(8초 상한 초과).
+         숏코드로 바로 찾는다. 실패하면 초안을 만들지 않는다: 합계가 틀린 소식이 나가느니
+         크론 실패로 남겨 다음 실행에서 다시 만든다. */
+      const { rows: igRows, error: igErr } = await latestIgRowsForEditorials(supabaseAdmin, eds);
+      if (igErr) throw new Error('인스타 숫자 조회 실패: ' + igErr);
       const grouped = {};
       for (const r of (igRows || [])) (grouped[r.editorial_id] = grouped[r.editorial_id] || []).push(r);
       for (const id of Object.keys(grouped)) igById[id] = R.pickIgMetrics(grouped[id]);
