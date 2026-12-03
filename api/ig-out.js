@@ -105,6 +105,37 @@ function classifySrc(srcRaw) {
   return SRC_WHITELIST.has(s) ? s : 'other';
 }
 
+/* 소문자로 뭉개진 요청 = 사람이 아니다 (2026-12-03 목요일 확장).
+ *
+ * [근거] 우리 페이지는 ig-out 링크를 encodeURIComponent 로 만든다 → 이스케이프는
+ * 언제나 대문자(%3A%2F)이고 숏코드는 원래 대소문자 그대로(DgJ8cj5GZqI)다.
+ * 그런데 11/10 부터 'url 전체가 소문자' 인 클릭이 들어온다 — 숏코드 dgj8cj5gzqi.
+ * 인스타 숏코드는 대소문자를 가리므로 이 주소는 깨진 게시물이고, 사람의 브라우저는
+ * 링크를 소문자로 바꾸지 않는다. 실측(10일): 이런 목적지 3,348개 전부 대소문자 섞인
+ * 진짜 짝이 있었고, 6주간 0건이던 것이 11/23 주에 인간필터 뷰 /p/ 클릭 2,261 중
+ * 1,101(49%)을 차지했다. 11/28 12~14시(KST) 에는 클릭마다 IP·목적지가 전부 다른
+ * 842건이 몰렸다. UA 는 평범한 브라우저 문자열이라 UA 목록으로는 못 잡는다.
+ *
+ * 판정(둘 다여야 봇):
+ *  ① 목적지가 게시물(/p|reel|tv/)이고 숏코드에 영문자가 있는데 대문자가 하나도 없다
+ *  ② 원래 요청의 url 값에 '대문자 이스케이프'가 없다 (우리 링크 모양이 아니다)
+ * ② 덕분에, 진짜로 소문자뿐인 숏코드(드물다)를 사람이 우리 링크로 누르면 %3A 가
+ * 대문자로 남아 있으니 그대로 기록된다. 봇이면 크롤러와 같이 리다이렉트만 하고
+ * 기록하지 않는다(지우는 게 아니라 안 적는 것 — 2026-07-20 크롤러 규칙과 같은 자리). */
+function isLowercasedReplay(req, dest) {
+  const m = /\/(?:p|reel|tv)\/([^/]+)/.exec(String(dest || ''));
+  if (!m) return false;
+  const code = m[1];
+  if (!/[a-z]/.test(code) || /[A-Z]/.test(code)) return false;   // ①
+  const raw = String(req.url || '');
+  const qi = raw.indexOf('?');
+  const qs = qi >= 0 ? raw.slice(qi + 1) : '';
+  const um = /(?:^|&)url=([^&]*)/.exec(qs);
+  const enc = um ? um[1] : '';
+  if (/%(?:[0-9A-F][A-F]|[A-F][0-9A-F])/.test(enc)) return false; // ② 우리 링크 모양
+  return true;
+}
+
 /** instagram.com URL만 통과. 쿼리스트링(igshid 등 추적 노이즈)은 제거. */
 function normalizeIgUrl(raw) {
   if (!raw) return null;
@@ -143,6 +174,10 @@ async function handler(req, res) {
   if (isLikelyBot(_ua) || isBot(_ua)) {
     return res.redirect(302, dest);
   }
+  // 2026-12-03 — 링크를 소문자로 뭉갠 클라이언트(위 isLowercasedReplay 주석)도 기록 제외
+  if (isLowercasedReplay(req, dest)) {
+    return res.redirect(302, dest);
+  }
 
   // 쿼리 우선, 없으면 경로 세그먼트 (외부 앱이 쿼리를 지워도 귀속이 남는다)
   const srcRaw = String(req.query.src || pathSrc || '').toLowerCase();
@@ -177,3 +212,4 @@ async function handler(req, res) {
 module.exports = handler;
 module.exports.classifySrc = classifySrc;
 module.exports.SRC_WHITELIST = SRC_WHITELIST;
+module.exports.isLowercasedReplay = isLowercasedReplay;
