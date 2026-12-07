@@ -35,6 +35,8 @@ const { submitIndexNow, SITE } = require('../_lib/pingSearch');
 // 실패해도 아무도 몰랐다는 뜻이다.
 const { withCronGuard } = require('../_lib/cronGuard');
 const { parseJsonArray } = require('../_lib/jsonRepair');
+// 2026-12-07: 끝이 잘린 브리핑 응답에서 온전한 항목만 건진다 (12/2 부터 하루 1~8회 500).
+const { salvageBriefing } = require('../_lib/competitorBriefing');
 // 2026-11-26: 경쟁사 광고주 알림. 7개 계정 게시물을 쌓고 새 #광고 를 하루 한 번 묶어 알린다.
 const { runAdWatch } = require('../_lib/competitorAdWatch');
 const { sendTextToTelegramPersonalSafe } = require('../_lib/telegram');
@@ -189,7 +191,9 @@ module.exports = withCronGuard('competitor-watch', async function handler(req, r
           'x-api-key': process.env.ANTHROPIC_API_KEY,
           'anthropic-version': '2023-06-01',
         },
-        body: JSON.stringify({ model, max_tokens: 1800, messages: [{ role: 'user', content: prompt }] }),
+        /* 1800 → 3500 (2026-12-07). 모델을 바꾼 12/2 부터 답이 길어져 배열이 닫히기 전에 끊겼다.
+           trend-scout 과 같은 값이다. */
+        body: JSON.stringify({ model, max_tokens: 3500, messages: [{ role: 'user', content: prompt }] }),
         signal: AbortSignal.timeout(90000),
       });
       if (apiRes.ok) {
@@ -202,7 +206,16 @@ module.exports = withCronGuard('competitor-watch', async function handler(req, r
         if (text.indexOf('[') === -1) {
           items = [];   // 모델이 '없음' 을 산문으로 답한 경우 — 종전과 같이 빈 목록
         } else {
-          const parsed = parseJsonArray(text, 'competitor-watch');
+          let parsed;
+          try {
+            parsed = parseJsonArray(text, 'competitor-watch');
+          } catch (e) {
+            /* 2026-12-07: 바깥 배열이 안 닫힌 응답. 온전한 항목만 건지고, 하나도 없으면 그대로 실패한다.
+               건진 사실과 stop_reason 은 note 에 남긴다. 조용히 넘기지 않는다. */
+            const saved = salvageBriefing(text);
+            if (!saved) throw e;
+            parsed = { value: saved, repaired: '잘림·' + saved.length + '건만 살림·stop=' + ((j && j.stop_reason) || '?') };
+          }
           if (parsed.repaired !== 'none') {
             console.warn('[competitor-watch] \u26a0\ufe0f JSON \ubcf5\uad6c\ud568(' + parsed.repaired + ')');
             repairedNote = ' \u00b7 \u26a0\ufe0fJSON\ubcf5\uad6c(' + parsed.repaired + ')';
