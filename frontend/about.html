@@ -5,6 +5,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="canonical" href="https://www.pap-magazine.com/about">
+<link rel="alternate" hreflang="ko" href="https://www.pap-magazine.com/about">
+<link rel="alternate" hreflang="en" href="https://www.pap-magazine.com/en/about">
+<link rel="alternate" hreflang="x-default" href="https://www.pap-magazine.com/about">
 <!-- 2026-08-28 hreflang 9줄 제거. 유효한 hreflang 은 URL 이 2개 이상일 때만
      성립하는데, 이 페이지의 9줄은 전부 같은 URL 을 가리키고 있었다("이 URL 이
      9개 언어를 담당한다"는 거짓 신호). 실제 언어판은 없다 — /en/{about,contact,
@@ -15,7 +18,10 @@
      ※ 실제 언어판 신설(/en/about 등) 여부는 제목 영어화(9353fbc) 효과를 6주 뒤
        GSC 로 재측정한 뒤 판단한다. 기준: /about CTR ≥12% 면 단일 URL 로 충분,
        <6% 면 언어가 유일 원인이 아니므로 언어판 착수.
-       근거: 볼트 45_Business/PAP_GEO_수동리그레션_2026-08-28.md -->
+       근거: 볼트 45_Business/PAP_GEO_수동리그레션_2026-08-28.md
+     2026-12-08 판정. 실측 CTR 2.8%(5/19~8/27) → 2.0%(8/28~12/5, 클릭 118 / 노출 5,882).
+       6% 아래이므로 영어판 /en/about(frontend/en-about.html)을 세웠다. 이제 URL 이 2개라
+       ko·en 짝 hreflang 은 유효하다(위 3줄). 나머지 7개 언어는 종전대로 이 페이지로 301. -->
 <title>About PAP Magazine — Korean Fashion, Beauty &amp; Culture | 소개·팝매거진</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -279,7 +279,7 @@ ${cards}
   </p>
 
   <footer>
-    <a href="/">PAP MAGAZINE</a><a href="/archive">Archive</a><a href="/magazine">Magazine</a><a href="/articles">Articles</a><a href="/films">Films</a><a href="/subscribe">Subscribe</a><a href="/rss.xml">RSS</a>
+    <a href="/">PAP MAGAZINE</a><a href="${cfg.htmlLang === 'en' ? '/en/about' : '/about'}">About</a><a href="/archive">Archive</a><a href="/magazine">Magazine</a><a href="/articles">Articles</a><a href="/films">Films</a><a href="/subscribe">Subscribe</a><a href="/rss.xml">RSS</a>
     <a href="/api/ig-out?src=locale_home&amp;to=profile&amp;url=https%3A%2F%2Fwww.instagram.com%2Fpap_magazine%2F" rel="noopener">Instagram @pap_magazine &rarr;</a>
   </footer>
 </div>

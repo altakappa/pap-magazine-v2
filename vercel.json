@@ -555,6 +555,10 @@
       "destination": "/about.html"
     },
     {
+      "source": "/en/about",
+      "destination": "/en-about.html"
+    },
+    {
       "source": "/contact",
       "destination": "/contact.html"
     },
@@ -912,6 +916,11 @@
       "statusCode": 301
     },
     {
+      "source": "/en-about.html",
+      "destination": "/en/about",
+      "statusCode": 301
+    },
+    {
       "source": "/studio.html",
       "destination": "/studio",
       "statusCode": 301
@@ -1247,13 +1256,8 @@
       "permanent": true
     },
     {
-      "source": "/en/about",
-      "destination": "/about",
-      "permanent": true
-    },
-    {
       "source": "/en/about/",
-      "destination": "/about",
+      "destination": "/en/about",
       "permanent": true
     },
     {
