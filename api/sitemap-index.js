@@ -66,6 +66,7 @@ module.exports = async function handler(req, res) {
     row('/sitemap-films.xml', filmsMod) +
     row('/sitemap-news.xml', artMod) +         // 뉴스 = 최근 48h 기사
     row('/sitemap-brands.xml', edMod) +        // 브랜드 허브는 에디토리얼 발행에 연동
+    row('/sitemap-topics.xml', artMod) +       // 주제 묶음(/topic/:slug)은 기사 발행에 연동 (2026-12-08)
     '</sitemapindex>\n';
 
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');

@@ -69,7 +69,8 @@ t('어떤 redirect 도 /en/about 을 가로채지 않는다', rdAbout.length ===
 const rwAbout = hits(vj.rewrites, '/en/about');
 t('/en/about 에 처음 닿는 rewrite 가 영어 소개 페이지다', rwAbout.length >= 1 && rwAbout[0].destination === '/en-about.html', JSON.stringify(rwAbout.map((r) => r.source)));
 const enSlug = vj.redirects.find((r) => /^\/en\/:slug\(/.test(r.source) && r.destination === '/en/editorial/:slug');
-t('/en/:slug 규칙이 about 만 비켜 간다', !!enSlug && enSlug.source === '/en/:slug((?!about/?$)[^/]+)', enSlug && enSlug.source);
+/* 2026-12-08 주제 묶음 목록(/en/topics)이 생겨 비켜 가는 주소가 둘이 됐다. 그 밖의 한 마디 주소는 전부 화보로 간다. */
+t('/en/:slug 규칙이 about 과 topics 만 비켜 간다', !!enSlug && enSlug.source === '/en/:slug((?!about/?$)(?!topics/?$)[^/]+)', enSlug && enSlug.source);
 t('옛 영어 화보 주소는 그대로 화보로 간다 (/en/about-last-night, /en/boys)',
   ['/en/about-last-night', '/en/boys', '/en/aboutness'].every((p) => (hits(vj.redirects, p)[0] || {}).destination === '/en/editorial/:slug'));
 t('끝에 / 가 붙은 /en/about/ 은 화보가 아니라 /en/about 으로 간다', (hits(vj.redirects, '/en/about/')[0] || {}).destination === '/en/about');

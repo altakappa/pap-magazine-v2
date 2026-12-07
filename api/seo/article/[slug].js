@@ -282,7 +282,12 @@ module.exports = async function handler(req, res) {
       }
     } catch (_) { /* 내부링크 블록은 best-effort */ }
 
-    return res.status(200).send(renderSeoHtml('article', data, { lang, translation, availableLangs }));
+    /* 2026-12-08 태그 칩을 주제 묶음(/topic/:slug)으로 잇는 표. 인스턴스에 6시간 두고,
+       처음 한 번도 0.7초 넘게 기다리지 않는다. 못 받으면 링크 없이 종전대로 그린다. */
+    let topicLinks = null;
+    try { topicLinks = await require('../../_lib/topicHubs').linkMap(supabaseAdmin, 700); } catch (_) { topicLinks = null; }
+
+    return res.status(200).send(renderSeoHtml('article', data, { lang, translation, availableLangs, topicLinks }));
 
   } catch (err) {
     console.error('[seo/article] error', err);

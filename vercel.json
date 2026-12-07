@@ -459,6 +459,10 @@
       "destination": "/api/sitemap-brands"
     },
     {
+      "source": "/sitemap-topics.xml",
+      "destination": "/api/seo/topic/all?view=sitemap"
+    },
+    {
       "source": "/ja",
       "destination": "/api/seo/locale-home?lang=ja"
     },
@@ -782,6 +786,22 @@
     {
       "source": "/brand/:id",
       "destination": "/api/seo/brand/:id"
+    },
+    {
+      "source": "/topics",
+      "destination": "/api/seo/topic/all?view=index"
+    },
+    {
+      "source": "/en/topics",
+      "destination": "/api/seo/topic/all?view=index&lang=en"
+    },
+    {
+      "source": "/topic/:slug",
+      "destination": "/api/seo/topic/:slug"
+    },
+    {
+      "source": "/en/topic/:slug",
+      "destination": "/api/seo/topic/:slug?lang=en"
     },
     {
       "source": "/badge.svg",
@@ -1258,6 +1278,26 @@
     {
       "source": "/en/about/",
       "destination": "/en/about",
+      "permanent": true
+    },
+    {
+      "source": "/topics/",
+      "destination": "/topics",
+      "permanent": true
+    },
+    {
+      "source": "/en/topics/",
+      "destination": "/en/topics",
+      "permanent": true
+    },
+    {
+      "source": "/topic",
+      "destination": "/topics",
+      "permanent": true
+    },
+    {
+      "source": "/en/topic",
+      "destination": "/en/topics",
       "permanent": true
     },
     {
@@ -1781,7 +1821,7 @@
       "permanent": true
     },
     {
-      "source": "/en/:slug((?!about/?$)[^/]+)",
+      "source": "/en/:slug((?!about/?$)(?!topics/?$)[^/]+)",
       "destination": "/en/editorial/:slug",
       "permanent": true
     },

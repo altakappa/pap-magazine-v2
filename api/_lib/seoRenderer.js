@@ -1529,8 +1529,18 @@ function renderSeoHtml(kind, record, opts) {
   };
 
   /* HTML pieces */
+  /* 2026-12-08 주제 묶음 링크. 허용 목록(api/_lib/topicHubs.js)에 있고 기사 5편 이상인 태그만
+     /topic/:slug 로 이어 준다. 표(opts.topicLinks)는 기사 핸들러가 넘긴다. 없으면 종전대로 글자만.
+     한국어판은 /topic, 나머지 언어판은 영어 묶음(/en/topic)으로 간다(묶음은 ko·en 두 판뿐). */
+  const topicLinks = (opts && opts.topicLinks && typeof opts.topicLinks === 'object') ? opts.topicLinks : null;
+  const topicBase = lang === 'ko' ? '/topic/' : '/en/topic/';
   const tagHtml = tags.length
-    ? '<ul class="seo-tags">' + tags.map(t => `<li>#${escText(t)}</li>`).join('') + '</ul>'
+    ? '<ul class="seo-tags">' + tags.map(t => {
+        const hubSlug = topicLinks ? topicLinks[String(t == null ? '' : t).toLowerCase().trim().replace(/\s+/g, ' ')] : null;
+        return (typeof hubSlug === 'string' && /^[a-z0-9-]+$/.test(hubSlug))
+          ? `<li><a href="${topicBase}${hubSlug}">#${escText(t)}</a></li>`
+          : `<li>#${escText(t)}</li>`;
+      }).join('') + '</ul>'
     : '';
 
   /* QA #177 — structured Credit block matching the in-app overlay
@@ -2079,6 +2089,7 @@ ${ogImage && !(cfg.schemaType === 'VideoObject' && isValidYtId)
       그래서 '주소로 들어갈 때만' 이상해 보였다) */
   .seo-tags{max-width:800px;margin:24px auto;padding:0 24px;display:flex;flex-wrap:wrap;gap:8px;list-style:none}
   .seo-tags li{padding:4px 10px;border:1px solid rgba(255,255,255,.2);font-size:12px}
+  .seo-tags li a{color:inherit;text-decoration:underline;text-decoration-color:rgba(255,255,255,.35);text-underline-offset:3px}
   /* QA #177 — structured credits / fashion / per-image credits to match SPA overlay */
   .seo-byline{font-size:13px;opacity:.75;margin:6px 0 0;letter-spacing:.02em}
   .seo-credits{max-width:800px;margin:48px auto;padding:0 24px}
