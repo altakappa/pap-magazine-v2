@@ -16,6 +16,8 @@
  *   - 한 줄: [slug, 종류, 영어 이름, 한국어 이름, 태그 변형...]. 변형은 소문자, 공백 한 칸.
  *   - 변형은 실제 기사 태그에서 확인한 것만 넣는다(12/08 실측). 뜻이 넓은 태그는 넣지 않는다.
  *     예: 'milan fashion' 은 패션위크가 아닌 밀라노 행사 기사에도 달려 있어 뺐다. '아미' 는 팬덤 이름과 겹쳐 뺐다.
+ *   - 한국어 이름은 PAP 기사 제목이 실제로 쓰는 표기를 따른다(12/08 제목과 대조: 레이 카와쿠보,
+ *     피에르파올로 피촐리, 엔시티 위시, 아미 파리). 제목에 한글 표기가 없는 SKYLRK, AVAVAV 는 영어 그대로.
  *   - 같은 변형이 두 묶음에 들어가면 안 된다(tests/topic-hubs.test.js 가 잡는다).
  *   - 기사 5편 미만인 묶음은 목록·사이트맵·링크에 싣지 않고 noindex 로 낸다.
  *   - 태그 다듬기(소문자, 공백)는 DB 함수(마이그레이션 195)가 한다. 여기 normTag 는 기사 화면의
@@ -48,7 +50,7 @@ const RAW = [
   ['twice', 'person', 'TWICE', '트와이스', 'twice'],
   ['riize', 'person', 'RIIZE', '라이즈', 'riize'],
   ['nct', 'person', 'NCT', 'NCT', 'nct'],
-  ['nct-wish', 'person', 'NCT WISH', 'NCT 위시', 'nct wish'],
+  ['nct-wish', 'person', 'NCT WISH', '엔시티 위시', 'nct wish'],
   ['meovv', 'person', 'MEOVV', '미야오', 'meovv'],
   ['seventeen', 'person', 'SEVENTEEN', '세븐틴', 'seventeen', '세븐틴'],
   ['cortis', 'person', 'CORTIS', '코르티스', 'cortis'],
@@ -71,9 +73,9 @@ const RAW = [
   // 디자이너
   ['anthony-vaccarello', 'designer', 'Anthony Vaccarello', '안토니 바카렐로', 'anthony vaccarello'],
   ['jonathan-anderson', 'designer', 'Jonathan Anderson', '조나단 앤더슨', 'jonathan anderson'],
-  ['rei-kawakubo', 'designer', 'Rei Kawakubo', '레이 가와쿠보', 'rei kawakubo'],
+  ['rei-kawakubo', 'designer', 'Rei Kawakubo', '레이 카와쿠보', 'rei kawakubo'],
   ['glenn-martens', 'designer', 'Glenn Martens', '글렌 마틴스', 'glenn martens', '글렌 마틴스'],
-  ['pierpaolo-piccioli', 'designer', 'Pierpaolo Piccioli', '피엘파올로 피촐리', 'pierpaolo piccioli'],
+  ['pierpaolo-piccioli', 'designer', 'Pierpaolo Piccioli', '피에르파올로 피촐리', 'pierpaolo piccioli'],
   ['demna', 'designer', 'Demna', '뎀나', 'demna'],
   ['yohji-yamamoto', 'designer', 'Yohji Yamamoto', '요지 야마모토', 'yohji yamamoto', '요지 야마모토'],
   ['junya-watanabe', 'designer', 'Junya Watanabe', '준야 와타나베', 'junya watanabe'],
@@ -116,7 +118,7 @@ const RAW = [
   ['dolce-gabbana', 'brand', 'Dolce&Gabbana', '돌체앤가바나', 'dolce&gabbana', 'dolce gabbana', 'dolcegabbana', '돌체앤가바나'],
   ['discovery-expedition', 'brand', 'Discovery Expedition', '디스커버리 익스페디션', 'discovery expedition'],
   ['tods', 'brand', "Tod's", '토즈', 'tods', '토즈'],
-  ['ami-paris', 'brand', 'Ami Paris', '아미', 'ami paris'],
+  ['ami-paris', 'brand', 'Ami Paris', '아미 파리', 'ami paris'],
   ['ugg', 'brand', 'UGG', '어그', 'ugg', '어그'],
   ['umbro', 'brand', 'Umbro', '엄브로', 'umbro', '엄브로'],
   ['moncler', 'brand', 'Moncler', '몽클레르', 'moncler', '몽클레르'],
