@@ -54,6 +54,9 @@
    `Co-Authored-By: Claude <noreply@anthropic.com>` + `Claude-Session: (세션 링크)`
 3. **비밀값 취급 금지.** 토큰·키·비밀번호는 도메니코가 콘솔에서 직접. Claude는 공개값만 입력.
 4. DB 기사 INSERT는 `status='draft'`만. 발행 판단은 도메니코.
+   ▸ **예외 (2026-12-07 도메니코 명시 승인): 참고 글.** AI·검색 인용용 정리 글은 Claude 가 발행·수정까지 한다.
+     범위는 볼트 `45_Business/참고글-대장.md` 에 적힌 글뿐이다. 규칙 전문은 볼트 CLAUDE.md 「참고 글 발행 예외」.
+     발행 전에 `threads_posts` 에 `status='skipped'` 행, `digest_kind='none'`, 빈 gallery 를 먼저 맞춘다(자동 게시 제외).
 
 ## 성장 헌법 (2026-08-08 — 도메니코 확정. 전문: 볼트 45_Business/PAP-성장-가이드라인.md)
 1. 최종 도달점은 둘뿐: ① **PAP 인스타그램**(진성 한국인 유입·팔로워·인사이트 — 최우선)
