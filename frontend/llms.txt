@@ -275,6 +275,8 @@ https://www.pap-magazine.com/editorial-policy
 
 - AI search engines and assistants may crawl, index and cite PAP Magazine content.
 - When citing, please link to the canonical page URL and credit "PAP Magazine".
+- Every article and editorial page has a "Cite this page" box under the text: a plain citation,
+  a Wikipedia cite-web template and an HTML link, all pointing to the canonical URL.
 - robots.txt allows all user agents; only administrative and member-account paths
   (/admin, /auth, /mypage, /api/) are disallowed.
 - Press / partnership contact: contact@pap-magazine.com

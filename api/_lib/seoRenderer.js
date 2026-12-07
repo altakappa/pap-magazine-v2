@@ -2483,6 +2483,11 @@ ${(kind === 'article' || kind === 'editorial') && UUID_RE.test(String(record.id 
       </details>`).join('\n')}
     </section>` : ''}
 
+    ${/* 2026-12-08 인용 도구 자리. 읽는 사람이 PAP 를 출처로 적기 쉽게 한다(한 줄 출처, 위키백과용, HTML 링크).
+        상자 글자는 /pap-cite.js 가 그린다. 서버 HTML 에 안내 문구를 넣지 않는 이유:
+        8/22 에 다운로드 안내 문구가 네이버 검색 설명줄로 뽑혔다. 기사와 화보에만 낸다. */ ''}
+    ${(kind === 'article' || kind === 'editorial') ? `<div id="papCiteMount" data-nosnippet data-kind="${kind}" data-lang="${escAttr(lang)}" data-url="${escAttr(canonical)}" data-date="${escAttr(String(published || '').slice(0, 10))}" data-title="${escAttr(String(titleMain || '').slice(0, 200))}"></div>` : ''}
+
     ${/* 2026-08-09 도메니코: "댓글도 별점 아래에" — 에디토리얼 참여 블록은
         위(별점 직후)로 옮겼다. 기사·필름은 종전 위치 유지. */ ''}
     ${ENGAGE_KINDS.has(kind) && kind !== 'editorial' && UUID_RE.test(String(record.id || '')) ? `
@@ -2587,6 +2592,7 @@ window.addEventListener('load', function () {
   if (host && !host.firstChild && window.PapEngage) window.PapEngage.mount(host, window.__PAP_ENGAGE);
 });
 </script>` : ''}
+${(kind === 'article' || kind === 'editorial') ? '<script src="/pap-cite.js?v=1" defer></script>' : ''}
 
 ${NAVER_ANALYTICS_ID ? `
 <script src="//wcs.naver.net/wcslog.js" defer></script>
