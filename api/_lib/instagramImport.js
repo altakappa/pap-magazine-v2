@@ -582,6 +582,22 @@ async function generateArticleFromPost(post, opts){
     '  Never credit this subject with work by another person, and never place their work',
     '  at an event, holiday or occasion that the caption does not name.',
     '  A short fully-sourced body always beats a long one with one invented clause.',
+    /* 2026-12-08. 배경 설명도 예외가 아니다 (도메니코 "전체 진행", ChatGPT 인용 작업 중 발견).
+       10/30 출처 한계 규칙 뒤에도 '배경 한 줄'은 계속 새고 있었다. 실측(영어 본문에
+       캡션에 없는 연도가 든 기사): 10/30 전 1,131편 중 125편(11.1%) → 뒤 396편 중 24편(6.1%).
+       대부분은 맞는 상식이지만 틀린 것이 섞인다. 확인된 것만:
+         · "SONGZIO, launched in 2000 by Park Yoon-su" (11/11). 실제는 1993년 송지오
+         · "LOEWE appointed him as brand ambassador in 2024" (10/02). 실제 발표 2025년 11월
+         · "SKYLRK ... launched in 2021" (10/22). 실제 2025년 7월
+         · "Since appointing Suzy as global ambassador in 2022" (10/03). 실제 2024년 11월.
+           캡션은 "지난해 7월과 올해 3월에도" 였다. 모델이 그 말을 연도로 '번역'했다.
+       AI 답변은 다른 곳과 연도가 어긋나는 글을 덜 인용한다. 틀린 한 줄이 글 전체를 깎는다. */
+    '  Background lines are NOT exempt. Founding years, debut years, release years, and',
+    '  "ambassador since YEAR" / "appointed in YEAR" / "launched in YEAR by NAME" sentences are',
+    '  prior knowledge like any other. Write a year, a founder, or a title (global ambassador,',
+    '  house ambassador, "first", "youngest") ONLY when the caption or a slide states it.',
+    '  When the caption says "지난 시즌에 이어" or "지난해 7월에도", keep those words.',
+    '  Do not convert them into a year or a season name the caption does not give.',
     '- 제목도 같은 규칙을 받는다 (title_ko · title_en · seo_title · seo_description).',
     '  오히려 더 엄격하다 — 당사자와 독자가 가장 먼저, 가장 많이 보는 줄이기 때문이다.',
     '  캡션·슬라이드에서 확인되지 않는 행위·사건·대상을 제목에 쓰지 않는다.',

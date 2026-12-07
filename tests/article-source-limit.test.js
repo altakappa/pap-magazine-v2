@@ -41,6 +41,21 @@ t('"번역만 하지 말고 확장하라" 가 사실 추가 허가로 읽히지 
 t('기존 안전핀도 그대로 남아 있다 (슬라이드가 비면 짧은 본문이 맞다)',
   /If the slides genuinely add nothing, a shorter body is still correct\. Never invent\./.test(imp));
 
+/* 2026-12-08. 배경 연도·직함도 출처 한계 안이다.
+   실측: 10/30 규칙 뒤에도 캡션에 없는 연도가 든 기사가 396편 중 24편(6.1%).
+   "SONGZIO, launched in 2000 by Park Yoon-su"(실제 1993년 송지오) 같은 줄이 그 안에 있었다. */
+t('배경 설명(창립·데뷔·발탁 연도)도 예외가 아니라고 못 박는다',
+  /Background lines are NOT exempt/.test(imp) &&
+  /Founding years, debut years, release years/.test(imp) &&
+  /"ambassador since YEAR" \/ "appointed in YEAR" \/ "launched in YEAR by NAME"/.test(imp));
+t('연도·창립자·직함은 캡션이나 슬라이드에 있을 때만 쓴다',
+  /Write a year, a founder, or a title[\s\S]{0,120}ONLY when the caption or a slide states it/.test(imp));
+t('"지난 시즌에 이어" 를 연도나 시즌 이름으로 바꿔 쓰지 않는다 (수지 셀린느 2022 사건)',
+  /지난 시즌에 이어/.test(imp) && /Do not convert them into a year or a season name the caption does not give/.test(imp));
+t('배경 규칙은 출처 한계 블록 안에 있다 (제목 규칙보다 앞)',
+  imp.indexOf('Background lines are NOT exempt') > imp.indexOf('SOURCE LIMIT') &&
+  imp.indexOf('Background lines are NOT exempt') < imp.indexOf('제목도 같은 규칙을 받는다'));
+
 const bf = R('api/admin/article-body-backfill.js');
 t('본문 보강 백필의 지어내기 금지 규칙도 유지된다',
   /없는 사실을 지어내지 마라/.test(bf) && /지어내는 것보다 짧은 게 낫다/.test(bf));
