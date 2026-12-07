@@ -68,18 +68,24 @@ function resolveInstaOpts(settings, url, scale) {
   };
 }
 
-// trim 하지 않은 로고 원본 — 클라이언트 캔버스가 쓰는 것과 같은 비트맵. 프로세스 수명 동안 1회 캐시.
-let _rawLogoPromise = null;
+/* trim 하지 않은 로고 원본 — 클라이언트 캔버스가 쓰는 것과 같은 비트맵.
+   2026-12-07 — **URL 별로** 캐시한다. 종전에는 _rawLogoPromise 하나에 담아,
+   처음 부른 로고가 프로세스 수명 내내 재사용됐다. 브랜드가 PAP 하나일 때는
+   맞는 동작이었지만, 페퍼릿 레이아웃이 생기면서 "페퍼릿을 골랐는데 PAP 로고가
+   나오는" 버그가 된다(람다 한 개가 여러 요청을 처리하므로 재현도 들쭉날쭉하다). */
+const _logoCache = new Map();
 function getRawLogo(logoUrl) {
-  if (!_rawLogoPromise) {
-    _rawLogoPromise = (async () => {
-      const url = logoUrl || process.env.TELEGRAM_LOGO_URL || LOGO_URL_DEFAULT;
+  const url = logoUrl || process.env.TELEGRAM_LOGO_URL || LOGO_URL_DEFAULT;
+  let p = _logoCache.get(url);
+  if (!p) {
+    p = (async () => {
       const r = await fetch(url);
       if (!r.ok) throw new Error('logo fetch failed: HTTP ' + r.status);
       return Buffer.from(await r.arrayBuffer());
-    })().catch((e) => { _rawLogoPromise = null; throw e; });
+    })().catch((e) => { _logoCache.delete(url); throw e; });
+    _logoCache.set(url, p);
   }
-  return _rawLogoPromise;
+  return p;
 }
 
 /** 클라이언트 캔버스와 같은 좌표 계산 — 순수 함수(테스트용). */
@@ -110,6 +116,50 @@ function layout(iw, ih, o) {
    캡션만 가고 이미지는 한 장도 못 갔다(도메니코 2026-11-06 제보).
    이제 resize→extract 를 한 파이프라인으로 묶고 **raw 픽셀**로 넘긴다.
    압축을 한 번도 하지 않으므로 중간 인코딩 비용이 통째로 사라진다. */
+/* 로고 레이어 하나 — 사진 위에 얹는 것과 **영상에 굽는 것**이 같은 좌표를 쓰게
+   하려고 따로 뽑았다 (2026-12-07). 이 파일의 머리말이 적어 둔 사고가 바로 그
+   종류다: 텔레그램으로 간 그림과 ZIP 으로 받은 그림이 서로 달랐던 것은 같은
+   규칙을 두 군데에 따로 적었기 때문이었다. 영상 오버레이가 세 번째 사본이
+   되지 않게, 계산은 여기 한 곳에만 둔다. */
+async function _logoLayer(logoRaw, L, o) {
+  if (o.logoEnabled === false || !logoRaw || !(o.logoPct > 0)) return null;
+  const lm = await sharp(logoRaw).metadata();
+  const logoW = Math.max(1, Math.round(L.W * (o.logoPct / 100)));
+  const logoH = Math.max(1, Math.round(logoW * (lm.height / lm.width)));
+  const alpha = Math.max(0, Math.min(100, num(o.logoAlpha, 100))) / 100;
+  /* 로고는 작아서 raw 로 다뤄도 부담이 없고, 알파를 직접 건드려야 한다. */
+  const { data: lraw, info: linfo } = await sharp(logoRaw)
+    .resize(logoW, logoH, { fit: 'fill' }).ensureAlpha().raw()
+    .toBuffer({ resolveWithObject: true });
+  if (alpha < 1) for (let i = 3; i < lraw.length; i += 4) lraw[i] = Math.round(lraw[i] * alpha);
+  const left = Math.round((L.W - logoW) / 2);
+  const top = Math.round(L.H - logoH - L.H * (o.padPct / 100));
+  return {
+    input: lraw,
+    raw: { width: linfo.width, height: linfo.height, channels: linfo.channels },
+    left: Math.max(0, Math.min(L.W - logoW, left)),
+    top: Math.max(0, Math.min(L.H - logoH, top)),
+  };
+}
+
+/**
+ * 사진 없이 **로고만** 얹은 투명 PNG — 영상에 구울 오버레이.
+ * videoOverlay.burnIntro 가 이 PNG 를 영상 전 구간에 얹는다. 좌표 계산이
+ * _logoLayer 하나이므로, 같은 설정이면 사진 결과물과 영상 결과물의 로고가
+ * 픽셀 단위로 같은 자리에 온다.
+ *
+ * @param {Buffer} logoRaw  trim 안 한 로고 PNG (getRawLogo)
+ * @param {object} o        W·H·logoPct·padPct·logoAlpha·logoEnabled
+ * @returns {Promise<Buffer>} 투명 PNG (W×H)
+ */
+async function logoOverlayPng(logoRaw, o) {
+  const L = { W: o.W, H: o.H };
+  const layer = await _logoLayer(logoRaw, L, o);
+  let base = sharp({ create: { width: L.W, height: L.H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
+  if (layer) base = base.composite([layer]);
+  return base.png().toBuffer();
+}
+
 async function _composeBase(raw, logoRaw, o) {
   const oriented = await sharp(raw, { failOn: 'none' }).rotate().toBuffer();
   const meta = await sharp(oriented).metadata();
@@ -129,25 +179,8 @@ async function _composeBase(raw, logoRaw, o) {
       left: L.left, top: L.top,
     });
   }
-  if (o.logoEnabled !== false && logoRaw && o.logoPct > 0) {
-    const lm = await sharp(logoRaw).metadata();
-    const logoW = Math.max(1, Math.round(L.W * (o.logoPct / 100)));
-    const logoH = Math.max(1, Math.round(logoW * (lm.height / lm.width)));
-    const alpha = Math.max(0, Math.min(100, num(o.logoAlpha, 100))) / 100;
-    /* 로고는 작아서 raw 로 다뤄도 부담이 없고, 알파를 직접 건드려야 한다. */
-    const { data: lraw, info: linfo } = await sharp(logoRaw)
-      .resize(logoW, logoH, { fit: 'fill' }).ensureAlpha().raw()
-      .toBuffer({ resolveWithObject: true });
-    if (alpha < 1) for (let i = 3; i < lraw.length; i += 4) lraw[i] = Math.round(lraw[i] * alpha);
-    const left = Math.round((L.W - logoW) / 2);
-    const top = Math.round(L.H - logoH - L.H * (o.padPct / 100));
-    layers.push({
-      input: lraw,
-      raw: { width: linfo.width, height: linfo.height, channels: linfo.channels },
-      left: Math.max(0, Math.min(L.W - logoW, left)),
-      top: Math.max(0, Math.min(L.H - logoH, top)),
-    });
-  }
+  const logoLayer = await _logoLayer(logoRaw, L, o);
+  if (logoLayer) layers.push(logoLayer);
   let base = sharp({ create: { width: L.W, height: L.H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
   if (layers.length) base = base.composite(layers);
   return { base, L };
@@ -199,4 +232,4 @@ async function instaCompositeFile(raw, logoRaw, o) {
   return { buffer, ext: 'jpg', mime: 'image/jpeg' };
 }
 
-module.exports = { resolveInstaOpts, instaCompositeBuffer, instaCompositeFile, coversCanvas, layout, getRawLogo, DEFAULTS, LOGO_URL_DEFAULT, JPEG_Q, MAX_SCALE, CANVAS_W, CANVAS_H_45 };
+module.exports = { resolveInstaOpts, instaCompositeBuffer, instaCompositeFile, logoOverlayPng, coversCanvas, layout, getRawLogo, DEFAULTS, LOGO_URL_DEFAULT, JPEG_Q, MAX_SCALE, CANVAS_W, CANVAS_H_45 };

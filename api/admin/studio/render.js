@@ -1,0 +1,140 @@
+/**
+ * POST /api/admin/studio/render  — 레이아웃 굽기 (2026-12-07 신설)
+ *
+ * 업로드된 원본(pap-temp)에 브랜드 레이아웃을 얹어 'media' 버킷에 결과물을
+ * 올리고 공개 URL 을 돌려준다. 게시도, 발송도 하지 않는다 — 결과만 만든다.
+ *
+ * 이미지: instaComposite.instaCompositeFile  (사진이 캔버스를 덮으면 JPEG q95 4:4:4,
+ *         편집자가 축소해 투명 가장자리가 남으면 PNG — 그 판단은 엔진이 한다)
+ * 영상:   instaComposite.logoOverlayPng → videoOverlay.burnIntro
+ *         (판형 비율로 확대·중앙크롭 + 전 구간 오버레이, 한 번의 인코딩)
+ *
+ * 로고 좌표는 이미지와 영상이 같은 함수(_logoLayer)를 쓴다. 같은 규칙을 두
+ * 군데 적으면 결과가 갈라진다는 걸 이 레포는 이미 겪었다
+ * (instaComposite 머리말: 텔레그램 이미지 ≠ ZIP 이미지).
+ *
+ * ⚠️ 영상은 재인코딩이라 느리다. vercel.json 에서 이 함수만 maxDuration 300 ·
+ *    memory 3008 로 올려 둔다. 그래도 긴 영상은 못 넘긴다 — 클라이언트가
+ *    길이를 먼저 재서 경고한다(frontend/studio.html).
+ */
+'use strict';
+
+const { supabaseAdmin } = require('../../_lib/supabase');
+const { requireAdmin } = require('../../_lib/auth');
+const { handleCors } = require('../../_lib/cors');
+const { resolveStudioOpts } = require('../../_lib/brandLayout');
+const { getRawLogo, instaCompositeFile, logoOverlayPng } = require('../../_lib/instaComposite');
+
+const SRC_BUCKET = 'pap-temp';
+const OUT_BUCKET = 'media';
+const MAX_ITEMS = 10;
+
+/* 업로드 때 우리가 만든 경로만 받는다. 임의 경로를 받으면 버킷 아무 파일이나
+   읽어 재가공해 공개 URL 로 내보내는 길이 열린다. */
+const SAFE_PATH = /^studio\/[A-Za-z0-9_-]+\/[0-9]+_[a-z0-9]+\.[a-z0-9]{1,8}$/;
+
+async function downloadSource(path) {
+  const { data, error } = await supabaseAdmin.storage.from(SRC_BUCKET).download(path);
+  if (error || !data) throw new Error('원본 읽기 실패: ' + ((error && error.message) || 'no data'));
+  return Buffer.from(await data.arrayBuffer());
+}
+
+async function putOutput(buffer, ext, mime) {
+  const outPath = 'studio/out/' + Date.now() + '_' + Math.random().toString(36).slice(2, 10) + '.' + ext;
+  const { error } = await supabaseAdmin.storage.from(OUT_BUCKET)
+    .upload(outPath, buffer, { contentType: mime, upsert: true });
+  if (error) throw new Error('결과물 업로드 실패: ' + error.message);
+  const { data } = supabaseAdmin.storage.from(OUT_BUCKET).getPublicUrl(outPath);
+  if (!data || !data.publicUrl) throw new Error('publicUrl 없음');
+  return { url: data.publicUrl, path: outPath, mime, bytes: buffer.length };
+}
+
+module.exports = async function handler(req, res) {
+  if (handleCors(req, res)) return;
+  if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed' });
+
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+
+  let body = req.body;
+  if (!body || typeof body === 'string') {
+    try { body = body ? JSON.parse(body) : {}; } catch (_) { body = {}; }
+  }
+
+  const items = Array.isArray(body.items) ? body.items : [];
+  if (!items.length) return res.status(400).json({ message: '렌더할 파일이 없습니다', code: 'no_items' });
+  if (items.length > MAX_ITEMS) {
+    return res.status(400).json({ message: '한 번에 ' + MAX_ITEMS + '개까지입니다', code: 'too_many_items' });
+  }
+
+  const media = body.media === 'video' ? 'video' : 'image';
+  if (media === 'video' && items.length > 1) {
+    /* 릴스는 한 편이다. 캐러셀에 영상을 섞는 건 지금 다루지 않는다. */
+    return res.status(400).json({ message: '영상은 한 번에 한 편만 올립니다', code: 'video_single_only' });
+  }
+
+  const opts = resolveStudioOpts({ ...body, media });
+
+  let logoRaw = null;
+  if (opts.logoEnabled) {
+    try {
+      logoRaw = await getRawLogo(opts.logoUrl);
+    } catch (e) {
+      console.error('[studio/render] 로고 받기 실패:', opts.logoUrl, e.message);
+      return res.status(502).json({ message: '로고 파일을 받지 못했습니다', code: 'logo_fetch_failed' });
+    }
+  }
+
+  const out = [];
+  try {
+    for (let i = 0; i < items.length; i++) {
+      const srcPath = String((items[i] && items[i].path) || '');
+      if (!SAFE_PATH.test(srcPath)) {
+        console.error('[studio/render] 거절된 경로:', srcPath);
+        return res.status(400).json({ message: '알 수 없는 원본 경로', code: 'bad_path', index: i + 1 });
+      }
+      const raw = await downloadSource(srcPath);
+
+      if (media === 'image') {
+        let file;
+        try {
+          file = await instaCompositeFile(raw, logoRaw, opts);
+        } catch (e) {
+          /* HEIC 를 못 읽는 sharp 빌드가 가장 흔한 원인이다 — 사람이 고칠 수
+             있는 조건이므로 무엇을 하라고 알려 준다. */
+          console.error('[studio/render] 이미지 합성 실패:', e.message);
+          return res.status(422).json({
+            message: (i + 1) + '번째 이미지를 읽지 못했습니다. HEIC 라면 JPG 로 바꿔 올려 주세요.',
+            code: 'image_decode_failed', index: i + 1,
+          });
+        }
+        out.push(await putOutput(file.buffer, file.ext, file.mime));
+      } else {
+        const overlay = await logoOverlayPng(logoRaw, opts);
+        const { burnIntro, ffmpegPath } = require('../../_lib/videoOverlay');
+        if (!ffmpegPath()) {
+          return res.status(500).json({ message: '영상 인코더를 찾지 못했습니다', code: 'no_ffmpeg' });
+        }
+        /* seconds: 0 = 전 구간. 도메니코 2026-08-23: "섬네일은 3초 후에
+           사라지지 않고 계속 유지하자". */
+        const burned = await burnIntro(raw, overlay, { width: opts.W, height: opts.H, seconds: 0 });
+        if (!burned || !burned.length) {
+          console.error('[studio/render] 영상 굽기 실패 — burnIntro null');
+          return res.status(422).json({
+            message: '영상을 처리하지 못했습니다. 길이를 줄이거나 MP4 로 바꿔 보세요.',
+            code: 'video_burn_failed',
+          });
+        }
+        out.push(await putOutput(burned, 'mp4', 'video/mp4'));
+      }
+    }
+  } catch (err) {
+    console.error('[studio/render] error:', err);
+    return res.status(500).json({ message: '렌더에 실패했습니다', code: 'render_failed' });
+  }
+
+  return res.status(200).json({
+    items: out,
+    opts: { brand: opts.brand, aspect: opts.aspect, media: opts.media, W: opts.W, H: opts.H },
+  });
+};

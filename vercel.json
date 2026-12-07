@@ -631,6 +631,14 @@
       "destination": "/studio.html"
     },
     {
+      "source": "/insta-studio",
+      "destination": "/insta-studio.html"
+    },
+    {
+      "source": "/insta-studio/",
+      "destination": "/insta-studio.html"
+    },
+    {
       "source": "/films",
       "has": [
         {
@@ -2265,6 +2273,7 @@
       "includeFiles": "api/_assets/celeb/**"
     },
     "api/editorials/telegram-send.js": { "maxDuration": 300, "memory": 3008 },
+    "api/admin/studio/render.js": { "maxDuration": 300, "memory": 3008 },
     "api/submissions/collab-telegram.js": {
       "maxDuration": 300,
       "memory": 1024

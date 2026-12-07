@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' https: blob:; connect-src 'self' https://*.supabase.co; frame-src;">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<title>PAP 인스타 스튜디오</title>
+
+<!-- ADMIN GATE — admin.html 과 같은 수법. 토큰의 role 을 /api/auth/me 로 확인하고
+     비관리자는 화면을 보기 전에 돌려보낸다. 실제 보안 경계는 서버의 requireAdmin 이다. -->
+<style id="gate-cover">html,body{background:#000!important}body{visibility:hidden!important}body.ok{visibility:visible!important}</style>
+<script>
+(function(){
+  try {
+    var token=null; try{token=localStorage.getItem('pap-token');}catch(_){}
+    function bounce(){ window.location.replace('/auth?mode=login&return='+encodeURIComponent('/insta-studio')); }
+    if(!token){ bounce(); return; }
+    fetch('/api/auth/me',{headers:{'Authorization':'Bearer '+token,'X-Requested-With':'XMLHttpRequest'},credentials:'same-origin'})
+      .then(function(r){
+        if(r.status===401||r.status===403){ try{localStorage.removeItem('pap-token');localStorage.removeItem('pap-user');}catch(_){} bounce(); return null; }
+        return r.ok?r.json():null;
+      })
+      .then(function(j){
+        if(!j) return;
+        var role=j&&j.user&&j.user.role;
+        if(role!=='admin'&&role!=='staff'){ window.location.replace('/'); return; }
+        document.body.classList.add('ok');
+        if(window.__studioBoot) window.__studioBoot();
+      })
+      .catch(function(){ bounce(); });
+  } catch(e){ window.location.replace('/'); }
+})();
+</script>
+
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:#0a0a0a;color:#f2f2f4;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;
+     padding:0 0 calc(104px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:20;background:rgba(10,10,10,.92);backdrop-filter:blur(12px);
+       padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid #1e1e22;
+       display:flex;align-items:center;gap:10px}
+header h1{font-size:16px;font-weight:600;margin:0;letter-spacing:.02em}
+header .acct{margin-left:auto;font-size:11px;color:#8a8a92;font-variant-numeric:tabular-nums}
+main{padding:16px;max-width:620px;margin:0 auto}
+section{margin:0 0 22px}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:#8a8a92;margin:0 0 9px}
+
+/* 세그먼트 토글 — 손가락으로 누르는 크기 */
+.seg{display:flex;gap:6px}
+.seg button{flex:1;min-height:46px;border:1px solid #2a2a30;background:#15151a;color:#c9c9d1;
+            border-radius:11px;font-size:14px;font-weight:500;cursor:pointer}
+.seg button[aria-pressed=true]{background:#f2f2f4;color:#0a0a0a;border-color:#f2f2f4}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+
+/* 파일 고르기 */
+.drop{border:1.5px dashed #33333c;border-radius:14px;padding:24px 16px;text-align:center;background:#101014}
+.drop p{margin:0 0 12px;color:#8a8a92;font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:48px;padding:0 20px;
+     border-radius:12px;border:1px solid #2a2a30;background:#1b1b21;color:#f2f2f4;font-size:15px;
+     font-weight:600;cursor:pointer;text-decoration:none}
+.btn.primary{background:#f2f2f4;color:#0a0a0a;border-color:#f2f2f4}
+.btn.ghost{background:transparent}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.wide{width:100%}
+
+/* 미리보기 */
+.stage{position:relative;margin:0 auto;background:#000;border-radius:12px;overflow:hidden;
+       box-shadow:0 1px 0 #26262c inset;max-width:100%}
+.stage canvas,.stage video{display:block;width:100%;height:auto}
+.stage .vlogo{position:absolute;left:0;right:0;margin:0 auto;pointer-events:none}
+.thumbs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;-webkit-overflow-scrolling:touch}
+.thumbs button{flex:0 0 auto;width:56px;height:70px;border-radius:9px;overflow:hidden;border:2px solid transparent;
+               background:#15151a;padding:0;cursor:pointer}
+.thumbs button[aria-pressed=true]{border-color:#f2f2f4}
+.thumbs img,.thumbs canvas{width:100%;height:100%;object-fit:cover;display:block}
+
+/* 슬라이더 */
+.row{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.row label{flex:0 0 84px;font-size:13px;color:#b4b4bd}
+.row output{flex:0 0 52px;text-align:right;font-size:12px;color:#8a8a92;font-variant-numeric:tabular-nums}
+input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:30px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:#2e2e36;border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;
+       background:#f2f2f4;margin-top:-11.5px;border:none}
+input[type=range]::-moz-range-track{height:3px;background:#2e2e36;border-radius:2px}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#f2f2f4;border:none}
+
+textarea{width:100%;min-height:92px;background:#101014;color:#f2f2f4;border:1px solid #2a2a30;
+         border-radius:12px;padding:12px;font:14px/1.55 inherit;resize:vertical}
+.count{text-align:right;font-size:11px;color:#6e6e77;margin-top:5px;font-variant-numeric:tabular-nums}
+
+/* 하단 고정 바 */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(10,10,10,.95);
+     backdrop-filter:blur(12px);border-top:1px solid #1e1e22;
+     padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:9px;max-width:620px;margin:0 auto}
+.bar .btn{flex:1}
+
+.note{font-size:12px;line-height:1.6;color:#8a8a92;background:#101014;border:1px solid #1e1e22;
+      border-radius:11px;padding:11px 13px;margin:12px 0 0}
+.note.warn{color:#ffd9a0;border-color:#4a3718;background:#1c1409}
+.note.bad{color:#ffb3b3;border-color:#4d1f1f;background:#1d0e0e}
+.note.good{color:#b6f2c6;border-color:#1d4429;background:#0c1b11}
+.hide{display:none!important}
+.spin{display:inline-block;width:15px;height:15px;border:2px solid rgba(10,10,10,.25);
+      border-top-color:#0a0a0a;border-radius:50%;animation:sp .7s linear infinite}
+.btn.ghost .spin,.btn:not(.primary) .spin{border-color:rgba(242,242,244,.25);border-top-color:#f2f2f4}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>인스타 스튜디오</h1>
+  <span class="acct" id="acct"></span>
+</header>
+
+<main>
+  <section>
+    <p class="lbl">브랜드</p>
+    <div class="seg" id="segBrand"></div>
+    <div class="seg" id="segLogoVar" style="margin-top:6px"></div>
+  </section>
+
+  <section>
+    <p class="lbl">판형</p>
+    <div class="seg" id="segAspect"></div>
+  </section>
+
+  <section>
+    <p class="lbl">원본</p>
+    <div class="drop" id="drop">
+      <p id="dropMsg">사진은 10장까지, 영상은 한 편</p>
+      <button class="btn" id="btnPick" type="button">파일 고르기</button>
+      <input type="file" id="file" accept="image/*,video/mp4,video/quicktime" multiple hidden>
+    </div>
+    <div class="thumbs hide" id="thumbs"></div>
+    <div class="note warn hide" id="noteVideo"></div>
+  </section>
+
+  <section class="hide" id="secPreview">
+    <p class="lbl">미리보기</p>
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas>
+      <video id="vid" class="hide" playsinline muted loop></video>
+      <img id="vlogo" class="vlogo hide" alt="">
+    </div>
+  </section>
+
+  <section class="hide" id="secCtl">
+    <p class="lbl">레이아웃</p>
+    <div class="seg" style="margin-bottom:14px">
+      <button type="button" id="btnLogoOn" aria-pressed="true">로고 켜짐</button>
+    </div>
+    <div class="row"><label for="rLogo">로고 크기</label><input type="range" id="rLogo" min="0" max="50" step="0.5"><output id="oLogo"></output></div>
+    <div class="row"><label for="rPad">아래 여백</label><input type="range" id="rPad" min="-20" max="50" step="0.5"><output id="oPad"></output></div>
+    <div class="row"><label for="rAlpha">로고 농도</label><input type="range" id="rAlpha" min="0" max="100" step="1"><output id="oAlpha"></output></div>
+    <div class="row" id="rowScale"><label for="rScale">사진 확대</label><input type="range" id="rScale" min="50" max="400" step="1"><output id="oScale"></output></div>
+    <div class="row" id="rowX"><label for="rX">좌우</label><input type="range" id="rX" min="-100" max="100" step="1"><output id="oX"></output></div>
+    <div class="row" id="rowY"><label for="rY">위아래</label><input type="range" id="rY" min="-100" max="100" step="1"><output id="oY"></output></div>
+    <button class="btn ghost wide" id="btnReset" type="button" style="margin-top:4px">기본값으로</button>
+  </section>
+
+  <section class="hide" id="secCaption">
+    <p class="lbl">캡션</p>
+    <textarea id="caption" placeholder="인스타에 함께 올릴 글"></textarea>
+    <div class="count" id="capCount">0 / 2200</div>
+  </section>
+
+  <div class="note hide" id="msg"></div>
+</main>
+
+<div class="bar">
+  <button class="btn primary" id="btnMake" type="button" disabled>만들기</button>
+  <button class="btn hide" id="btnDown" type="button">다운로드</button>
+  <button class="btn hide" id="btnPub" type="button">게시</button>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ───────── 상태 ───────── */
+var CFG = null;                 // /api/studio/config
+var brandKey = 'pap', logoVar = '', aspect = '4:5';
+var media = 'image';            // 'image' | 'video'
+var picked = [];                // { file, path, kind, url(blobURL), img|null, w,h, dur }
+var active = 0;                 // 미리보기에서 보고 있는 장
+var rendered = null;            // { items:[{url,mime}], media }
+var logoImg = null, logoReady = false;
+var opts = {};                  // 조절값
+
+var CAP_MAX = 2200;
+var ASPECT_HW = { '4:5': 2700/2160, '1:1': 1, '9:16': 3840/2160 };
+/* 미리보기는 비율만 쓴다 — 서버가 실제로 굽는 크기(이미지 2160, 영상 1080)와
+   숫자가 달라도 구도는 같다. 값이 전부 W·H 비율이기 때문이다. */
+var PREVIEW_W = 540;
+
+function $(id){ return document.getElementById(id); }
+function token(){ try{ return localStorage.getItem('pap-token')||''; }catch(_){ return ''; } }
+function headers(){ return {'Authorization':'Bearer '+token(),'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'}; }
+
+function say(text, cls){
+  var el = $('msg');
+  if(!text){ el.className='note hide'; el.textContent=''; return; }
+  el.className = 'note ' + (cls||'');
+  el.textContent = text;
+}
+function busy(btn, on, label){
+  btn.disabled = !!on;
+  if(on){ btn.dataset.label = btn.textContent; btn.innerHTML = '<span class="spin"></span> ' + (label||'처리 중'); }
+  else if(btn.dataset.label){ btn.textContent = btn.dataset.label; }
+}
+function brand(){
+  for(var i=0;i<CFG.brands.length;i++) if(CFG.brands[i].key===brandKey) return CFG.brands[i];
+  return CFG.brands[0];
+}
+
+/* ───────── 세그먼트 ───────── */
+function seg(container, list, current, onPick){
+  container.innerHTML = '';
+  list.forEach(function(it){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = it.label;
+    b.setAttribute('aria-pressed', String(it.key === current));
+    if(it.disabled) b.disabled = true;
+    b.addEventListener('click', function(){ onPick(it.key); });
+    container.appendChild(b);
+  });
+}
+
+function drawBrandSegs(){
+  seg($('segBrand'), CFG.brands.map(function(b){
+    return { key:b.key, label:b.label + (b.canPublish?'':' · 게시 직접') };
+  }), brandKey, function(k){ brandKey=k; logoVar=''; resetOpts(); syncAll(); });
+
+  var vars = brand().logoVariants.map(function(v){
+    return { key:v, label:({white:'흰 로고',dark:'검정 로고',pink:'핑크 로고'}[v])||v };
+  });
+  if(!logoVar) logoVar = vars[0].key;
+  seg($('segLogoVar'), vars, logoVar, function(v){ logoVar=v; loadLogo(); });
+}
+
+function drawAspectSegs(){
+  seg($('segAspect'), CFG.aspects, aspect, function(a){ aspect=a; invalidate(); syncAll(); });
+}
+
+/* ───────── 조절값 ───────── */
+function resetOpts(){
+  var d = brand().defaults;
+  opts = { logoPct:d.logoPct, padPct:d.padPct, logoAlpha:d.logoAlpha,
+           imgScale:d.imgScale, offsetX:d.offsetX, offsetY:d.offsetY, logoEnabled:d.logoEnabled!==false };
+}
+function bindRange(rangeId, outId, key, suffix){
+  var r = $(rangeId), o = $(outId);
+  r.addEventListener('input', function(){
+    opts[key] = Number(r.value);
+    o.textContent = r.value + (suffix||'');
+    invalidate(); paint();
+  });
+}
+function syncRanges(){
+  [['rLogo','oLogo','logoPct','%'],['rPad','oPad','padPct','%'],['rAlpha','oAlpha','logoAlpha','%'],
+   ['rScale','oScale','imgScale','%'],['rX','oX','offsetX',''],['rY','oY','offsetY','']].forEach(function(t){
+    $(t[0]).value = opts[t[2]];
+    $(t[1]).textContent = opts[t[2]] + t[3];
+  });
+  $('btnLogoOn').setAttribute('aria-pressed', String(!!opts.logoEnabled));
+  $('btnLogoOn').textContent = opts.logoEnabled ? '로고 켜짐' : '로고 꺼짐';
+  /* 영상은 사진 확대·이동을 쓰지 않는다 — ffmpeg 가 판형 비율로 확대·중앙크롭
+     한다(videoOverlay). 슬라이더를 남겨 두면 "움직였는데 결과가 그대로" 가 된다. */
+  var vidOnly = (media === 'video');
+  ['rowScale','rowX','rowY'].forEach(function(id){ $(id).classList.toggle('hide', vidOnly); });
+}
+
+/* ───────── 로고 ───────── */
+function logoSrc(){
+  var map = { pap:{white:'/pap-logo-white.png',dark:'/pap-logo.png'},
+              pepperit:{white:'/pepperit-logo-white.png',pink:'/pepperit-logo-pink.png'} };
+  var m = map[brandKey] || map.pap;
+  return m[logoVar] || m[Object.keys(m)[0]];
+}
+function loadLogo(){
+  logoReady = false;
+  var im = new Image();
+  im.onload = function(){ logoImg = im; logoReady = true; paint(); };
+  im.onerror = function(){ logoImg = null; logoReady = false; paint(); };
+  im.src = logoSrc();
+  $('vlogo').src = logoSrc();
+  drawBrandSegs();
+  invalidate();
+}
+
+/* ───────── 미리보기 ─────────
+   서버 instaComposite.layout() 과 **같은 식**이다. 둘이 어긋나면
+   "미리보기와 결과물이 다르다" 가 되고, 이 레포는 그 사고를 이미 겪었다
+   (instaComposite 머리말: 텔레그램 이미지 ≠ ZIP 이미지). */
+function layout(iw, ih, W, H, o){
+  var s = Math.max(W/iw, H/ih) * ((o.imgScale>0?o.imgScale:100)/100);
+  var dw = Math.max(1, Math.round(iw*s)), dh = Math.max(1, Math.round(ih*s));
+  return { dw:dw, dh:dh,
+           dx: Math.round((W-dw)/2 + (o.offsetX/100)*W),
+           dy: Math.round((H-dh)/2 + (o.offsetY/100)*H) };
+}
+
+function paint(){
+  if(!picked.length){ return; }
+  var hw = ASPECT_HW[aspect] || ASPECT_HW['4:5'];
+  var W = PREVIEW_W, H = Math.round(W*hw);
+  var it = picked[active];
+
+  if(media === 'video'){
+    $('cv').classList.add('hide'); $('vid').classList.remove('hide');
+    var v = $('vid');
+    if(v.getAttribute('src') !== it.url){ v.src = it.url; v.play().catch(function(){}); }
+    /* 영상은 CSS 비율 상자 + object-fit:cover 로 보여 준다 — ffmpeg 가 하는
+       "판형 비율로 확대 후 중앙 크롭" 과 같은 그림이다. */
+    v.style.aspectRatio = '1 / ' + hw;
+    v.style.objectFit = 'cover';
+    var lg = $('vlogo');
+    if(opts.logoEnabled && logoReady && opts.logoPct > 0){
+      lg.classList.remove('hide');
+      lg.style.width = opts.logoPct + '%';
+      lg.style.bottom = opts.padPct + '%';
+      lg.style.opacity = (opts.logoAlpha/100);
+    } else { lg.classList.add('hide'); }
+    return;
+  }
+
+  $('vid').classList.add('hide'); $('vlogo').classList.add('hide'); $('cv').classList.remove('hide');
+  var cv = $('cv'), g = cv.getContext('2d');
+  cv.width = W; cv.height = H;
+  g.clearRect(0,0,W,H);
+  if(it.img){
+    var L = layout(it.w, it.h, W, H, opts);
+    g.drawImage(it.img, L.dx, L.dy, L.dw, L.dh);
+  }
+  if(opts.logoEnabled && logoReady && opts.logoPct > 0){
+    var lw = Math.max(1, Math.round(W*(opts.logoPct/100)));
+    var lh = Math.max(1, Math.round(lw*(logoImg.naturalHeight/logoImg.naturalWidth)));
+    g.save();
+    g.globalAlpha = Math.max(0, Math.min(100, opts.logoAlpha))/100;
+    g.drawImage(logoImg, Math.round((W-lw)/2), Math.round(H-lh-H*(opts.padPct/100)), lw, lh);
+    g.restore();
+  }
+}
+
+function drawThumbs(){
+  var box = $('thumbs');
+  box.classList.toggle('hide', picked.length < 2);
+  box.innerHTML = '';
+  picked.forEach(function(it, i){
+    var b = document.createElement('button');
+    b.type='button';
+    b.setAttribute('aria-pressed', String(i===active));
+    var im = document.createElement('img');
+    im.src = it.url; im.alt = '';
+    b.appendChild(im);
+    b.addEventListener('click', function(){ active=i; drawThumbs(); paint(); });
+    box.appendChild(b);
+  });
+}
+
+/* 설정이 바뀌면 이미 만든 결과물은 더 이상 그 설정이 아니다 — 지우고 다시
+   만들게 한다. 남겨 두면 "조절했는데 올라간 건 옛 그림" 이 된다. */
+function invalidate(){
+  if(!rendered) return;
+  rendered = null;
+  $('btnDown').classList.add('hide');
+  $('btnPub').classList.add('hide');
+  $('btnMake').classList.remove('hide');
+  $('btnMake').disabled = picked.length === 0;
+  say('설정이 바뀌었어요 — 다시 만들어 주세요.', '');
+}
+
+function syncAll(){
+  drawBrandSegs(); drawAspectSegs(); syncRanges(); loadLogo(); paint(); updateBar();
+}
+
+function updateBar(){
+  $('btnMake').disabled = picked.length === 0;
+  var canPub = brand().canPublish && CFG.igConfigured;
+  $('btnPub').classList.toggle('hide', !rendered || !canPub);
+  $('btnDown').classList.toggle('hide', !rendered);
+  $('btnMake').classList.toggle('hide', !!rendered);
+  $('acct').textContent = brand().igAccount + (CFG.igConfigured ? '' : ' · 게시 미연결');
+  if(rendered && !brand().canPublish){
+    say(brand().label + ' 계정은 게시 연결이 없어요. 내려받아 인스타 앱에서 올려 주세요.', 'good');
+  }
+}
+
+/* ───────── 파일 고르기 ───────── */
+$('btnPick').addEventListener('click', function(){ $('file').click(); });
+
+$('file').addEventListener('change', function(){
+  var files = Array.prototype.slice.call(this.files || []);
+  if(!files.length) return;
+  say('');
+  var vids = files.filter(function(f){ return /^video\//.test(f.type); });
+  var imgs = files.filter(function(f){ return /^image\//.test(f.type); });
+
+  if(vids.length && imgs.length){
+    say('사진과 영상을 섞을 수 없어요. 한 종류만 골라 주세요.', 'bad'); return;
+  }
+  if(vids.length > 1){ say('영상은 한 번에 한 편만 올립니다.', 'bad'); return; }
+  if(imgs.length > 10){ say('사진은 10장까지입니다.', 'bad'); return; }
+
+  media = vids.length ? 'video' : 'image';
+  picked = []; active = 0; rendered = null;
+  var list = vids.length ? vids : imgs;
+
+  var pending = list.length;
+  list.forEach(function(f, i){
+    var it = { file:f, kind: media, url: URL.createObjectURL(f), img:null, w:0, h:0, dur:0, path:'' };
+    picked[i] = it;
+    if(media === 'image'){
+      var im = new Image();
+      im.onload = function(){ it.img=im; it.w=im.naturalWidth; it.h=im.naturalHeight; if(--pending===0) afterPick(); };
+      im.onerror = function(){ if(--pending===0) afterPick(); };
+      im.src = it.url;
+    } else {
+      var v = document.createElement('video');
+      v.preload = 'metadata';
+      v.onloadedmetadata = function(){ it.dur=v.duration||0; it.w=v.videoWidth; it.h=v.videoHeight; if(--pending===0) afterPick(); };
+      v.onerror = function(){ if(--pending===0) afterPick(); };
+      v.src = it.url;
+    }
+  });
+});
+
+function afterPick(){
+  $('secPreview').classList.remove('hide');
+  $('secCtl').classList.remove('hide');
+  $('secCaption').classList.remove('hide');
+  $('dropMsg').textContent = media==='video'
+    ? '영상 1편 · ' + (picked[0].dur ? Math.round(picked[0].dur)+'초' : '길이 확인 중')
+    : picked.length + '장 선택';
+
+  /* 긴 영상은 함수 시간(300초)을 넘긴다. 업로드까지 다 하고 실패하면 데이터만
+     버리는 셈이라, 고른 직후에 알려 준다. */
+  var nv = $('noteVideo');
+  if(media==='video' && picked[0].dur > 90){
+    nv.textContent = '영상이 ' + Math.round(picked[0].dur) + '초예요. 90초를 넘기면 굽는 데 실패할 수 있어요 — 짧게 잘라 올리는 쪽이 안전해요.';
+    nv.classList.remove('hide');
+  } else { nv.classList.add('hide'); }
+
+  drawThumbs(); syncRanges(); paint(); updateBar();
+}
+
+/* ───────── 로고 on/off · 기본값 ───────── */
+$('btnLogoOn').addEventListener('click', function(){
+  opts.logoEnabled = !opts.logoEnabled; syncRanges(); invalidate(); paint();
+});
+$('btnReset').addEventListener('click', function(){ resetOpts(); syncRanges(); invalidate(); paint(); });
+
+$('caption').addEventListener('input', function(){
+  if(this.value.length > CAP_MAX) this.value = this.value.slice(0, CAP_MAX);
+  $('capCount').textContent = this.value.length + ' / ' + CAP_MAX;
+});
+
+/* ───────── 업로드 → 렌더 ─────────
+   원본은 브라우저가 Supabase 로 직접 PUT 한다(Vercel 본문 상한 4.5MB 우회). */
+async function uploadAll(){
+  var r = await fetch('/api/admin/studio/upload-url', {
+    method:'POST', headers:headers(),
+    body: JSON.stringify({ files: picked.map(function(p){
+      return { name:p.file.name, type:p.file.type, size:p.file.size };
+    })})
+  });
+  var j = await r.json().catch(function(){ return {}; });
+  if(!r.ok) throw new Error(j.message || '업로드 준비에 실패했어요');
+
+  for(var i=0;i<j.uploads.length;i++){
+    var u = j.uploads[i];
+    var put = await fetch(u.signedUrl, {
+      method:'PUT', headers:{'Content-Type':u.contentType}, body: picked[i].file
+    });
+    if(!put.ok) throw new Error((i+1) + '번째 파일 업로드에 실패했어요');
+    picked[i].path = u.path;
+  }
+}
+
+$('btnMake').addEventListener('click', async function(){
+  var btn = this;
+  busy(btn, true, media==='video' ? '영상 굽는 중' : '만드는 중');
+  say(media==='video' ? '영상은 다시 인코딩해서 1~2분 걸릴 수 있어요.' : '', '');
+  try {
+    await uploadAll();
+    var r = await fetch('/api/admin/studio/render', {
+      method:'POST', headers:headers(),
+      body: JSON.stringify({
+        brand: brandKey, aspect: aspect, media: media, logoVariant: logoVar,
+        logoPct: opts.logoPct, padPct: opts.padPct, logoAlpha: opts.logoAlpha,
+        imgScale: opts.imgScale, offsetX: opts.offsetX, offsetY: opts.offsetY,
+        logoEnabled: opts.logoEnabled,
+        items: picked.map(function(p){ return { path: p.path }; })
+      })
+    });
+    var j = await r.json().catch(function(){ return {}; });
+    if(!r.ok) throw new Error(j.message || '만들기에 실패했어요');
+    rendered = { items: j.items, media: media };
+    say('준비됐어요 — 내려받거나 바로 게시할 수 있어요.', 'good');
+  } catch(e){
+    say((e && e.message) || '만들기에 실패했어요', 'bad');
+  } finally {
+    busy(btn, false); updateBar();
+  }
+});
+
+/* ───────── 다운로드 ───────── */
+$('btnDown').addEventListener('click', async function(){
+  if(!rendered) return;
+  var btn = this;
+  busy(btn, true, '내려받는 중');
+  try {
+    for(var i=0;i<rendered.items.length;i++){
+      var it = rendered.items[i];
+      var resp = await fetch(it.url);
+      var blob = await resp.blob();
+      var href = URL.createObjectURL(blob);
+      var ext = (it.mime||'').indexOf('video')>=0 ? 'mp4' : ((it.mime||'').indexOf('png')>=0 ? 'png' : 'jpg');
+      var a = document.createElement('a');
+      a.href = href;
+      a.download = brandKey + '-' + aspect.replace(':','x') + '-' + (i+1) + '.' + ext;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(u){ return function(){ URL.revokeObjectURL(u); }; }(href), 10000);
+    }
+    say('내려받았어요.', 'good');
+  } catch(e){
+    say('다운로드에 실패했어요 — 미리보기를 길게 눌러 저장해 보세요.', 'bad');
+  } finally { busy(btn, false); }
+});
+
+/* ───────── 게시 ─────────
+   사람이 이 버튼을 누를 때만 게시된다. 자동 경로는 없다. */
+$('btnPub').addEventListener('click', async function(){
+  if(!rendered) return;
+  var n = rendered.items.length;
+  var what = rendered.media==='video' ? '릴스 1편' : n + '장';
+  if(!window.confirm(brand().igAccount + ' 에 ' + what + '을 게시합니다. 게시 후에는 인스타 앱에서만 삭제할 수 있어요.\n\n올릴까요?')) return;
+
+  var btn = this;
+  busy(btn, true, '게시 중');
+  try {
+    var r = await fetch('/api/admin/studio/publish', {
+      method:'POST', headers:headers(),
+      body: JSON.stringify({
+        brand: brandKey, media: rendered.media,
+        urls: rendered.items.map(function(it){ return it.url; }),
+        caption: $('caption').value
+      })
+    });
+    var j = await r.json().catch(function(){ return {}; });
+    if(!r.ok) throw new Error(j.message || '게시에 실패했어요');
+    say('올라갔어요' + (j.permalink ? ' — ' + j.permalink : ''), 'good');
+    $('btnPub').classList.add('hide');
+  } catch(e){
+    say((e && e.message) || '게시에 실패했어요', 'bad');
+  } finally { busy(btn, false); }
+});
+
+/* ───────── 부팅 (게이트가 통과시킨 뒤) ───────── */
+window.__studioBoot = async function(){
+  try {
+    var r = await fetch('/api/admin/studio/config', { headers: headers() });
+    if(!r.ok) throw new Error('설정을 받지 못했어요');
+    CFG = await r.json();
+  } catch(e){
+    say('설정을 받지 못했어요. 새로고침해 주세요.', 'bad');
+    return;
+  }
+  brandKey = CFG.defaultBrand; aspect = CFG.defaultAspect;
+  resetOpts();
+  [['rLogo','oLogo','logoPct','%'],['rPad','oPad','padPct','%'],['rAlpha','oAlpha','logoAlpha','%'],
+   ['rScale','oScale','imgScale','%'],['rX','oX','offsetX',''],['rY','oY','offsetY','']]
+    .forEach(function(t){ bindRange(t[0],t[1],t[2],t[3]); });
+  syncAll();
+};
+})();
+</script>
+</body>
+</html>

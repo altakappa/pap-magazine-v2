@@ -123,4 +123,7 @@ function sanitizeInstaLogoSettings(input) {
   return out;
 }
 
-module.exports = { sanitizeInstaLogoSettings };
+/* NUM_RANGES 를 함께 내보낸다 (2026-12-07) — 스튜디오(brandLayout)가 같은 범위로
+   값을 클램프해야 한다. 두 군데에 따로 적으면 관리자 모달에서 통과한 값이
+   스튜디오에서 잘리거나 그 반대가 된다. */
+module.exports = { sanitizeInstaLogoSettings, NUM_RANGES, ALLOWED_ASPECTS };
