@@ -1781,7 +1781,7 @@
       "permanent": true
     },
     {
-      "source": "/en/:slug",
+      "source": "/en/:slug((?!about/?$)[^/]+)",
       "destination": "/en/editorial/:slug",
       "permanent": true
     },

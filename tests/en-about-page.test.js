@@ -39,6 +39,41 @@ t('.html 주소는 /en/about 으로 301',
 const iAbout = vj.rewrites.findIndex((r) => r.source === '/en/about');
 const iCatch = vj.rewrites.findIndex((r) => r.source === '/:slug([^./]+)');
 t('맨 끝 잡이 규칙보다 앞에 있다', iAbout >= 0 && iCatch > iAbout);
+/* 2026-12-08 사고: 첫 배포에서 /en/about 이 화보 "About last night" 로 갔다.
+   redirect 는 rewrite 보다 먼저 돌고, `/en/:slug → /en/editorial/:slug` 가 /en/about 을 먹었다
+   (전에는 앞줄의 `/en/about → /about` 301 이 먼저 잡아서 안 보였다). 위 검사들은 "규칙이 있다"만 봤고
+   "다른 규칙이 가로채지 않는다"는 안 봤다. 그래서 주소를 실제 규칙 전부에 대 본다. */
+function toRe(src) {
+  let out = '', i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === ':') {
+      let j = i + 1; while (j < src.length && /[A-Za-z0-9_]/.test(src[j])) j++;
+      if (src[j] === '(') {
+        let depth = 0, k = j;
+        for (; k < src.length; k++) { if (src[k] === '(') depth++; else if (src[k] === ')') { depth--; if (depth === 0) break; } }
+        out += '(' + src.slice(j + 1, k) + ')'; i = k + 1;
+      } else if (src[j] === '*') { out = out.replace(/\/$/, ''); out += '(?:/(.*))?'; i = j + 1; }
+      else { out += '([^/]+)'; i = j; }
+    } else if (ch === '(') {
+      let depth = 0, k = i;
+      for (; k < src.length; k++) { if (src[k] === '(') depth++; else if (src[k] === ')') { depth--; if (depth === 0) break; } }
+      out += src.slice(i, k + 1); i = k + 1;
+    } else { out += /[.+^${}|\\]/.test(ch) ? '\\' + ch : ch; i++; }
+  }
+  return new RegExp('^' + out + '$');
+}
+const hits = (list, p) => list.filter((r) => !r.has && !r.missing).filter((r) => { try { return toRe(r.source).test(p); } catch (e) { return false; } });
+const rdAbout = hits(vj.redirects, '/en/about');
+t('어떤 redirect 도 /en/about 을 가로채지 않는다', rdAbout.length === 0, JSON.stringify(rdAbout.map((r) => r.source)));
+const rwAbout = hits(vj.rewrites, '/en/about');
+t('/en/about 에 처음 닿는 rewrite 가 영어 소개 페이지다', rwAbout.length >= 1 && rwAbout[0].destination === '/en-about.html', JSON.stringify(rwAbout.map((r) => r.source)));
+const enSlug = vj.redirects.find((r) => /^\/en\/:slug\(/.test(r.source) && r.destination === '/en/editorial/:slug');
+t('/en/:slug 규칙이 about 만 비켜 간다', !!enSlug && enSlug.source === '/en/:slug((?!about/?$)[^/]+)', enSlug && enSlug.source);
+t('옛 영어 화보 주소는 그대로 화보로 간다 (/en/about-last-night, /en/boys)',
+  ['/en/about-last-night', '/en/boys', '/en/aboutness'].every((p) => (hits(vj.redirects, p)[0] || {}).destination === '/en/editorial/:slug'));
+t('끝에 / 가 붙은 /en/about/ 은 화보가 아니라 /en/about 으로 간다', (hits(vj.redirects, '/en/about/')[0] || {}).destination === '/en/about');
+t('매처 자체 점검: /en/contact 는 종전대로 /contact 계열로 간다', /contact/.test((hits(vj.redirects, '/en/contact')[0] || {}).destination || ''));
 t('나머지 7개 언어는 종전대로 /about 으로 301',
   vj.redirects.some((r) => r.source === '/:lang(ja|fr|it|es|de|ru|zh)/about' && r.destination === '/about'));
 
