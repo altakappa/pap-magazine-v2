@@ -876,6 +876,10 @@
       "destination": "/web-magazine.html"
     },
     {
+      "source": "/editorial-magazine",
+      "destination": "/editorial-magazine.html"
+    },
+    {
       "source": "/ad-media",
       "destination": "/ad-media.html"
     },
@@ -931,6 +935,11 @@
     {
       "source": "/web-magazine.html",
       "destination": "/web-magazine",
+      "statusCode": 301
+    },
+    {
+      "source": "/editorial-magazine.html",
+      "destination": "/editorial-magazine",
       "statusCode": 301
     },
     {
