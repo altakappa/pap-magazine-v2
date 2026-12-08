@@ -70,7 +70,8 @@ section{margin:0 0 22px}
 .stage{position:relative;margin:0 auto;background:#000;border-radius:12px;overflow:hidden;
        box-shadow:0 1px 0 #26262c inset;max-width:100%}
 .stage canvas,.stage video{display:block;width:100%;height:auto}
-.stage .vlogo{position:absolute;left:0;right:0;margin:0 auto;pointer-events:none}
+.stage .vlogo{position:absolute;pointer-events:none}
+.stage .vscrim{position:absolute;left:0;right:0;bottom:0;pointer-events:none}
 .thumbs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;-webkit-overflow-scrolling:touch}
 .thumbs button{flex:0 0 auto;width:56px;height:70px;border-radius:9px;overflow:hidden;border:2px solid transparent;
                background:#15151a;padding:0;cursor:pointer}
@@ -145,6 +146,7 @@ textarea{width:100%;min-height:92px;background:#101014;color:#f2f2f4;border:1px 
     <div class="stage" id="stage">
       <canvas id="cv"></canvas>
       <video id="vid" class="hide" playsinline muted loop></video>
+      <div id="vscrim" class="vscrim hide"></div>
       <img id="vlogo" class="vlogo hide" alt="">
     </div>
   </section>
@@ -157,6 +159,9 @@ textarea{width:100%;min-height:92px;background:#101014;color:#f2f2f4;border:1px 
     <div class="row"><label for="rLogo">로고 크기</label><input type="range" id="rLogo" min="0" max="50" step="0.5"><output id="oLogo"></output></div>
     <div class="row"><label for="rPad">아래 여백</label><input type="range" id="rPad" min="-20" max="50" step="0.5"><output id="oPad"></output></div>
     <div class="row"><label for="rAlpha">로고 농도</label><input type="range" id="rAlpha" min="0" max="100" step="1"><output id="oAlpha"></output></div>
+    <div class="row hide" id="rowPadX"><label for="rPadX">왼쪽 여백</label><input type="range" id="rPadX" min="0" max="40" step="0.1"><output id="oPadX"></output></div>
+    <div class="row"><label for="rScrim">그라디언트</label><input type="range" id="rScrim" min="0" max="100" step="0.5"><output id="oScrim"></output></div>
+    <div class="row"><label for="rScrimA">그라디언트 세기</label><input type="range" id="rScrimA" min="0" max="100" step="1"><output id="oScrimA"></output></div>
     <div class="row" id="rowScale"><label for="rScale">사진 확대</label><input type="range" id="rScale" min="50" max="400" step="1"><output id="oScale"></output></div>
     <div class="row" id="rowX"><label for="rX">좌우</label><input type="range" id="rX" min="-100" max="100" step="1"><output id="oX"></output></div>
     <div class="row" id="rowY"><label for="rY">위아래</label><input type="range" id="rY" min="-100" max="100" step="1"><output id="oY"></output></div>
@@ -193,7 +198,7 @@ var logoImg = null, logoReady = false;
 var opts = {};                  // 조절값
 
 var CAP_MAX = 2200;
-var ASPECT_HW = { '4:5': 2700/2160, '1:1': 1, '9:16': 3840/2160 };
+var ASPECT_HW = { '4:5': 2700/2160, '3:4': 2880/2160, '1:1': 1, '9:16': 3840/2160 };
 /* 미리보기는 비율만 쓴다 — 서버가 실제로 굽는 크기(이미지 2160, 영상 1080)와
    숫자가 달라도 구도는 같다. 값이 전부 W·H 비율이기 때문이다. */
 var PREVIEW_W = 540;
@@ -235,13 +240,26 @@ function seg(container, list, current, onPick){
 function drawBrandSegs(){
   seg($('segBrand'), CFG.brands.map(function(b){
     return { key:b.key, label:b.label + (b.canPublish?'':' · 게시 직접') };
-  }), brandKey, function(k){ brandKey=k; logoVar=''; resetOpts(); syncAll(); });
-
-  var vars = brand().logoVariants.map(function(v){
-    return { key:v, label:({white:'흰 로고',dark:'검정 로고',pink:'핑크 로고'}[v])||v };
+  }), brandKey, function(k){
+    brandKey = k;
+    var b = brand();
+    /* 브랜드를 바꾸면 그 브랜드의 기본 변형·기본 판형으로 간다 —
+       페퍼릿 현행 메인은 3:4 고 PAP 은 4:5 다. */
+    logoVar = b.defaultVariant;
+    if(b.defaultAspect) aspect = b.defaultAspect;
+    resetOpts(); syncAll();
   });
-  if(!logoVar) logoVar = vars[0].key;
-  seg($('segLogoVar'), vars, logoVar, function(v){ logoVar=v; loadLogo(); });
+
+  var vars = brand().logoVariants.map(function(v){ return { key:v.key, label:v.label }; });
+  if(!logoVar) logoVar = brand().defaultVariant || vars[0].key;
+  seg($('segLogoVar'), vars, logoVar, function(v){
+    logoVar = v;
+    /* 변형마다 제 폭·여백을 쓴다(파일 여백 차이). 사람이 손으로 바꾼 값이 있어도
+       변형을 바꾸면 그 변형의 올바른 값으로 되돌린다 — 안 그러면 로고가 어긋난다. */
+    var vv = variantOf(v);
+    opts.logoPct = vv.pct; opts.padPct = vv.padPct;
+    syncRanges(); loadLogo();
+  });
 }
 
 function drawAspectSegs(){
@@ -250,8 +268,11 @@ function drawAspectSegs(){
 
 /* ───────── 조절값 ───────── */
 function resetOpts(){
-  var d = brand().defaults;
-  opts = { logoPct:d.logoPct, padPct:d.padPct, logoAlpha:d.logoAlpha,
+  var d = brand().defaults, v = variantOf();
+  /* 폭과 상하 여백은 **변형**이 정한다 — 로고 파일마다 투명 여백이 달라서
+     같은 숫자가 다른 그림을 뜻하기 때문이다(brandLayout 주석 참고). */
+  opts = { logoPct:v.pct, padPct:v.padPct, padXPct:d.padXPct, logoAnchor:d.logoAnchor,
+           logoAlpha:d.logoAlpha, scrimPct:d.scrimPct, scrimAlpha:d.scrimAlpha,
            imgScale:d.imgScale, offsetX:d.offsetX, offsetY:d.offsetY, logoEnabled:d.logoEnabled!==false };
 }
 function bindRange(rangeId, outId, key, suffix){
@@ -263,7 +284,8 @@ function bindRange(rangeId, outId, key, suffix){
   });
 }
 function syncRanges(){
-  [['rLogo','oLogo','logoPct','%'],['rPad','oPad','padPct','%'],['rAlpha','oAlpha','logoAlpha','%'],
+  [['rLogo','oLogo','logoPct','%'],['rPad','oPad','padPct','%'],['rPadX','oPadX','padXPct','%'],
+   ['rAlpha','oAlpha','logoAlpha','%'],['rScrim','oScrim','scrimPct','%'],['rScrimA','oScrimA','scrimAlpha','%'],
    ['rScale','oScale','imgScale','%'],['rX','oX','offsetX',''],['rY','oY','offsetY','']].forEach(function(t){
     $(t[0]).value = opts[t[2]];
     $(t[1]).textContent = opts[t[2]] + t[3];
@@ -274,15 +296,18 @@ function syncRanges(){
      한다(videoOverlay). 슬라이더를 남겨 두면 "움직였는데 결과가 그대로" 가 된다. */
   var vidOnly = (media === 'video');
   ['rowScale','rowX','rowY'].forEach(function(id){ $(id).classList.toggle('hide', vidOnly); });
+  /* 왼쪽 여백은 왼쪽에 붙인 앵커에서만 뜻이 있다 — 가운데 정렬이면 쓰이지 않는다. */
+  $('rowPadX').classList.toggle('hide', !/-left$/.test(String(opts.logoAnchor||'')));
 }
 
 /* ───────── 로고 ───────── */
-function logoSrc(){
-  var map = { pap:{white:'/pap-logo-white.png',dark:'/pap-logo.png'},
-              pepperit:{white:'/pepperit-logo-white.png',pink:'/pepperit-logo-pink.png'} };
-  var m = map[brandKey] || map.pap;
-  return m[logoVar] || m[Object.keys(m)[0]];
+/* 파일 목록을 화면에 따로 적지 않는다 — 서버 표(brandLayout)가 유일한 출처다. */
+function variantOf(key){
+  var vs = brand().logoVariants;
+  for(var i=0;i<vs.length;i++) if(vs[i].key===(key||logoVar)) return vs[i];
+  return vs[0];
 }
+function logoSrc(){ return variantOf().file; }
 function loadLogo(){
   logoReady = false;
   var im = new Image();
@@ -306,6 +331,35 @@ function layout(iw, ih, W, H, o){
            dy: Math.round((H-dh)/2 + (o.offsetY/100)*H) };
 }
 
+/* 로고 자리 — 서버 instaComposite._logoLayer 와 같은 규칙. */
+function logoPos(W, H, lw, lh, o){
+  var a = String(o.logoAnchor || 'bottom-center');
+  return {
+    x: /-left$/.test(a) ? Math.round(W*(o.padXPct/100)) : Math.round((W-lw)/2),
+    y: /^top/.test(a)   ? Math.round(H*(o.padPct/100))  : Math.round(H-lh-H*(o.padPct/100))
+  };
+}
+
+/* 아래 그라디언트 스크림. 서버와 같은 2차(t²) 램프를 여러 색 지점으로 흉내낸다 —
+   캔버스·CSS 그라디언트는 지점 사이를 직선으로 잇기 때문이다. */
+function scrimStops(o){
+  var peak = Math.max(0, Math.min(100, o.scrimAlpha||0))/100, out=[];
+  for(var i=0;i<=8;i++){ var t=i/8; out.push([t, (peak*t*t)]); }
+  return out;
+}
+function drawScrim(g, W, H, o){
+  if(!(o.scrimPct > 0) || !(o.scrimAlpha > 0)) return;
+  var band = Math.max(1, Math.round(H*(o.scrimPct/100)));
+  var gr = g.createLinearGradient(0, H-band, 0, H);
+  scrimStops(o).forEach(function(st){ gr.addColorStop(st[0], 'rgba(0,0,0,'+st[1].toFixed(4)+')'); });
+  g.fillStyle = gr; g.fillRect(0, H-band, W, band);
+}
+function scrimCss(o){
+  return 'linear-gradient(to bottom,' + scrimStops(o).map(function(st){
+    return 'rgba(0,0,0,'+st[1].toFixed(4)+') '+(st[0]*100).toFixed(1)+'%';
+  }).join(',') + ')';
+}
+
 function paint(){
   if(!picked.length){ return; }
   var hw = ASPECT_HW[aspect] || ASPECT_HW['4:5'];
@@ -320,17 +374,31 @@ function paint(){
        "판형 비율로 확대 후 중앙 크롭" 과 같은 그림이다. */
     v.style.aspectRatio = '1 / ' + hw;
     v.style.objectFit = 'cover';
+    var sc = $('vscrim');
+    if(opts.scrimPct > 0 && opts.scrimAlpha > 0){
+      sc.classList.remove('hide');
+      sc.style.height = opts.scrimPct + '%';
+      sc.style.background = scrimCss(opts);
+    } else { sc.classList.add('hide'); }
+
     var lg = $('vlogo');
     if(opts.logoEnabled && logoReady && opts.logoPct > 0){
       lg.classList.remove('hide');
       lg.style.width = opts.logoPct + '%';
-      lg.style.bottom = opts.padPct + '%';
       lg.style.opacity = (opts.logoAlpha/100);
+      var left = /-left$/.test(String(opts.logoAnchor||''));
+      var top = /^top/.test(String(opts.logoAnchor||''));
+      lg.style.top = top ? (opts.padPct + '%') : 'auto';
+      lg.style.bottom = top ? 'auto' : (opts.padPct + '%');
+      lg.style.left = left ? (opts.padXPct + '%') : '0';
+      lg.style.right = left ? 'auto' : '0';
+      lg.style.margin = left ? '0' : '0 auto';
     } else { lg.classList.add('hide'); }
     return;
   }
 
-  $('vid').classList.add('hide'); $('vlogo').classList.add('hide'); $('cv').classList.remove('hide');
+  $('vid').classList.add('hide'); $('vlogo').classList.add('hide'); $('vscrim').classList.add('hide');
+  $('cv').classList.remove('hide');
   var cv = $('cv'), g = cv.getContext('2d');
   cv.width = W; cv.height = H;
   g.clearRect(0,0,W,H);
@@ -338,12 +406,14 @@ function paint(){
     var L = layout(it.w, it.h, W, H, opts);
     g.drawImage(it.img, L.dx, L.dy, L.dw, L.dh);
   }
+  drawScrim(g, W, H, opts);
   if(opts.logoEnabled && logoReady && opts.logoPct > 0){
     var lw = Math.max(1, Math.round(W*(opts.logoPct/100)));
     var lh = Math.max(1, Math.round(lw*(logoImg.naturalHeight/logoImg.naturalWidth)));
+    var pos = logoPos(W, H, lw, lh, opts);
     g.save();
     g.globalAlpha = Math.max(0, Math.min(100, opts.logoAlpha))/100;
-    g.drawImage(logoImg, Math.round((W-lw)/2), Math.round(H-lh-H*(opts.padPct/100)), lw, lh);
+    g.drawImage(logoImg, pos.x, pos.y, lw, lh);
     g.restore();
   }
 }
@@ -493,7 +563,9 @@ $('btnMake').addEventListener('click', async function(){
       method:'POST', headers:headers(),
       body: JSON.stringify({
         brand: brandKey, aspect: aspect, media: media, logoVariant: logoVar,
-        logoPct: opts.logoPct, padPct: opts.padPct, logoAlpha: opts.logoAlpha,
+        logoAnchor: opts.logoAnchor,
+        logoPct: opts.logoPct, padPct: opts.padPct, padXPct: opts.padXPct,
+        logoAlpha: opts.logoAlpha, scrimPct: opts.scrimPct, scrimAlpha: opts.scrimAlpha,
         imgScale: opts.imgScale, offsetX: opts.offsetX, offsetY: opts.offsetY,
         logoEnabled: opts.logoEnabled,
         items: picked.map(function(p){ return { path: p.path }; })
@@ -572,9 +644,12 @@ window.__studioBoot = async function(){
     say('설정을 받지 못했어요. 새로고침해 주세요.', 'bad');
     return;
   }
-  brandKey = CFG.defaultBrand; aspect = CFG.defaultAspect;
+  brandKey = CFG.defaultBrand;
+  logoVar = brand().defaultVariant;
+  aspect = brand().defaultAspect || CFG.defaultAspect;
   resetOpts();
-  [['rLogo','oLogo','logoPct','%'],['rPad','oPad','padPct','%'],['rAlpha','oAlpha','logoAlpha','%'],
+  [['rLogo','oLogo','logoPct','%'],['rPad','oPad','padPct','%'],['rPadX','oPadX','padXPct','%'],
+   ['rAlpha','oAlpha','logoAlpha','%'],['rScrim','oScrim','scrimPct','%'],['rScrimA','oScrimA','scrimAlpha','%'],
    ['rScale','oScale','imgScale','%'],['rX','oX','offsetX',''],['rY','oY','offsetY','']]
     .forEach(function(t){ bindRange(t[0],t[1],t[2],t[3]); });
   syncAll();

@@ -132,13 +132,55 @@ async function _logoLayer(logoRaw, L, o) {
     .resize(logoW, logoH, { fit: 'fill' }).ensureAlpha().raw()
     .toBuffer({ resolveWithObject: true });
   if (alpha < 1) for (let i = 3; i < lraw.length; i += 4) lraw[i] = Math.round(lraw[i] * alpha);
-  const left = Math.round((L.W - logoW) / 2);
-  const top = Math.round(L.H - logoH - L.H * (o.padPct / 100));
+
+  /* 2026-12-08 — 로고 자리를 앵커로 고른다.
+     종전에는 '아래 가운데' 하나뿐이었다. 실제 레이아웃 원본(PSD)을 재어 보니
+     브랜드마다 다르다:
+       · PAP  (일반) 썸네일 1080×1350 — 아래 가운데, 폭 13.0%, 아래 여백 3.8%
+       · 페퍼릿 Main 3:4 1080×1440    — 왼쪽 위,   폭 22.6%, 왼쪽 6.5% 위 4.4%
+     (PAP 의 13.0% 는 여백이 있는 827×827 파일을 폭 15% 로 넣었을 때의 실제
+      글자 폭이다 — 기존 기본값이 PSD 와 픽셀 단위로 맞는다.) */
+  const anchor = String(o.logoAnchor || 'bottom-center');
+  const padY = L.H * (num(o.padPct, 0) / 100);
+  const padX = L.W * (num(o.padXPct, 0) / 100);
+  const top = /^top/.test(anchor) ? Math.round(padY) : Math.round(L.H - logoH - padY);
+  const left = /-left$/.test(anchor) ? Math.round(padX) : Math.round((L.W - logoW) / 2);
+
   return {
     input: lraw,
     raw: { width: linfo.width, height: linfo.height, channels: linfo.channels },
     left: Math.max(0, Math.min(L.W - logoW, left)),
     top: Math.max(0, Math.min(L.H - logoH, top)),
+  };
+}
+
+/* 아래쪽 그라디언트 스크림 (2026-12-08).
+   두 브랜드 템플릿 모두 사진 아래에 검은 그라디언트를 깔고 그 위에 글자와
+   로고를 올린다 — 사진이 밝으면 흰 글자가 사라지기 때문이다. 실측:
+     · PAP  (일반) 썸네일 — 아래 63.9%
+     · 페퍼릿 Main 3:4    — 아래 55.5%
+   세기(불투명도)는 PSD 의 그라디언트 레이어를 꺼내지 못해 재지 못했다.
+   그래서 기본값을 두고 화면에서 조절하게 한다.
+   램프는 선형이 아니라 2차(t²)다 — 선형으로 깔면 띠 위쪽 경계가 눈에 띈다. */
+async function _scrimLayer(L, o) {
+  const pct = num(o.scrimPct, 0);
+  const peak = Math.max(0, Math.min(100, num(o.scrimAlpha, 0))) / 100;
+  if (!(pct > 0) || !(peak > 0)) return null;
+  const band = Math.max(1, Math.min(L.H, Math.round(L.H * (pct / 100))));
+
+  /* 1px 폭 기둥을 만들어 캔버스 폭으로 늘린다. 2160×1725 짜리 raw 버퍼를
+     JS 에서 직접 채우면 15MB 를 쓰는데, 기둥은 7KB 면 된다. */
+  const col = Buffer.alloc(band * 4);
+  for (let y = 0; y < band; y++) {
+    const t = band === 1 ? 1 : y / (band - 1);
+    col[y * 4 + 3] = Math.round(255 * peak * t * t);
+  }
+  const { data, info } = await sharp(col, { raw: { width: 1, height: band, channels: 4 } })
+    .resize(L.W, band, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+  return {
+    input: data,
+    raw: { width: info.width, height: info.height, channels: info.channels },
+    left: 0, top: L.H - band,
   };
 }
 
@@ -154,9 +196,13 @@ async function _logoLayer(logoRaw, L, o) {
  */
 async function logoOverlayPng(logoRaw, o) {
   const L = { W: o.W, H: o.H };
+  const layers = [];
+  const scrim = await _scrimLayer(L, o);
+  if (scrim) layers.push(scrim);
   const layer = await _logoLayer(logoRaw, L, o);
+  if (layer) layers.push(layer);
   let base = sharp({ create: { width: L.W, height: L.H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
-  if (layer) base = base.composite([layer]);
+  if (layers.length) base = base.composite(layers);
   return base.png().toBuffer();
 }
 
@@ -179,6 +225,9 @@ async function _composeBase(raw, logoRaw, o) {
       left: L.left, top: L.top,
     });
   }
+  /* 순서: 사진 → 스크림 → 로고. 로고가 스크림 위에 와야 읽힌다. */
+  const scrim = await _scrimLayer(L, o);
+  if (scrim) layers.push(scrim);
   const logoLayer = await _logoLayer(logoRaw, L, o);
   if (logoLayer) layers.push(logoLayer);
   let base = sharp({ create: { width: L.W, height: L.H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });

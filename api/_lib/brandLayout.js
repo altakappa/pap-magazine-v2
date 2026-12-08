@@ -26,66 +26,124 @@ const { NUM_RANGES } = require('./instaLogoSettings');
    2026-11-02 도메니코 "이미지 전부 2160x2700 으로". */
 const BASE_W = 2160;
 
-/* 판형. videoW/videoH 는 영상용으로 따로 둔다: 영상을 2160 폭으로 재인코딩하면
-   함수 시간이 몇 배로 뛰는데, 인스타는 어차피 자기가 다시 줄인다. 이미지는
-   크게 주는 쪽이 이득이고(원본 화질 보존) 영상은 1080 이 실용적이다. */
+/* 판형. 원본 템플릿(PSD)은 전부 1080 폭이고, 우리는 이미지 2배(2160)로 굽는다.
+   videoW/videoH 는 영상용으로 따로 둔다: 영상을 2160 으로 재인코딩하면 함수
+   시간이 몇 배로 뛰는데, 인스타는 어차피 1080 으로 다시 줄인다.
+   3:4 를 추가한 이유 — 페퍼릿 현행 메인 템플릿이 1080×1440 이다. */
 const ASPECTS = {
-  '4:5':  { label: '4:5 피드',      W: BASE_W, H: 2700, videoW: 1080, videoH: 1350 },
-  '1:1':  { label: '1:1 정방형',    W: BASE_W, H: 2160, videoW: 1080, videoH: 1080 },
-  '9:16': { label: '9:16 릴스',     W: BASE_W, H: 3840, videoW: 1080, videoH: 1920 },
+  '4:5':  { label: '4:5 피드',   W: BASE_W, H: 2700, videoW: 1080, videoH: 1350 },
+  '3:4':  { label: '3:4',        W: BASE_W, H: 2880, videoW: 1080, videoH: 1440 },
+  '1:1':  { label: '1:1 정방형', W: BASE_W, H: 2160, videoW: 1080, videoH: 1080 },
+  '9:16': { label: '9:16 릴스',  W: BASE_W, H: 3840, videoW: 1080, videoH: 1920 },
 };
 const DEFAULT_ASPECT = '4:5';
 
-/* 로고 파일은 frontend/ 에 이미 있다(배포되면 사이트 루트에서 받는다).
-   SITE_ORIGIN 으로 뽑는 이유: 프리뷰 배포에서도 같은 코드가 돌아야 한다. */
+/* 로고 자리. instaComposite._logoLayer 가 해석한다. */
+const ANCHORS = ['bottom-center', 'bottom-left', 'top-left', 'top-center'];
+
+/* 화면에서 조절하는, instaLogoSettings 에는 없는 값들의 범위. */
+const EXTRA_RANGES = {
+  padXPct:    { min: 0, max: 40 },
+  scrimPct:   { min: 0, max: 100 },
+  scrimAlpha: { min: 0, max: 100 },
+};
+
 function origin() {
   const raw = String(process.env.SITE_ORIGIN || process.env.NEXT_PUBLIC_SITE_URL || '').trim();
   const cleaned = raw.replace(/\/+$/, '');
   return /^https:\/\/[a-z0-9.-]+$/i.test(cleaned) ? cleaned : 'https://www.pap-magazine.com';
 }
 
-/* 브랜드 기본값.
-   PAP 의 숫자는 관리자 인스타 모달의 기본값과 같다(instaComposite.DEFAULTS) —
-   그 값으로 몇 달간 화보가 나갔으니 검증된 구도다.
-   페퍼릿은 로고 글자폭이 PAP 보다 넓어 같은 15% 면 커 보인다. 12% 로 둔다.
-   실제 운영하며 도메니코가 조정하면 그 값이 여기로 온다. */
+/* ── 브랜드 표 ───────────────────────────────────────────────────
+   2026-12-08 — 숫자를 추측하지 않고 **원본 레이아웃 PSD 를 재서** 넣었다.
+   (도메니코가 iCloud 레이아웃 폴더를 열어 주며 "레이아웃 디자인은 여기서
+    파악하면 돼".)
+
+     PAP · (일반) 썸네일.psd — 1080×1350
+       로고   아래 가운데 · 글자 폭 13.0% · 아래 여백 3.8%
+       스크림 아래 63.9%
+       (본문 글자는 왼쪽 여백 8.3% — 글자 얹기는 아직 안 한다)
+
+     페퍼릿 · [Pepperit]Main_3X4_2026.psd — 1080×1440
+       로고   왼쪽 위 · 폭 22.6% · 왼쪽 6.5% · 위 4.4%
+       스크림 아래 55.5%
+
+   ⚠️ 로고 파일마다 투명 여백이 있고 없고가 달라, 같은 숫자가 다른 결과를
+      뜻한다. 엔진의 pct·padPct 는 **파일 상자** 기준이고 PSD 수치는
+      **글자** 기준이다. 그래서 변형마다 '그 파일로 PSD 와 같은 그림이 나오는'
+      제 숫자를 들고 다닌다:
+        PAP 흰  827×827(글자 715×443 가운데) → 폭 15 · 아래 1.0 → 글자 13.0% · 3.8%
+        PAP 검정 715×443(여백 없음)          → 폭 13 · 아래 3.8 → 글자 13.0% · 3.8%
+        페퍼릿  227×68 (여백 없음)           → 폭 22.6 · 위 4.4 · 왼쪽 6.5 그대로
+      tests/insta-studio.test.js 가 실제로 렌더해서 PSD 수치와 대조한다.
+
+   ⚠️ 스크림 세기는 PSD 의 그라디언트 레이어를 꺼내지 못해 재지 못했다.
+      구조(덮는 높이)만 실측이고 불투명도는 눈대중 기본값이다 — 화면에서
+      조절하고, 맞는 값이 나오면 여기에 적는다. */
 const BRANDS = {
   pap: {
     key: 'pap',
     label: 'PAP',
-    logoFile: '/pap-logo-white.png',
-    /* 밝은 사진 위에서 흰 로고가 묻힐 때 쓰는 대안. UI 가 고를 수 있게 둔다. */
-    logoVariants: { white: '/pap-logo-white.png', dark: '/pap-logo.png' },
-    defaults: { logoPct: 15, padPct: 1, imgScale: 100, offsetX: 0, offsetY: 0, logoAlpha: 85, logoEnabled: true },
-    /* 게시 가능 — IG_USER_ID / IG_ACCESS_TOKEN 이 이 계정(@pap_magazine)이다. */
+    logoVariants: {
+      white: { file: '/pap-logo-white.png', pct: 15, padPct: 1.0, label: '흰 로고' },
+      dark:  { file: '/pap-logo.png',       pct: 13, padPct: 3.8, label: '검정 로고' },
+    },
+    defaultVariant: 'white',
+    defaults: {
+      logoAnchor: 'bottom-center',
+      padXPct: 0,           // 가운데 정렬이라 쓰이지 않는다
+      imgScale: 100, offsetX: 0, offsetY: 0, logoAlpha: 100, logoEnabled: true,
+      scrimPct: 63.9, scrimAlpha: 70,
+    },
     canPublish: true,
     igAccount: '@pap_magazine',
   },
   pepperit: {
     key: 'pepperit',
     label: 'Pepperit',
-    logoFile: '/pepperit-logo-white.png',
-    logoVariants: { white: '/pepperit-logo-white.png', pink: '/pepperit-logo-pink.png' },
-    defaults: { logoPct: 12, padPct: 1, imgScale: 100, offsetX: 0, offsetY: 0, logoAlpha: 90, logoEnabled: true },
-    /* 게시 불가 — 이 계정의 토큰이 없다. 결과물은 다운로드로 받아 에디터가
-       인스타 앱에서 직접 올린다(도메니코 2026-12-07). 토큰이 생기면
-       canPublish: true + tokenEnv: 'PEPPERIT_IG_...' 를 더하고, publish.js 가
-       브랜드별 자격증명을 고르게 하면 된다. */
+    /* 레이아웃 폴더의 마크를 쓴다 — 사진 위에서 읽히라고 흰 외곽선이 둘러져
+       있고, 웹사이트용(frontend/pepperit-logo-*.png, 외곽선 없음)과 다르다. */
+    logoVariants: {
+      pink:  { file: '/pepperit-mark-pink.png',  pct: 22.6, padPct: 4.4, label: '핑크 로고' },
+      white: { file: '/pepperit-mark-white.png', pct: 22.6, padPct: 4.4, label: '흰 로고' },
+    },
+    defaultVariant: 'pink',
+    defaults: {
+      logoAnchor: 'top-left',
+      padXPct: 6.5,         // PSD 실측: 왼쪽 여백 6.5%
+      imgScale: 100, offsetX: 0, offsetY: 0, logoAlpha: 100, logoEnabled: true,
+      scrimPct: 55.5, scrimAlpha: 65,
+    },
+    /* 게시 불가 — 이 계정의 토큰이 없다. 도메니코 2026-12-07 "게시는 에디터가
+       직접". 토큰이 생기면 true 로 바꾸고 publish.js 가 브랜드별 자격증명을
+       고르게 하면 된다. */
     canPublish: false,
     igAccount: '@pepperit.magazine',
   },
 };
 const DEFAULT_BRAND = 'pap';
 
+/* 브랜드 기본 판형 — 페퍼릿 현행 메인은 3:4 다. */
+const BRAND_ASPECT = { pap: '4:5', pepperit: '3:4' };
+
 function listBrands() {
-  return Object.keys(BRANDS).map((k) => ({
-    key: k,
-    label: BRANDS[k].label,
-    canPublish: BRANDS[k].canPublish,
-    igAccount: BRANDS[k].igAccount,
-    logoVariants: Object.keys(BRANDS[k].logoVariants),
-    defaults: { ...BRANDS[k].defaults },
-  }));
+  return Object.keys(BRANDS).map((k) => {
+    const b = BRANDS[k];
+    return {
+      key: k,
+      label: b.label,
+      canPublish: b.canPublish,
+      igAccount: b.igAccount,
+      defaultVariant: b.defaultVariant,
+      defaultAspect: BRAND_ASPECT[k] || DEFAULT_ASPECT,
+      /* 변형마다 제 pct 를 들고 간다 — 파일의 여백 유무가 달라서다. */
+      logoVariants: Object.keys(b.logoVariants).map((v) => ({
+        key: v, label: b.logoVariants[v].label, file: b.logoVariants[v].file,
+        pct: b.logoVariants[v].pct, padPct: b.logoVariants[v].padPct,
+      })),
+      defaults: { ...b.defaults },
+    };
+  });
 }
 
 function getBrand(key) {
@@ -103,11 +161,16 @@ function listAspects() {
   return Object.keys(ASPECTS).map((k) => ({ key: k, label: ASPECTS[k].label }));
 }
 
-/** 브랜드 + 변형 → 로고 절대 URL. 모르는 변형은 브랜드 기본 로고. */
-function logoUrl(brandKey, variant) {
+/** 브랜드의 로고 변형 하나를 고른다. 모르는 변형은 그 브랜드의 기본 변형. */
+function pickVariant(brandKey, variant) {
   const b = getBrand(brandKey) || BRANDS[DEFAULT_BRAND];
-  const file = (variant && b.logoVariants[String(variant)]) || b.logoFile;
-  return origin() + file;
+  const v = String(variant || '');
+  return b.logoVariants[v] ? b.logoVariants[v] : b.logoVariants[b.defaultVariant];
+}
+
+/** 브랜드 + 변형 → 로고 절대 URL. */
+function logoUrl(brandKey, variant) {
+  return origin() + pickVariant(brandKey, variant).file;
 }
 
 function clamp(v, range, fallback) {
@@ -120,40 +183,46 @@ function clamp(v, range, fallback) {
  *
  * 클램프 범위는 instaLogoSettings.NUM_RANGES 를 그대로 쓴다 — 관리자 모달과
  * 같은 한계를 쓰지 않으면 한쪽에서 통과한 값이 다른 쪽에서 잘린다.
+ * 거기에 없는 값(padXPct·scrimPct·scrimAlpha)만 EXTRA_RANGES 로 잡는다.
  *
- * @param {object} input { brand, aspect, media:'image'|'video', logoPct, padPct,
- *                         imgScale, offsetX, offsetY, logoAlpha, logoEnabled, logoVariant }
- * @returns {{brand:string, aspect:string, media:string, logoUrl:string, W:number, H:number,
- *            logoPct:number, padPct:number, imgScale:number, offsetX:number, offsetY:number,
- *            logoAlpha:number, logoEnabled:boolean}}
+ * @param {object} input { brand, aspect, media, logoVariant, logoAnchor,
+ *                         logoPct, padPct, padXPct, imgScale, offsetX, offsetY,
+ *                         logoAlpha, logoEnabled, scrimPct, scrimAlpha }
  */
 function resolveStudioOpts(input) {
   const i = (input && typeof input === 'object') ? input : {};
   const brandKey = getBrand(i.brand) ? String(i.brand).toLowerCase() : DEFAULT_BRAND;
   const b = BRANDS[brandKey];
-  const aspect = ASPECTS[i.aspect] ? i.aspect : DEFAULT_ASPECT;
+  const aspect = ASPECTS[i.aspect] ? i.aspect : (BRAND_ASPECT[brandKey] || DEFAULT_ASPECT);
   const media = i.media === 'video' ? 'video' : 'image';
   const A = ASPECTS[aspect];
   const d = b.defaults;
+  const variant = pickVariant(brandKey, i.logoVariant);
 
   return {
     brand: brandKey,
     aspect,
     media,
-    logoUrl: logoUrl(brandKey, i.logoVariant),
+    logoUrl: origin() + variant.file,
+    logoAnchor: ANCHORS.indexOf(i.logoAnchor) >= 0 ? i.logoAnchor : d.logoAnchor,
     W: media === 'video' ? A.videoW : A.W,
     H: media === 'video' ? A.videoH : A.H,
-    logoPct:   clamp(i.logoPct,   NUM_RANGES.logoPct,   d.logoPct),
-    padPct:    clamp(i.padPct,    NUM_RANGES.padPct,    d.padPct),
-    imgScale:  clamp(i.imgScale,  NUM_RANGES.imgScale,  d.imgScale),
-    offsetX:   clamp(i.offsetX,   NUM_RANGES.offsetX,   d.offsetX),
-    offsetY:   clamp(i.offsetY,   NUM_RANGES.offsetY,   d.offsetY),
-    logoAlpha: clamp(i.logoAlpha, NUM_RANGES.logoAlpha, d.logoAlpha),
+    /* 로고 폭의 기본값은 변형이 정한다(파일 여백 차이 때문). */
+    logoPct:    clamp(i.logoPct,    NUM_RANGES.logoPct,   variant.pct),
+    padPct:     clamp(i.padPct,     NUM_RANGES.padPct,    variant.padPct),
+    padXPct:    clamp(i.padXPct,    EXTRA_RANGES.padXPct, d.padXPct),
+    imgScale:   clamp(i.imgScale,   NUM_RANGES.imgScale,  d.imgScale),
+    offsetX:    clamp(i.offsetX,    NUM_RANGES.offsetX,   d.offsetX),
+    offsetY:    clamp(i.offsetY,    NUM_RANGES.offsetY,   d.offsetY),
+    logoAlpha:  clamp(i.logoAlpha,  NUM_RANGES.logoAlpha, d.logoAlpha),
+    scrimPct:   clamp(i.scrimPct,   EXTRA_RANGES.scrimPct,   d.scrimPct),
+    scrimAlpha: clamp(i.scrimAlpha, EXTRA_RANGES.scrimAlpha, d.scrimAlpha),
     logoEnabled: i.logoEnabled === false ? false : true,
   };
 }
 
 module.exports = {
-  BRANDS, ASPECTS, BASE_W, DEFAULT_BRAND, DEFAULT_ASPECT,
-  listBrands, listAspects, getBrand, canPublish, logoUrl, resolveStudioOpts,
+  BRANDS, ASPECTS, ANCHORS, EXTRA_RANGES, BASE_W, BRAND_ASPECT,
+  DEFAULT_BRAND, DEFAULT_ASPECT,
+  listBrands, listAspects, getBrand, canPublish, logoUrl, pickVariant, resolveStudioOpts,
 };

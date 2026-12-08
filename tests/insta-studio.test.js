@@ -45,16 +45,22 @@ async function main() {
     t('페퍼릿은 게시 불가', BL.canPublish('pepperit') === false);
     t('모르는 브랜드는 게시 불가', BL.canPublish('nope') === false && BL.canPublish('') === false);
     t('모르는 브랜드는 PAP 로 떨어진다', BL.resolveStudioOpts({ brand: 'nope' }).brand === 'pap');
-    t('판형 셋', BL.listAspects().map((a) => a.key).join(',') === '4:5,1:1,9:16');
+    t('판형 넷', BL.listAspects().map((a) => a.key).join(',') === '4:5,3:4,1:1,9:16',
+      BL.listAspects().map((a) => a.key).join(','));
+    /* 페퍼릿 현행 메인 템플릿이 1080×1440 이라 3:4 가 필요하다. */
+    t('페퍼릿 기본 판형은 3:4', BL.resolveStudioOpts({ brand: 'pepperit' }).aspect === '3:4');
+    t('PAP 기본 판형은 4:5', BL.resolveStudioOpts({ brand: 'pap' }).aspect === '4:5');
   }
 
   console.log('\n[2] 로고 URL — 브랜드별로 다르다');
   {
     const pap = BL.logoUrl('pap'), pep = BL.logoUrl('pepperit');
     t('PAP 로고', /pap-logo-white\.png$/.test(pap), pap);
-    t('페퍼릿 로고', /pepperit-logo-white\.png$/.test(pep), pep);
+    /* 레이아웃 폴더의 마크(흰 외곽선)를 쓴다 — 웹사이트용 로고와 다른 파일이다. */
+    t('페퍼릿 로고', /pepperit-mark-pink\.png$/.test(pep), pep);
     t('서로 다르다', pap !== pep);
-    t('핑크 변형', /pepperit-logo-pink\.png$/.test(BL.logoUrl('pepperit', 'pink')));
+    t('핑크 변형', /pepperit-mark-pink\.png$/.test(BL.logoUrl('pepperit', 'pink')));
+    t('흰 변형', /pepperit-mark-white\.png$/.test(BL.logoUrl('pepperit', 'white')));
     t('모르는 변형은 기본 로고', BL.logoUrl('pepperit', 'nope') === pep);
     t('https 절대주소', /^https:\/\//.test(pap));
   }
@@ -133,7 +139,9 @@ async function main() {
       /_composeBase[\s\S]{0,2000}const logoLayer = await _logoLayer\(logoRaw, L, o\)/.test(COMP));
     /* 로고 폭·위치 식이 파일에 단 한 번만 적혀 있어야 한다. */
     t('로고 폭 식이 한 번만', (COMP.match(/L\.W \* \(o\.logoPct \/ 100\)/g) || []).length === 1);
-    t('로고 상단 식이 한 번만', (COMP.match(/L\.H - logoH - L\.H \* \(o\.padPct \/ 100\)/g) || []).length === 1);
+    t('로고 상단 식이 한 번만', (COMP.match(/L\.H - logoH - padY/g) || []).length === 1);
+    t('여백을 픽셀로 푸는 곳도 한 곳씩',
+      (COMP.match(/const padY = /g) || []).length === 1 && (COMP.match(/const padX = /g) || []).length === 1);
     t('logoOverlayPng 를 export 한다', /logoOverlayPng,/.test(COMP));
     const IC2 = require(path.join(ROOT, 'api/_lib/instaComposite.js'));
     t('export 가 실제로 함수다', typeof IC2.logoOverlayPng === 'function');
@@ -148,7 +156,10 @@ async function main() {
       /Math\.max\(W\/iw, H\/ih\) \* \(\(o\.imgScale>0\?o\.imgScale:100\)\/100\)/.test(UI));
     t('화면 offset: 캔버스 비율', /\(o\.offsetX\/100\)\*W/.test(UI) && /\(o\.offsetY\/100\)\*H/.test(UI));
     t('화면 로고 폭: W × logoPct/100', /W\*\(opts\.logoPct\/100\)/.test(UI));
-    t('화면 로고 상단: H − logoH − H × padPct/100', /H-lh-H\*\(opts\.padPct\/100\)/.test(UI));
+    t('화면 로고 자리: 앵커를 서버와 같은 규칙으로 푼다',
+      /\/-left\$\/\.test\(a\) \? Math\.round\(W\*\(o\.padXPct\/100\)\)/.test(UI)
+      && /\/\^top\/\.test\(a\)\s+\? Math\.round\(H\*\(o\.padPct\/100\)\)\s+: Math\.round\(H-lh-H\*\(o\.padPct\/100\)\)/.test(UI));
+    t('화면 스크림도 같은 2차 램프', /peak\*t\*t/.test(UI) && /peak \* t \* t/.test(COMP));
     t('왜 같아야 하는지 주석이 있다', /미리보기와 결과물이 다르다/.test(UI));
   }
 
@@ -219,6 +230,70 @@ async function main() {
     t('렌더 함수 시간 300초', v.functions['api/admin/studio/render.js'].maxDuration === 300);
     t('렌더 메모리 3008', v.functions['api/admin/studio/render.js'].memory === 3008);
   }
+
+console.log('\n[11] 원본 레이아웃(PSD) 수치를 실제로 재현한다');
+{
+  /* 2026-12-08 — 도메니코가 iCloud 레이아웃 폴더를 열어 주며 "레이아웃 디자인은
+     여기서 파악하면 돼". 거기 PSD 를 재서 나온 값이 아래 want 다. 추측이 아니라
+     실측이고, 이 테스트는 **실제로 렌더해서** 그 자리에 왔는지 픽셀로 확인한다.
+
+       PAP  (일반) 썸네일.psd 1080×1350 — 글자 폭 13.0% · 아래 3.8% · 가운데
+       페퍼릿 Main_3X4_2026.psd 1080×1440 — 폭 22.6% · 왼쪽 6.5% · 위 4.4%
+
+     로고 파일마다 투명 여백이 달라 같은 숫자가 다른 그림을 뜻한다. 그래서
+     변형마다 제 pct·padPct 를 들고 다니고, 여기서 세 변형을 다 확인한다. */
+  const sharp = require(path.join(ROOT, 'node_modules/sharp'));
+  const IC = require(path.join(ROOT, 'api/_lib/instaComposite.js'));
+
+  async function markBox(buf) {
+    const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    for (let y = 0; y < info.height; y++) {
+      for (let x = 0; x < info.width; x++) {
+        if (data[(y * info.width + x) * 4 + 3] > 40) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+    return { W: info.width, H: info.height,
+      w: (x1 - x0 + 1) / info.width * 100,
+      left: x0 / info.width * 100,
+      top: y0 / info.height * 100,
+      bottom: (info.height - y1 - 1) / info.height * 100,
+      cx: (x0 + x1 + 1) / 2 / info.width * 100 };
+  }
+
+  const CASES = [
+    ['PAP 흰 로고',   'pap',      'white', '4:5', 'frontend/pap-logo-white.png',    { w: 13.0, bottom: 3.8, cx: 50.0 }],
+    ['PAP 검정 로고', 'pap',      'dark',  '4:5', 'frontend/pap-logo.png',          { w: 13.0, bottom: 3.8, cx: 50.0 }],
+    ['페퍼릿 핑크',   'pepperit', 'pink',  '3:4', 'frontend/pepperit-mark-pink.png', { w: 22.6, left: 6.5, top: 4.4 }],
+    ['페퍼릿 흰',     'pepperit', 'white', '3:4', 'frontend/pepperit-mark-white.png',{ w: 22.6, left: 6.5, top: 4.4 }],
+  ];
+  for (const [label, brandKey, variant, aspect, file, want] of CASES) {
+    /* 스크림을 끄고 잰다 — 켜면 반투명 띠가 bbox 를 삼켜 로고를 못 잰다. */
+    const o = BL.resolveStudioOpts({ brand: brandKey, aspect, media: 'video', logoVariant: variant, scrimPct: 0 });
+    const box = await markBox(await IC.logoOverlayPng(fs.readFileSync(path.join(ROOT, file)), o));
+    for (const k of Object.keys(want)) {
+      const diff = Math.abs(box[k] - want[k]);
+      t(label + ' · ' + k + ' = PSD ' + want[k] + '%', diff < 0.35,
+        '렌더 ' + box[k].toFixed(2) + '% (차이 ' + diff.toFixed(2) + 'pt)');
+    }
+  }
+
+  /* 페퍼릿 로고는 레이아웃 폴더 것(흰 외곽선 있음)을 쓴다. 웹사이트용
+     frontend/pepperit-logo-*.png 는 외곽선이 없어 사진 위에서 묻힌다. */
+  t('페퍼릿은 외곽선 있는 마크를 쓴다',
+    /pepperit-mark-pink\.png/.test(R('api/_lib/brandLayout.js'))
+    && !/logoVariants[\s\S]{0,400}pepperit-logo-/.test(R('api/_lib/brandLayout.js')));
+  t('스크림 높이가 실측값이다 (PAP 63.9 · 페퍼릿 55.5)',
+    BL.BRANDS.pap.defaults.scrimPct === 63.9 && BL.BRANDS.pepperit.defaults.scrimPct === 55.5);
+  t('앵커가 브랜드마다 다르다',
+    BL.BRANDS.pap.defaults.logoAnchor === 'bottom-center'
+    && BL.BRANDS.pepperit.defaults.logoAnchor === 'top-left');
+  /* 스크림 세기는 PSD 에서 못 뽑았다 — 그 사실을 주석으로 남겨 두었는지 본다. */
+  t('스크림 세기가 추정값임을 밝혀 둔다', /세기는 PSD 의 그라디언트 레이어를 꺼내지 못해/.test(R('api/_lib/brandLayout.js')));
+}
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);
   if (fail) { console.log('❌ insta-studio tests FAILED'); process.exit(1); }
