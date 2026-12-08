@@ -39,6 +39,7 @@ const { parseJsonArray } = require('../_lib/jsonRepair');
 const { salvageBriefing } = require('../_lib/competitorBriefing');
 // 2026-11-26: 경쟁사 광고주 알림. 7개 계정 게시물을 쌓고 새 #광고 를 하루 한 번 묶어 알린다.
 const { runAdWatch } = require('../_lib/competitorAdWatch');
+const { clipText } = require('../_lib/textClip');
 const { sendTextToTelegramPersonalSafe } = require('../_lib/telegram');
 
 const COMPETITORS = ['eyesmag', 'fastpapermag', 'dailyfashion_news', 'hipkr_', 'newsourcemag'];
@@ -69,7 +70,7 @@ async function collectPepperitFeed(cutoff, dry, adAccs) {
         rows.push({
           handle: u,
           permalink: m.permalink,
-          caption_head: (m.caption_head || '').slice(0, 500),
+          caption_head: clipText(m.caption_head, 500),
           likes: m.likes || 0,
           comments: m.comments || 0,
           followers: acc.followers || null,
@@ -83,8 +84,10 @@ async function collectPepperitFeed(cutoff, dry, adAccs) {
   if (!rows.length || dry) return rows.length;
   try {
     // permalink 유니크 — 같은 게시물을 30분마다 다시 넣지 않는다
-    await supabaseAdmin.from('pepperit_watch_ig')
+    const up = await supabaseAdmin.from('pepperit_watch_ig')
       .upsert(rows, { onConflict: 'permalink', ignoreDuplicates: true });
+    // supabase-js 는 던지지 않고 error 를 돌려준다 — 12/07~12/08 이 경로가 조용히 0건이었다
+    if (up && up.error) console.warn('[competitor-watch] pepperit_watch_ig 적재 실패:', up.error.message || up.error.code);
   } catch (e) {
     console.warn('[competitor-watch] pepperit_watch_ig 적재 실패:', (e && e.message) || e);
   }
@@ -138,7 +141,7 @@ module.exports = withCronGuard('competitor-watch', async function handler(req, r
       console.warn('[competitor-watch] 광고주 알림 실패:', (e && e.message) || e);
     }
     const adNote = ' · 광고감시 저장 ' + adWatch.stored + ' 대기 ' + adWatch.pending
-      + (adWatch.sent ? ' 알림보냄' : (adWatch.skipped ? ' (' + adWatch.skipped + ')' : ''));
+      + (adWatch.sent ? ' 알림보냄' : (adWatch.skipped ? ' (' + adWatch.skipped + (adWatch.store_error ? ': ' + adWatch.store_error : '') + ')' : ''));
 
     if (!hot.length) return res.status(200).json({ message: '24시간 내 경쟁사 게시물 없음.', new_items: 0, pepperit_collected: pepCollected,
       note: note('24시간 내 경쟁사 게시물 없음 · 페퍼릿 수집 ' + pepCollected + '건' + adNote), ad_watch: adWatch });

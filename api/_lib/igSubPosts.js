@@ -29,6 +29,7 @@
 'use strict';
 
 const { discoverAccount } = require('./igDiscovery');
+const { clipText } = require('./textClip');
 const { squash } = require('./koMatch');
 
 /* 계정 목록. seoRenderer.ORG_SAMEAS 의 공식 계정군 중 **피드를 운영하는 4곳**이다
@@ -99,7 +100,7 @@ async function collectSubPosts(supabaseAdmin, opts) {
         permalink: m.permalink || null,
         media_type: m.type || null,
         caption_line1: line1,
-        caption_head: String(m.caption_head || '').slice(0, 200),
+        caption_head: clipText(m.caption_head, 200),
         posted_at: m.ts || null,
         captured_at: new Date().toISOString(),
       });

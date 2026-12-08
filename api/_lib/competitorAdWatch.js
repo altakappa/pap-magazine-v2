@@ -21,6 +21,7 @@
 
 const { claudeModel, claudeText } = require('./claudeModel');
 const { parseJsonArray } = require('./jsonRepair');
+const { clipText } = require('./textClip');
 
 const WATCH_HANDLES = [
   'eyesmag', 'fastpapermag', 'dailyfashion_news', 'hipkr_', 'newsourcemag',
@@ -59,7 +60,7 @@ function buildRows(handle, acc) {
     out.push({
       handle,
       permalink: m.permalink,
-      caption_head: String(m.caption_head || '').slice(0, 200),
+      caption_head: clipText(m.caption_head, 200),
       likes: m.likes == null ? null : m.likes,
       comments: m.comments == null ? null : m.comments,
       followers: (acc && acc.followers) || null,
@@ -223,7 +224,12 @@ async function runAdWatch(o) {
   if (o.dry) { res.skipped = 'dry'; return res; }
 
   const up = await o.db.from('competitor_watch_ig').upsert(rows, { onConflict: 'permalink', ignoreDuplicates: true });
-  if (up && up.error) { res.skipped = 'store_failed'; return res; }
+  if (up && up.error) {
+    res.skipped = 'store_failed';
+    // 사유를 버리지 않는다 (12/08: 'store_failed' 한 단어로 11일간 원인을 못 봤다)
+    res.store_error = String(up.error.message || up.error.code || 'unknown').slice(0, 80);
+    return res;
+  }
 
   const since = new Date(o.nowMs - PENDING_WINDOW_MS).toISOString();
   const q = await o.db.from('competitor_watch_ig')
