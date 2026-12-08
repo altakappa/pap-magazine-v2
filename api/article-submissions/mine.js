@@ -13,6 +13,7 @@ const { supabaseAdmin } = require('../_lib/supabase');
 const { requireAuth } = require('../_lib/auth');
 const { handleCors } = require('../_lib/cors');
 const { rateLimit, RATE_LIMITS } = require('../_lib/rateLimit');
+const RR = require('../_lib/articleReviewReasons');
 
 module.exports = async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -25,7 +26,7 @@ module.exports = async function handler(req, res) {
   try {
     const { data: rows, error } = await supabaseAdmin
       .from('article_submissions')
-      .select('id, title, subtitle, category, topic, body_lang, word_count, cover_url, status, fee_type, payment_status, paid_amount, fee_notified_at, feedback, published_article_id, created_at, reviewed_at')
+      .select('id, title, subtitle, category, topic, body_lang, word_count, cover_url, status, fee_type, payment_status, paid_amount, fee_notified_at, feedback, review_reasons, revision_count, resubmitted_at, published_article_id, created_at, reviewed_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
     if (error) throw error;
@@ -39,8 +40,12 @@ module.exports = async function handler(req, res) {
       for (const a of (arts || [])) byId[a.id] = a;
     }
 
+    /* 심사 사유는 코드로 저장돼 있다 — 회원 화면 언어(?lang=)로 문장을 붙여 보낸다.
+       사전은 api/_lib/articleReviewReasons.js 한 곳 (2026-12-08). */
+    const lang = String((req.query && req.query.lang) || 'en').toLowerCase();
     const submissions = (rows || []).map((r) => Object.assign({}, r, {
       linked_article: r.published_article_id ? (byId[r.published_article_id] || null) : null,
+      review_reason_texts: RR.reasonTexts(r.review_reasons, lang),
     }));
     return res.status(200).json({ submissions });
   } catch (error) {

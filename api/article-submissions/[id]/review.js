@@ -4,7 +4,10 @@
  * body: { action, feeType?, feedback?, notes? }
  *   action='set_fee'  — 홍보성 판정. feeType 'free' | 'branded'(€790)
  *   action='approve'  — 승인 → articles 에 **status='draft'** INSERT
- *   action='reject'   — 거절 (+ 제출자에게 보일 feedback)
+ *   action='reject'   — 거절 (+ 제출자에게 보일 feedback, reasons)
+ *   action='revision' — 보완 요청 (+ feedback, reasons). 제출자가 같은 건을 고쳐
+ *                       /api/article-submissions/:id/resubmit 으로 다시 낸다 (2026-12-08)
+ *   reasons = 정해진 사유 코드 배열 (api/_lib/articleReviewReasons.js). 회원 언어로 번역돼 나간다.
  *   action='notes'    — 관리자 메모만
  *
  * ■ 유료 건은 결제 전에 승인되지 않는다
@@ -33,6 +36,7 @@ const A = require('../../_lib/articleSubmission');
 const { sendEmail, templates } = require('../../_lib/email');
 const { resolveEmailLang } = require('../../_lib/emailLocale');
 const { sendTextToTelegramSafe } = require('../../_lib/telegram');
+const RR = require('../../_lib/articleReviewReasons');
 
 /* 홍보성 아티클 게재료 — 에디토리얼 branded 와 같은 €790 (도메니코 2026-11-11
    "게재료가 790유로로 똑같이 적용"). 금액 상수는 submissionPayment 의 값을
@@ -141,20 +145,51 @@ module.exports = async function handler(req, res) {
         });
       }
       const feedback = String(body.feedback == null ? '' : body.feedback).slice(0, 4000);
+      const reasons = RR.normalizeReasons(body.reasons);
       const { error: e } = await supabaseAdmin.from('article_submissions')
-        .update({ status: 'rejected', feedback: feedback || null, reviewed_by: admin.id, reviewed_at: now, updated_at: now })
+        .update({ status: 'rejected', feedback: feedback || null, review_reasons: reasons, reviewed_by: admin.id, reviewed_at: now, updated_at: now })
         .eq('id', id);
       if (e) throw e;
       try {
         const prof = await loadProfile(sub.user_id);
         if (prof && prof.email) {
           await sendEmail(prof.email, templates.articleSubmissionRejected(
-            { name: prof.display_name || '' }, { title: sub.title, feedback }, resolveEmailLang(prof)));
+            { name: prof.display_name || '' }, { title: sub.title, feedback, reasons }, resolveEmailLang(prof)));
         }
       } catch (e2) {
         console.error('[article-review] 거절 메일 실패(판정은 저장됨):', (e2 && e2.message) || e2);
       }
       return res.status(200).json({ ok: true, status: 'rejected' });
+    }
+
+    // ── 보완 요청 (2026-12-08) ──
+    /* 게재 쪽으로 가는 길이다 — 거절이 아니다. 그래서 결제된 건도 막지 않는다
+       (고쳐서 다시 내면 그대로 심사한다). 이미 승인돼 기사 초안이 생긴 건,
+       철회된 건은 되돌리지 않는다. 무엇을 고칠지 하나도 안 적힌 요청은 받지
+       않는다 — 회원이 메일을 받고 할 수 있는 게 없다. */
+    if (action === 'revision') {
+      if (sub.status === 'approved' || sub.status === 'withdrawn' || sub.published_article_id) {
+        return res.status(409).json({ message: 'This submission can no longer be sent back for changes.', code: 'not_revisable', status: sub.status });
+      }
+      const feedback = String(body.feedback == null ? '' : body.feedback).slice(0, 4000).trim();
+      const reasons = RR.normalizeReasons(body.reasons);
+      if (!feedback && !reasons.length) {
+        return res.status(400).json({ message: 'Tick at least one item or write feedback.', code: 'revision_needs_feedback' });
+      }
+      const { error: e } = await supabaseAdmin.from('article_submissions')
+        .update({ status: 'revision', feedback: feedback || null, review_reasons: reasons, reviewed_by: admin.id, reviewed_at: now, updated_at: now })
+        .eq('id', id);
+      if (e) throw e;
+      try {
+        const prof = await loadProfile(sub.user_id);
+        if (prof && prof.email) {
+          await sendEmail(prof.email, templates.articleSubmissionRevision(
+            { name: prof.display_name || '' }, { id: sub.id, title: sub.title, feedback, reasons }, resolveEmailLang(prof)));
+        }
+      } catch (e2) {
+        console.error('[article-review] 보완 요청 메일 실패(상태는 저장됨):', (e2 && e2.message) || e2);
+      }
+      return res.status(200).json({ ok: true, status: 'revision' });
     }
 
     // ── 승인 → articles draft ──
@@ -212,6 +247,7 @@ module.exports = async function handler(req, res) {
           status: 'approved',
           published_article_id: article.id,
           feedback: String(body.feedback == null ? '' : body.feedback).slice(0, 4000) || null,
+          review_reasons: [],   // 보완 요청 때 고른 항목은 승인으로 끝난다
           reviewed_by: admin.id, reviewed_at: now, updated_at: now,
         })
         .eq('id', id);

@@ -16371,6 +16371,7 @@ function _artStatusChip(s) {
     approved: ['#16a34a', '승인'],
     rejected: ['#dc2626', '거절'],
     withdrawn:['#64748b', '철회'],
+    revision: ['#7c3aed', '보완 요청'],
   };
   var v = m[s] || ['#64748b', String(s || '—')];
   return '<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px">'
@@ -16382,6 +16383,32 @@ function _artFeeChip(sub) {
   return '<span style="font-size:11px;font-weight:700;color:' + (paid ? '#16a34a' : '#dc2626') + '">€790 '
     + esc(paid ? '결제됨' : '미결제') + '</span>';
 }
+/* 심사 사유 항목 (2026-12-08) — 코드는 api/_lib/articleReviewReasons.js 와 같아야 한다
+   (tests/article-review-reasons.test.js 가 지킨다). 여기 라벨은 관리자용 짧은 한국어이고,
+   회원에게는 그 파일의 문장이 회원 언어로 나간다. */
+var ART_REVIEW_REASONS = [
+  ['off_topic', 'PAP 주제와 맞지 않음'],
+  ['no_angle', '관점·새로운 시각 부족 (정보 나열)'],
+  ['structure', '구성·흐름 정리 필요'],
+  ['language', '문장·맞춤법·문법 다듬기'],
+  ['sources', '출처 부족'],
+  ['promotional', '홍보 성격이 강함'],
+  ['images', '이미지 화질·사용 권한'],
+  ['title', '제목·부제 수정'],
+  ['published_elsewhere', '이미 다른 곳에 실림 / 기존 글과 중복'],
+];
+function _artReasonLabel(code) {
+  for (var i = 0; i < ART_REVIEW_REASONS.length; i++) if (ART_REVIEW_REASONS[i][0] === code) return ART_REVIEW_REASONS[i][1];
+  return code;
+}
+function _artPickedReasons() {
+  var out = [];
+  Array.prototype.forEach.call(document.querySelectorAll('input[data-artreason]:checked'), function (el) {
+    out.push(el.getAttribute('data-artreason'));
+  });
+  return out;
+}
+
 /* AI 점수 배지. 점수는 정렬·우선순위용이고 판정이 아니다 — 색도 '빨강=유료'가
    아니라 '진한 쪽 = 먼저 읽어볼 것' 이라는 뜻으로만 쓴다. */
 function _artAiChip(ai) {
@@ -16436,6 +16463,7 @@ function renderArticleSubs() {
       + '<td>' + _artFeeChip(s) + '</td>'
       + '<td style="font-size:11px;color:var(--text3)">' + esc(when) + '</td>'
       + '<td>' + _artStatusChip(s.status)
+      +   (Number(s.revision_count) > 0 ? ' <span style="font-size:10px;font-weight:700;color:#7c3aed">재제출 ' + esc(String(s.revision_count)) + '회</span>' : '')
       +   ' <button class="btn btn-sm" data-artsub="' + escAttr(s.id) + '" style="margin-left:6px">열기</button></td>'
       + '</tr>';
   }).join('');
@@ -16540,10 +16568,25 @@ function openArticleSub(id) {
     +     (s.fee_type === 'branded' ? ' disabled' : '') + '>홍보성 €790 으로 + 안내 메일</button>'
     + '</div>'
 
-    /* 승인·거절 */
+    /* 승인·보완 요청·거절 (2026-12-08 보완 요청·사유 항목 추가) */
     + '<div style="margin-top:14px;padding:14px;border:1px solid var(--line,#e5e5e5);border-radius:6px">'
     +   '<div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:6px">심사</div>'
-    +   '<textarea id="artSubFeedback" placeholder="제출자에게 보일 심사 의견 (거절 메일에 실립니다)" '
+    +   (Number(s.revision_count) > 0
+        ? '<div style="font-size:12px;line-height:1.8;margin-bottom:10px;padding:10px;background:rgba(124,58,237,.07);border-left:3px solid #7c3aed">'
+          + '<strong>재제출 ' + esc(String(s.revision_count)) + '회차</strong>'
+          + (s.resubmitted_at ? ' · ' + esc(String(s.resubmitted_at).slice(0, 16).replace('T', ' ')) : '')
+          + ((s.review_reasons && s.review_reasons.length) ? '<br>지난번 요청 항목: ' + esc(s.review_reasons.map(_artReasonLabel).join(', ')) : '')
+          + (s.feedback ? '<br>지난번 의견: ' + esc(s.feedback) : '')
+          + '</div>'
+        : '')
+    +   '<div style="font-size:11px;color:var(--text3);margin-bottom:6px">항목 (보완 요청·거절 메일에 회원 언어로 번역돼 실립니다)</div>'
+    +   '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 14px;margin-bottom:10px">'
+    +     ART_REVIEW_REASONS.map(function (r) {
+            return '<label style="font-size:12.5px;line-height:1.7;display:flex;gap:6px;align-items:flex-start;cursor:pointer">'
+              + '<input type="checkbox" data-artreason="' + escAttr(r[0]) + '" style="margin-top:4px">' + esc(r[1]) + '</label>';
+          }).join('')
+    +   '</div>'
+    +   '<textarea id="artSubFeedback" placeholder="제출자에게 보일 의견 (선택 · 회원이 읽을 언어로 쓰세요. 보완 요청·거절 메일에 그대로 실립니다)" '
     +     'style="width:100%;min-height:80px;font-size:13px;padding:10px;line-height:1.7"></textarea>'
     +   (approveBlocked
         ? '<p style="font-size:12px;color:#dc2626;line-height:1.8;margin:10px 0 0">'
@@ -16553,8 +16596,11 @@ function openArticleSub(id) {
     +   '<div style="margin-top:10px">'
     +     '<button class="btn btn-sm btn-green" data-artapprove="' + escAttr(s.id) + '"'
     +       (approveBlocked || s.status === 'approved' ? ' disabled' : '') + '>승인 → 기사 초안 생성</button> '
+    +     '<button class="btn btn-sm" data-artrevision="' + escAttr(s.id) + '" style="border-color:#7c3aed;color:#7c3aed"'
+    +       (s.status === 'approved' || s.status === 'withdrawn' || s.status === 'revision' || s.published_article_id ? ' disabled' : '') + '>↻ 보완 요청</button> '
     +     '<button class="btn btn-sm btn-red" data-artreject="' + escAttr(s.id) + '"'
     +       (s.status === 'rejected' ? ' disabled' : '') + '>거절</button>'
+    +     (s.status === 'revision' ? '<p style="font-size:12px;color:#7c3aed;margin:8px 0 0">보완 요청을 보냈습니다. 회원이 고쳐서 다시 내면 \'대기 중\'으로 돌아옵니다.</p>' : '')
     +   '</div>'
     +   '<p style="font-size:11px;color:var(--text3);line-height:1.8;margin:10px 0 0">'
     +     '승인은 기사를 <strong>초안(draft)</strong>으로 만드는 데까지입니다. 발행은 기사 화면에서 직접 하세요.</p>'
@@ -16607,9 +16653,19 @@ async function artApprove(id) {
 async function artReject(id) {
   var fb = document.getElementById('artSubFeedback');
   var note = fb ? String(fb.value || '').trim() : '';
-  if (!note && !confirm('심사 의견 없이 거절 메일을 보냅니다. 계속할까요?')) return;
+  var reasons = _artPickedReasons();
+  if (!note && !reasons.length && !confirm('항목도 의견도 없이 거절 메일을 보냅니다. 계속할까요?')) return;
   if (!confirm('거절하고 제출자에게 메일을 보냅니다. 계속할까요?')) return;
-  await _artReview(id, { action: 'reject', feedback: note }, '거절 처리했습니다.');
+  await _artReview(id, { action: 'reject', feedback: note, reasons: reasons }, '거절 처리했습니다.');
+}
+/* 보완 요청 (2026-12-08) — 항목이나 의견 중 하나는 있어야 한다(서버도 400). */
+async function artRevision(id) {
+  var fb = document.getElementById('artSubFeedback');
+  var note = fb ? String(fb.value || '').trim() : '';
+  var reasons = _artPickedReasons();
+  if (!note && !reasons.length) { alert('고칠 항목을 하나 이상 체크하거나 의견을 적어 주세요.'); return; }
+  if (!confirm('보완 요청 메일을 보냅니다. 회원이 같은 글을 고쳐 다시 낼 수 있습니다. 계속할까요?')) return;
+  await _artReview(id, { action: 'revision', feedback: note, reasons: reasons }, '보완 요청을 보냈습니다.');
 }
 async function artAnalyze(id) {
   var btn = document.querySelector('[data-artanalyze="' + id + '"]');
@@ -16638,6 +16694,7 @@ document.addEventListener('click', function (e) {
   if ((id = t.getAttribute('data-artanalyze'))) { artAnalyze(id); return; }
   if ((id = t.getAttribute('data-artapprove'))) { artApprove(id); return; }
   if ((id = t.getAttribute('data-artreject'))) { artReject(id); return; }
+  if ((id = t.getAttribute('data-artrevision'))) { artRevision(id); return; }
   var fee = t.getAttribute('data-artfee');
   if (fee && (id = t.getAttribute('data-artid'))) { artSetFee(id, fee); return; }
 });

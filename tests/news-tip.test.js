@@ -206,7 +206,7 @@ t('브라우저가 못 그리는 형식은 내려받기 링크를 준다 (검은
   /_tipPlayable/.test(ADM) && /_tipViewable/.test(ADM) && /내려받아 확인/.test(ADM));
 t('버튼은 data-*(UUID) 위임 — 인라인 onclick 에 제보 글자를 넣지 않는다',
   /data-tipopen/.test(ADM_CODE) && !/onclick="openNewsTip\('/.test(ADM_CODE));
-t('캐시버스트를 올렸다', /pap-admin\.js\?v=177/.test(R('frontend/admin.html')));
+t('캐시버스트를 올렸다 (177 이상)', Number((R('frontend/admin.html').match(/pap-admin\.js\?v=(\d+)/) || [])[1]) >= 177);
 
 console.log(`\npassed: ${pass}   failed: ${fail}`);
 if (fail) { console.log('❌ news-tip tests FAILED'); process.exit(1); }

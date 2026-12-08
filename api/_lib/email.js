@@ -955,6 +955,42 @@ const ARTICLE_REJECTED_I18N = {
   de: { subject: 'Entscheidung zu Ihrem Artikel: {title}', heading: 'Diesen Text können wir nicht veröffentlichen', body1: 'Wir haben Ihren Artikel {title} aufmerksam gelesen. Leider können wir ihn diesmal nicht veröffentlichen.', fbLabel: 'Feedback der Redaktion', body2: 'Da er nicht veröffentlicht wurde, entstehen Ihnen keine Kosten. Eine Ablehnung ist kein Urteil über das Schreiben — was passt, hängt von der Ausgabe und ihrem Umfeld ab. Wir lesen gern einen weiteren Text von Ihnen.', cta: 'Weiteren Artikel einsenden' },
 };
 
+/* 보완 요청 (2026-12-08) — "고쳐서 다시 내 주세요". 거절이 아니라 게재 쪽 길이라 톤이 다르다. */
+const ARTICLE_REVISION_I18N = {
+  ko: { subject: '아티클 보완 요청: {title}', heading: '몇 가지만 고치면 게재를 검토할 수 있습니다', body1: '보내주신 아티클 {title}을(를) 읽었습니다. 아래 내용을 보완해 다시 보내 주시면 이어서 심사하겠습니다.', body2: '같은 제출 건을 열어 고친 뒤 다시 제출하시면 됩니다. 새로 쓰실 필요는 없습니다.', cta: '글 고치러 가기' },
+  en: { subject: 'Changes requested: {title}', heading: 'A few changes, and we can take another look', body1: 'We read your article {title}. Please revise the points below and send it back, and we will continue the review.', body2: 'Open the same submission, edit it and send it again. There is no need to start a new one.', cta: 'Revise my article' },
+  it: { subject: 'Modifiche richieste: {title}', heading: 'Qualche modifica e lo rivediamo', body1: 'Abbiamo letto il tuo articolo {title}. Rivedi i punti qui sotto e rimandacelo: proseguiremo la valutazione.', body2: 'Apri lo stesso invio, modificalo e invialo di nuovo. Non serve crearne uno nuovo.', cta: 'Modifica il mio articolo' },
+  fr: { subject: 'Modifications demandées : {title}', heading: 'Quelques modifications, et nous le relisons', body1: 'Nous avons lu votre article {title}. Revoyez les points ci-dessous et renvoyez-le : nous poursuivrons l’examen.', body2: 'Ouvrez la même soumission, modifiez-la et renvoyez-la. Inutile d’en créer une nouvelle.', cta: 'Modifier mon article' },
+  es: { subject: 'Cambios solicitados: {title}', heading: 'Unos cambios y lo volvemos a revisar', body1: 'Hemos leído tu artículo {title}. Revisa los puntos de abajo y vuelve a enviarlo: seguiremos con la evaluación.', body2: 'Abre el mismo envío, edítalo y envíalo de nuevo. No hace falta crear uno nuevo.', cta: 'Editar mi artículo' },
+  ja: { subject: '記事の修正のお願い: {title}', heading: 'いくつか修正いただければ、引き続き審査します', body1: 'お送りいただいた記事 {title} を読みました。以下の点を修正して再提出いただければ、審査を続けます。', body2: '同じ投稿を開いて修正し、もう一度提出してください。新しく書き直す必要はありません。', cta: '記事を修正する' },
+  zh: { subject: '文章修改请求：{title}', heading: '稍作修改后，我们会继续审核', body1: '我们阅读了您的文章 {title}。请根据以下几点修改后重新提交，我们将继续审核。', body2: '打开同一份投稿，修改后再次提交即可，无需重新投稿。', cta: '去修改文章' },
+  ru: { subject: 'Нужны правки: {title}', heading: 'Несколько правок, и мы посмотрим снова', body1: 'Мы прочитали вашу статью {title}. Доработайте пункты ниже и отправьте её снова: мы продолжим рассмотрение.', body2: 'Откройте ту же заявку, отредактируйте и отправьте повторно. Создавать новую не нужно.', cta: 'Доработать статью' },
+  de: { subject: 'Änderungen erbeten: {title}', heading: 'Ein paar Änderungen, dann sehen wir es uns wieder an', body1: 'Wir haben Ihren Artikel {title} gelesen. Bitte überarbeiten Sie die Punkte unten und senden Sie ihn erneut: Wir setzen die Prüfung fort.', body2: 'Öffnen Sie dieselbe Einreichung, bearbeiten Sie sie und senden Sie sie erneut. Eine neue ist nicht nötig.', cta: 'Artikel überarbeiten' },
+};
+
+/* 심사 사유 항목 + 에디터 의견 블록 (보완 요청·거절 메일 공용). 사유 문장은
+   api/_lib/articleReviewReasons.js 한 곳에서 회원 언어로 꺼낸다. */
+function _articleReviewBlock(reasons, feedback, lang) {
+  const RR = require('./articleReviewReasons');
+  const items = RR.reasonTexts(reasons, lang);
+  const fb = String(feedback || '').trim();
+  const lb = RR.labels(lang);
+  let html = '';
+  if (items.length) {
+    html += `<table style="margin:20px 0 0;width:100%;"><tr><td style="padding:12px 16px;background:#1a1a1a;border-left:3px solid #fff;">
+      <span style="color:#999;font-size:11px;text-transform:uppercase;letter-spacing:1px;">${escapeHtml(lb.reasons)}</span>
+      <ul style="margin:8px 0 0;padding-left:18px;color:#ddd;font-size:14px;line-height:1.8;">${items.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>
+    </td></tr></table>`;
+  }
+  if (fb) {
+    html += `<table style="margin:12px 0 0;width:100%;"><tr><td style="padding:12px 16px;background:#1a1a1a;border-left:3px solid #666;">
+      <span style="color:#999;font-size:11px;text-transform:uppercase;letter-spacing:1px;">${escapeHtml(lb.feedback)}</span><br>
+      <span style="color:#ddd;font-size:14px;line-height:1.8;">${escapeHtml(fb).replace(/\n/g, '<br>')}</span>
+    </td></tr></table>`;
+  }
+  return html ? html + '<div style="height:12px"></div>' : '';
+}
+
 const templates = {
   /* ── 아티클 기고 4종 (2026-11-12) ──────────────────────────────────
      사전은 ARTICLE_*_I18N (위). CTA 링크는 회원 페이지 — 상태와 게재 링크가
@@ -1039,12 +1075,31 @@ const templates = {
         <h2 style="color:#fff;font-size:20px;font-weight:600;margin:0 0 16px;">${L.heading}</h2>
         <p>${greet}</p>
         <p>${L.body1.replace('{title}', t)}</p>
-        ${fb ? `<table style="margin:20px 0;width:100%;"><tr><td style="padding:12px 16px;background:#1a1a1a;border-left:3px solid #666;">
-          <span style="color:#999;font-size:11px;text-transform:uppercase;letter-spacing:1px;">${L.fbLabel}</span><br>
-          <span style="color:#ddd;font-size:14px;line-height:1.8;">${escapeHtml(fb).replace(/\n/g, '<br>')}</span>
-        </td></tr></table>` : ''}
+        ${_articleReviewBlock(submission && submission.reasons, fb, lang)}
         <p>${L.body2}</p>
         <a href="${FRONTEND_URL}/submission/article" style="display:inline-block;background:#fff;color:#000;padding:12px 32px;font-size:12px;font-weight:700;letter-spacing:1px;text-decoration:none;margin-top:8px;">${L.cta}</a>
+      `, lang),
+    };
+  },
+
+  /* 보완 요청 (2026-12-08). CTA 는 같은 건 수정 폼으로 바로 간다. id 는 UUID 만 통과. */
+  articleSubmissionRevision(user, submission, lang) {
+    const L = ARTICLE_REVISION_I18N[lang] || ARTICLE_REVISION_I18N.en;
+    const greet = emailUiStrings(lang).greeting.replace('{name}', (user && user.name) || 'there');
+    const t = `<strong style="color:#fff;">"${escapeHtml((submission && submission.title) || '-')}"</strong>`;
+    const sid = String((submission && submission.id) || '');
+    const href = /^[0-9a-f-]{36}$/i.test(sid)
+      ? `${FRONTEND_URL}/submission/article?edit=${sid}`
+      : `${FRONTEND_URL}/submission/article/status`;
+    return {
+      subject: L.subject.replace('{title}', (submission && submission.title) || '-'),
+      html: wrapHtml(`
+        <h2 style="color:#fff;font-size:20px;font-weight:600;margin:0 0 16px;">${L.heading}</h2>
+        <p>${greet}</p>
+        <p>${L.body1.replace('{title}', t)}</p>
+        ${_articleReviewBlock(submission && submission.reasons, submission && submission.feedback, lang)}
+        <p>${L.body2}</p>
+        <a href="${href}" style="display:inline-block;background:#fff;color:#000;padding:12px 32px;font-size:12px;font-weight:700;letter-spacing:1px;text-decoration:none;margin-top:8px;">${L.cta}</a>
       `, lang),
     };
   },
