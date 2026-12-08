@@ -185,6 +185,37 @@ console.log('\n[6] 표를 만드는 부품 (가짜 DB 로 실제로 돌린다)')
   t('llms.txt 에 안내', R('frontend/llms.txt').includes('https://www.pap-magazine.com/en/topics'));
   t('npm test 에 등록', JSON.parse(R('package.json')).scripts.test.includes('node tests/topic-hubs.test.js'));
 
+  console.log('\n[8] AI 로봇 방문 기록 (함수를 가짜 부품으로 실제로 돌린다)');
+  {
+    const Module = require('module');
+    const stub = (rel, exports) => { const p = path.join(ROOT, 'api', '_lib', rel); require.cache[p] = new Module(p); require.cache[p].exports = exports; require.cache[p].loaded = true; };
+    const logged = [];
+    let rpcFail = false;
+    stub('supabase.js', { supabaseAdmin: { rpc: async (fn) => (rpcFail ? { data: null, error: { message: 'down' } } : { data: fn === 'topic_hub_articles' ? rows : [], error: null }) } });
+    stub('cors.js', { handleCors: () => false });
+    stub('ssrUaLog.js', { logSsrUa: () => {} });
+    stub('aiCrawlLog.js', { logAiCrawl: async (req) => { logged.push(req.url); } });
+    const topicHandler = require('../api/seo/topic/[slug].js');
+    const run = (url, query, method) => new Promise((resolve) => {
+      const hd = {};
+      const res = { setHeader: (k, v) => { hd[k] = v; }, status(c) { this.code = c; return this; }, send(b) { resolve({ code: this.code, hd, body: String(b) }); }, end() { resolve({ code: this.code, hd, body: '' }); } };
+      topicHandler({ method: method || 'GET', url, headers: { 'user-agent': 'GPTBot/1.2' }, query }, res);
+    });
+    let r8 = await run('/topic/jennie', { slug: 'jennie' });
+    t('묶음 페이지를 열면 한 번 적는다', r8.code === 200 && logged.length === 1 && logged[0] === '/topic/jennie', [r8.code, logged]);
+    r8 = await run('/en/topics', { slug: 'all', view: 'index', lang: 'en' });
+    t('목록 페이지도 적는다', r8.code === 200 && logged.length === 2 && logged[1] === '/en/topics', [r8.code, logged]);
+    r8 = await run('/topic/no-such', { slug: 'no-such' });
+    t('없는 주소(404)는 적지 않는다', r8.code === 404 && logged.length === 2);
+    r8 = await run('/sitemap-topics.xml', { slug: 'all', view: 'sitemap' });
+    t('사이트맵은 적지 않는다', r8.code === 200 && /<urlset/.test(r8.body) && logged.length === 2);
+    r8 = await run('/topic/jennie', { slug: 'jennie' }, 'POST');
+    t('GET 이 아닌 요청은 적지 않는다', r8.code === 405 && logged.length === 2);
+    rpcFail = true;
+    r8 = await run('/topic/prada', { slug: 'prada' });
+    t('DB 가 실패하면 503 이고 적지 않는다', r8.code === 503 && r8.hd['Cache-Control'] === 'no-store' && logged.length === 2, [r8.code, logged.length]);
+  }
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();

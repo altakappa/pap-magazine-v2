@@ -21,6 +21,10 @@ const { supabaseAdmin } = require('../../_lib/supabase');
 const { handleCors } = require('../../_lib/cors');
 const hubs = require('../../_lib/topicHubs');
 const view = require('../../_lib/topicHubPage');
+/* 2026-12-08 AI 로봇이 묶음 페이지를 읽어 갔는지 적는다(ai_crawl_daily). 기사·화보만 적고 있어서
+   "AI 가 /topic 을 읽나"를 판정할 수 없었다(같은 날 현황 파악에서 발견). 실제로 있는 묶음과 목록만 적는다.
+   없는 주소(404)와 사이트맵은 적지 않는다. 기록은 조용히 실패하고 화면을 막지 않는다. */
+const { logAiCrawl } = require('../../_lib/aiCrawlLog');
 
 const ROWS_TTL_MS = 10 * 60 * 1000;
 const _rows = new Map();   // slug → { at, rows, pending }
@@ -73,6 +77,7 @@ module.exports = async function handler(req, res) {
     }
     if (mode === 'index') {
       if (!statsMap.size) return unavailable(res);
+      await logAiCrawl(req);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
       return res.status(200).send(view.renderIndex({ statsMap, lang }));
@@ -87,6 +92,7 @@ module.exports = async function handler(req, res) {
       return res.status(404).send(view.renderNotFound(lang));
     }
     const rows = await hubRows(hub);
+    await logAiCrawl(req);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
     return res.status(200).send(view.renderHub({ hub, rows, stat: statsMap.get(hub.slug) || null, lang, statsMap }));
