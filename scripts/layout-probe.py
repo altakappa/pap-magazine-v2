@@ -37,6 +37,7 @@ layout-probe — 포토샵 레이아웃(PSD/PSB)에서 조판 규격을 읽어 �
 
 ── 쓰는 법 ──────────────────────────────────────────────────
     python3 scripts/layout-probe.py <PSD 경로> [--layers]
+    python3 scripts/layout-probe.py <PSD 경로> --scrim            # 아래 그라디언트의 세기·모양
     python3 scripts/layout-probe.py <PSD 경로> --text x0,y0,x1,y1 --lines "첫 줄" "둘째 줄" \
             --fonts 이름=경로.otf [이름=경로.otf ...]
 
@@ -48,6 +49,7 @@ layout-probe — 포토샵 레이아웃(PSD/PSB)에서 조판 규격을 읽어 �
 """
 
 import argparse
+import struct
 import sys
 
 import numpy as np
@@ -95,7 +97,153 @@ def dump_layers(psd_path):
             w / W * 100, h / H * 100, x0 / W * 100, y0 / H * 100,
             (H - y1) / H * 100, (x0 + x1) / 2 / W * 100))
     print()
-    print('※ 레이어 이름이 깨져 보이면 PSD 가 EUC-KR 로 적힌 것이다 — 좌표는 정상이다.')
+    try:
+        _W, _H, layers, _raw, _psb = read_psd_layers(psd_path)
+        print('%-34s %5s %7s %6s' % ('레이어(실제 이름)', '보임', '불투명', '블렌드'))
+        for L in layers:
+            print('%-34s %5s %6.0f%% %6s' % (L['name'][:34], '예' if L['visible'] else '-', L['opacity'] * 100, L['blend']))
+    except Exception as e:                               # 위 표는 이미 나갔다 — 덤이 실패해도 끝내지 않는다
+        print('(레이어 기록을 직접 읽지 못했습니다: %s)' % e)
+
+
+# ── ①-2 레이어를 직접 푼다 (불투명도 · 보임 · 알파) ──────────────────
+# Pillow 는 레이어의 bbox 까지만 믿을 만하다. seek() 로 레이어를 꺼내면 합성본이
+# 나오거나 알파가 0 으로 나온다(2026-12-08 에 그래서 스크림 세기를 못 쟀다).
+# 포맷이 단순해서 필요한 만큼만 직접 읽는다: 레이어 기록 → 채널(RLE) 풀기.
+PSB_BIG_KEYS = ('LMsk', 'Lr16', 'Lr32', 'Layr', 'Mt16', 'Mt32', 'Mtrn', 'Alph',
+                'FMsk', 'lnk2', 'FEid', 'FXid', 'PxSD')
+
+
+def read_psd_layers(psd_path):
+    """(W, H, layers, raw, psb). layers[i] = name·rect·opacity(0~1)·visible·blend·채널 위치."""
+    b = open(psd_path, 'rb').read()
+    if b[:4] != b'8BPS':
+        raise ValueError('PSD/PSB 가 아닙니다')
+    psb = struct.unpack('>H', b[4:6])[0] == 2
+    _ch, H, W, _depth, _mode = struct.unpack('>HIIHH', b[12:26])
+    o = 26
+    for _ in range(2):                                   # 색상 모드 · 이미지 리소스
+        o += 4 + struct.unpack('>I', b[o:o + 4])[0]
+    ln, fmt = (8, '>Q') if psb else (4, '>I')
+    o += ln                                              # 레이어·마스크 구역 길이
+    o += ln                                              # 레이어 정보 길이
+    count = abs(struct.unpack('>h', b[o:o + 2])[0]); o += 2
+    layers = []
+    for _ in range(count):
+        t, l, bt, r = struct.unpack('>iiii', b[o:o + 16]); o += 16
+        nch = struct.unpack('>H', b[o:o + 2])[0]; o += 2
+        chans = []
+        for _c in range(nch):
+            cid = struct.unpack('>h', b[o:o + 2])[0]; o += 2
+            clen = struct.unpack(fmt, b[o:o + ln])[0]; o += ln
+            chans.append((cid, clen))
+        blend = b[o + 4:o + 8].decode('latin1'); opacity = b[o + 8]; flags = b[o + 10]; o += 12
+        extra = struct.unpack('>I', b[o:o + 4])[0]; o += 4; end = o + extra
+        o += 4 + struct.unpack('>I', b[o:o + 4])[0]      # 레이어 마스크
+        o += 4 + struct.unpack('>I', b[o:o + 4])[0]      # 블렌딩 범위
+        nlen = b[o]; name = b[o + 1:o + 1 + nlen].decode('latin1'); o += ((nlen + 1 + 3) // 4) * 4
+        while o + 12 <= end:                             # 추가 정보 — 유니코드 이름만 쓴다
+            key = b[o + 4:o + 8].decode('latin1'); o += 8
+            big = psb and key in PSB_BIG_KEYS
+            dl = struct.unpack('>Q' if big else '>I', b[o:o + (8 if big else 4)])[0]; o += 8 if big else 4
+            if key == 'luni':
+                k = struct.unpack('>I', b[o:o + 4])[0]
+                name = b[o + 4:o + 4 + 2 * k].decode('utf-16-be', 'replace').rstrip('\x00')
+            o += dl + (0 if psb else dl & 1)
+        o = end
+        layers.append({'name': name, 'rect': (l, t, r, bt), 'opacity': opacity / 255.0,
+                       'visible': not (flags & 2), 'blend': blend.strip(), 'chans': chans})
+    for L in layers:                                     # 채널 데이터는 레이어 기록 뒤에 순서대로
+        L['choff'] = []
+        for cid, clen in L['chans']:
+            L['choff'].append((cid, o, clen)); o += clen
+    return W, H, layers, b, psb
+
+
+def layer_channel(L, raw, psb, cid):
+    """레이어의 한 채널을 (행, 열) uint8 로. 없으면 None. cid: 0·1·2=RGB, -1=알파"""
+    l, t, r, bt = L['rect']
+    rows, cols = bt - t, r - l
+    for c, off, clen in L['choff']:
+        if c != cid or rows <= 0 or cols <= 0 or clen <= 2:
+            continue
+        comp = struct.unpack('>H', raw[off:off + 2])[0]
+        d = raw[off + 2:off + clen]
+        if comp == 0:
+            return np.frombuffer(d[:rows * cols], np.uint8).reshape(rows, cols)
+        if comp != 1:
+            return None                                  # ZIP 압축은 다루지 않는다
+        cb = 4 if psb else 2
+        counts = struct.unpack('>' + ('I' if psb else 'H') * rows, d[:cb * rows])
+        pos = cb * rows
+        out = np.zeros((rows, cols), np.uint8)
+        for y in range(rows):
+            row = bytearray(); e = pos + counts[y]
+            while pos < e:                               # PackBits
+                h = d[pos]; pos += 1
+                if h < 128:
+                    row += d[pos:pos + h + 1]; pos += h + 1
+                elif h > 128:
+                    row += bytes([d[pos]]) * (257 - h); pos += 1
+            out[y, :min(cols, len(row))] = np.frombuffer(bytes(row[:cols]), np.uint8)
+        return out
+    return None
+
+
+def _smooth(u):
+    return u * u * (3 - 2 * u)
+
+
+def probe_scrim(psd_path, want):
+    """아래 그라디언트 레이어의 실제 알파를 꺼내 brandLayout 의 세 숫자로 옮긴다.
+
+    scrimPct(덮는 높이) · scrimAlpha(최대 세기) · scrimKnee(최대치에 닿는 자리).
+    곡선은 brandLayout.scrimCurve 와 같은 식으로 맞춘다:
+        a(t) = peak · smoothstep( min(1, t/knee) ^ 1.5 )
+    """
+    W, H, layers, raw, psb = read_psd_layers(psd_path)
+    hits = [L for L in layers if want.lower() in L['name'].lower()]
+    if not hits:
+        print('"%s" 가 들어간 레이어가 없습니다. --layers 로 이름을 확인하세요.' % want)
+        return
+    for L in hits:
+        l, t, r, bt = L['rect']
+        A = layer_channel(L, raw, psb, -1)
+        print('레이어 "%s"  보임=%s  불투명도 %.0f%%  블렌드 %s  좌표 %d-%d / %d-%d' % (
+            L['name'], '예' if L['visible'] else '아니오(자신 기준)', L['opacity'] * 100, L['blend'], l, r, t, bt))
+        if A is None:
+            print('  픽셀 알파가 없습니다(채우기 레이어이거나 ZIP 압축) — 이 도구로는 못 잽니다.\n')
+            continue
+        rgb = [layer_channel(L, raw, psb, c) for c in (0, 1, 2)]
+        a = A.astype(float) / 255.0
+        inside = slice(max(0, -t), min(bt, H) - t)       # 캔버스 밖으로 나간 행은 뺀다
+        eff = (a.mean(axis=1) * L['opacity'])[inside]
+        ys = np.arange(t, bt)[inside]
+        if (a > 0.05).any() and all(c is not None for c in rgb):
+            print('  색 (R,G,B) = %s' % ', '.join('%.0f' % c[a > 0.05].mean() for c in rgb))
+        peak = float(eff.max())
+        # 띠는 레이어 bbox 의 위 변에서 시작한다 — 포토샵이 완전 투명한 행을 잘라 두기
+        # 때문이다. "눈에 보이기 시작하는 행"으로 잡으면 S 곡선의 발치만큼 늦게 잡힌다.
+        start = int(ys[0])
+        band = H - start
+        tt = (ys - start) / max(1, band - 1)
+        best = None
+        for knee in np.arange(20, 100.5, 0.5):
+            u = np.clip(tt / (knee / 100.0), 0, 1) ** 1.5
+            err = float(np.abs(peak * _smooth(u) - eff).max())
+            if best is None or err < best[0]:
+                best = (err, knee)
+        print('  시작 y=%d (위에서 %.2f%%)  최대 세기 %.1f%%  식과의 최대 오차 %.4f' % (
+            start, start / H * 100, peak * 100, best[0]))
+        print('  → brandLayout defaults:  scrimPct: %.1f, scrimAlpha: %d, scrimKnee: %d' % (
+            band / H * 100, round(peak * 100), round(best[1])))
+        print('  실측 알파(테스트에 넣을 값):  ' + ', '.join(
+            '[%.0f, %.3f]' % (q, float(eff[np.argmin(np.abs(ys - H * q / 100.0))]))
+            for q in (40, 48, 55, 60, 65, 70, 75, 80, 90, 99) if H * q / 100.0 >= start))
+        if not L['visible']:
+            print('  ※ 이 레이어는 꺼져 있습니다.')
+        print()
+    print('※ 같은 이름이 여럿이면 폴더(그룹)가 꺼진 쪽은 실제로 안 깔립니다 — --layers 로 보임을 확인하세요.')
 
 
 # ── ② 글자 레이어 분석 ──────────────────────────────────────────
@@ -237,10 +385,16 @@ def main():
     ap = argparse.ArgumentParser(description='PSD 레이아웃에서 조판 규격을 읽어 낸다')
     ap.add_argument('psd')
     ap.add_argument('--layers', action='store_true', help='레이어 bbox 만 출력')
+    ap.add_argument('--scrim', nargs='?', const='Gradient', metavar='레이어이름',
+                    help='아래 그라디언트 레이어의 세기·모양을 잰다 (기본 이름: Gradient)')
     ap.add_argument('--text', help='글자 레이어 bbox: x0,y0,x1,y1')
     ap.add_argument('--lines', nargs='+', help='그 레이어에 적힌 문구를 줄 단위로')
     ap.add_argument('--fonts', nargs='+', help='후보 폰트: 이름=경로.otf')
     a = ap.parse_args()
+
+    if a.scrim:
+        probe_scrim(a.psd, a.scrim)
+        return
 
     if a.layers or not a.text:
         dump_layers(a.psd)

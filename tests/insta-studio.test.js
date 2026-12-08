@@ -159,7 +159,8 @@ async function main() {
     t('화면 로고 자리: 앵커를 서버와 같은 규칙으로 푼다',
       /\/-left\$\/\.test\(a\) \? Math\.round\(W\*\(o\.padXPct\/100\)\)/.test(UI)
       && /\/\^top\/\.test\(a\)\s+\? Math\.round\(H\*\(o\.padPct\/100\)\)\s+: Math\.round\(H-lh-H\*\(o\.padPct\/100\)\)/.test(UI));
-    t('화면 스크림도 같은 2차 램프', /peak\*t\*t/.test(UI) && /peak \* t \* t/.test(COMP));
+    /* 종전 2차(t²) 램프는 실측 곡선으로 바뀌었다 — 값 대조는 [14] 가 한다. */
+    t('화면 스크림도 서버와 같은 곡선 함수를 쓴다', /peak\*scrimCurve\(t, o\.scrimKnee\)/.test(UI) && /peak \* scrimCurve\(t, o\.scrimKnee\)/.test(COMP));
     t('왜 같아야 하는지 주석이 있다', /미리보기와 결과물이 다르다/.test(UI));
   }
 
@@ -324,8 +325,8 @@ console.log('\n[11] 원본 레이아웃(PSD) 수치를 실제로 재현한다');
   t('앵커가 브랜드마다 다르다',
     BL.BRANDS.pap.defaults.logoAnchor === 'bottom-center'
     && BL.BRANDS.pepperit.defaults.logoAnchor === 'top-left');
-  /* 스크림 세기는 PSD 에서 못 뽑았다 — 그 사실을 주석으로 남겨 두었는지 본다. */
-  t('스크림 세기가 추정값임을 밝혀 둔다', /세기는 PSD 의 그라디언트 레이어를 꺼내지 못해/.test(R('api/_lib/brandLayout.js')));
+  /* 스크림 세기는 처음에 PSD 에서 못 뽑아 눈대중이었다. 2026-12-08 에 레이어를
+     직접 풀어 쟀다 — 실제 값 대조는 아래 [14] 가 한다. */
 }
 
 console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
@@ -478,6 +479,197 @@ console.log('\n[13] 글자를 실제로 그려 원본 글자 레이어 bbox 와 
   /* 오른쪽 변만 여유 9px — 포토샵은 커닝을 먹이고 opentype.js 는 못 먹인다(GPOS 미노출). */
   t('페퍼릿 ink = PSD [82,1065,648,1242] (왼·위·아래 ±2, 오른쪽 ±9)',
     near(bp, [82, 1065, 648, 1242], [2, 2, 9, 2]), JSON.stringify(bp));
+}
+
+console.log('\n[14] 스크림 — PSD 의 Gradient 레이어 알파를 실제로 재현한다');
+{
+  const sharp = require('sharp');
+  const IC = require(path.join(ROOT, 'api/_lib/instaComposite.js'));
+  /* `python3 scripts/layout-probe.py <PSD> --scrim` 이 뽑은 실측값: [위에서 %, 알파].
+     PAP = (일반) 썸네일.psd · 페퍼릿 = [Pepperit]Main_3X4_2026.psd */
+  const MEASURED = {
+    pap:      { aspect: '4:5', pts: [[40, 0.002], [48, 0.036], [55, 0.121], [60, 0.214], [65, 0.321], [70, 0.428], [75, 0.501], [80, 0.501], [90, 0.501], [99, 0.501]] },
+    pepperit: { aspect: '3:4', pts: [[48, 0.008], [55, 0.068], [60, 0.161], [65, 0.287], [70, 0.419], [75, 0.502], [80, 0.502], [90, 0.502], [99, 0.502]] },
+  };
+  for (const k of Object.keys(MEASURED)) {
+    const o = BL.resolveStudioOpts({ brand: k, aspect: MEASURED[k].aspect, media: 'video', logoEnabled: false });
+    const { data, info } = await sharp(await IC.logoOverlayPng(null, o)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const px = (pct) => (Math.round(info.height * pct / 100) * info.width + Math.round(info.width / 2)) * 4;
+    const alphaAt = (pct) => data[px(pct) + 3] / 255;
+    let worst = 0, where = '';
+    for (const [pct, want] of MEASURED[k].pts) {
+      const d = Math.abs(alphaAt(pct) - want);
+      if (d > worst) { worst = d; where = '위에서 ' + pct + '% → ' + alphaAt(pct).toFixed(3) + ' (원본 ' + want + ')'; }
+    }
+    t(k + ' · 스크림 알파가 원본과 ±0.02 안이다', worst <= 0.02, '최대 차이 ' + worst.toFixed(4) + ' @ ' + where);
+    t(k + ' · 띠 위쪽은 비어 있다', alphaAt(100 - o.scrimPct - 3) === 0, String(alphaAt(100 - o.scrimPct - 3)));
+    t(k + ' · 검정이다', data[px(90)] === 0 && data[px(90) + 1] === 0 && data[px(90) + 2] === 0);
+    /* 종전 t² 램프는 바닥에서만 최대였다 — 바닥이 원본보다 짙고 글자 자리는 옅었다. */
+    t(k + ' · 무릎 뒤는 평평하다 (바닥에서 더 짙어지지 않는다)',
+      Math.abs(alphaAt(80) - alphaAt(99)) < 0.01, alphaAt(80).toFixed(3) + ' vs ' + alphaAt(99).toFixed(3));
+  }
+  const d = BL.BRANDS;
+  t('세기 기본값이 실측 50% 다 (종전 눈대중 70·65)',
+    d.pap.defaults.scrimAlpha === 50 && d.pepperit.defaults.scrimAlpha === 50);
+  t('무릎이 실측값이다 (PAP 63 · 페퍼릿 55)',
+    d.pap.defaults.scrimKnee === 63 && d.pepperit.defaults.scrimKnee === 55);
+  t('무릎은 화면에서 받지 않는다 (템플릿의 모양이다)',
+    BL.resolveStudioOpts({ brand: 'pap', scrimKnee: 5 }).scrimKnee === 63);
+  t('엔진이 곡선을 brandLayout 한 곳에서 가져온다',
+    /scrimCurve\(t, o\.scrimKnee\)/.test(COMP) && !/peak \* t \* t/.test(COMP));
+
+  /* 미리보기 = 서버. 화면의 함수를 꺼내 서버 함수와 **숫자로** 대조한다 —
+     문자열이 닮았는지가 아니라 값이 같은지를 본다. */
+  const m = UI.match(/function scrimCurve\(t, kneePct\)\{[\s\S]*?\n\}/);
+  t('화면에 scrimCurve 가 있다', !!m);
+  if (m) {
+    const clientCurve = new Function(m[0] + '; return scrimCurve;')();
+    let maxd = 0;
+    for (const knee of [undefined, 0, 1, 30, 55, 63, 100, 500]) {
+      for (let i = 0; i <= 200; i++) maxd = Math.max(maxd, Math.abs(clientCurve(i / 200, knee) - BL.scrimCurve(i / 200, knee)));
+    }
+    t('화면과 서버의 곡선 값이 같다', maxd === 0, '최대 차이 ' + maxd);
+  }
+  t('화면이 브랜드의 무릎을 쓴다', /scrimKnee:d\.scrimKnee/.test(UI) && /scrimCurve\(t, o\.scrimKnee\)/.test(UI));
+  t('설정 응답에 무릎이 실려 간다',
+    BL.listBrands().every((b) => typeof b.defaults.scrimKnee === 'number'));
+  t('재는 도구가 레포에 있다 (--scrim)', /--scrim/.test(R('scripts/layout-probe.py')) && /def probe_scrim/.test(R('scripts/layout-probe.py')));
+}
+
+console.log('\n[15] 다운로드 — 아이폰은 사진 앱으로 가는 공유 창을 연다');
+{
+  const down = UI.slice(UI.indexOf("$('btnDown').addEventListener"), UI.indexOf('/* ───────── 게시'));
+  t('아이폰이면 파일을 공유 창에 넘긴다', /isIOS\(\) && canShareFiles\(files\)/.test(down) && /navigator\.share\(\{ files: files \}\)/.test(down));
+  t('공유할 수 있는지 먼저 묻는다 (canShare)', /navigator\.canShare\(\{ files: files \}\)/.test(UI));
+  /* 사파리는 "방금 눌렀다"는 자격이 살아 있을 때만 공유 창을 연다. 누른 뒤에
+     받기 시작하면 막히므로 만들자마자 받아 둔다. */
+  t('만들자마자 결과물을 받아 둔다', /rendered = \{[^}]*files: null[^}]*\};[\s\S]{0,400}prefetchOutputs\(\)/.test(UI));
+  t('준비된 파일이면 기다리지 않고 바로 연다', /var files = r\.files \|\| await prefetchOutputs\(\)/.test(down));
+  t('취소는 실패가 아니다', /AbortError/.test(down));
+  t('자격이 사라졌으면 한 번 더 누르게 한다', /NotAllowedError[\s\S]{0,80}!wasReady/.test(down));
+  t('공유가 안 되면 파일 저장으로 넘어간다', down.indexOf('saveAsFiles(files)') > down.indexOf('navigator.share('));
+  t('안드로이드·PC 는 종전대로 내려받는다', /a\.download = f\.name/.test(UI));
+  t('설정이 바뀌면 받아 둔 파일도 버린다', /function invalidate\(\)\{\s*if\(!rendered\) return;\s*rendered = null;/.test(UI));
+}
+
+console.log('\n[16] 다시 만들 때 원본을 또 올리지 않는다');
+{
+  const up = UI.slice(UI.indexOf('async function uploadAll(){'), UI.indexOf('async function renderOnce(){'));
+  t('path 가 있는 파일은 건너뛴다', /if\(!p\.path\) todo\.push\(i\)/.test(up) && /if\(!todo\.length\) return;/.test(up));
+  t('올릴 것만 URL 을 청한다', /files: todo\.map/.test(up));
+  t('발급 수가 안 맞으면 멈춘다 (엉뚱한 자리에 올리지 않는다)', /j\.uploads\.length !== todo\.length/.test(up));
+  t('새 파일을 고르면 path 가 빈다', /path:''/.test(UI));
+  t('원본이 사라졌으면 서버가 따로 알린다 (410 source_missing)',
+    /status\(410\)[\s\S]{0,200}code: 'source_missing'/.test(RENDER));
+  t('화면은 그때 다시 올리고 한 번만 더 한다',
+    /res\.j\.code === 'source_missing'[\s\S]{0,400}p\.path = ''[\s\S]{0,120}await uploadAll\(\);\s*res = await renderOnce\(\);/.test(UI)
+    && (UI.match(/source_missing/g) || []).length === 1);
+}
+
+console.log('\n[17] 임시 파일 정리 — 우리가 지은 이름만, 기한을 넘긴 것만');
+{
+  const P = require(path.join(ROOT, 'api/_lib/studioPurge.js'));
+  const CRON = R('api/cron/insta-studio-purge.js');
+  const DAY = P.DAY_MS, now = Date.UTC(2026, 11, 8, 12);
+  const nm = (daysAgo, ext) => (now - daysAgo * DAY) + '_ab12cd34.' + (ext || 'jpg');
+  const f = (name, createdDaysAgo) => ({ name, id: 'obj-' + name,
+    created_at: createdDaysAgo === undefined ? undefined : new Date(now - createdDaysAgo * DAY).toISOString() });
+
+  t('정리 대상이 스튜디오가 쓰는 자리와 같다',
+    new RegExp("BUCKET = '" + P.TARGETS.raw.bucket + "'").test(UPLOAD) && new RegExp("PREFIX = '" + P.TARGETS.raw.prefix + "'").test(UPLOAD)
+    && RENDER.indexOf("'" + P.TARGETS.out.prefix + "/'") > 0 && new RegExp("OUT_BUCKET = '" + P.TARGETS.out.bucket + "'").test(RENDER),
+    JSON.stringify(P.TARGETS));
+  t('스튜디오가 짓는 이름을 알아본다',
+    P.nameTime(Date.now() + '_' + Math.random().toString(36).slice(2, 10) + '.mp4') !== null);
+  t('남의 이름은 못 알아본다 (지우지 않는다)',
+    P.nameTime('notes.txt') === null && P.nameTime('cover.jpg') === null && P.nameTime('123_a.jpg') === null
+    && P.nameTime('../' + nm(40)) === null && P.nameTime(nm(40) + '/x') === null);
+  t('원본 7일 · 결과물 30일', P.TARGETS.raw.days === 7 && P.TARGETS.out.days === 30);
+  t('기한 안이면 남긴다', P.isExpired(f(nm(6), 6), 7, now) === false);
+  t('기한을 넘기면 지운다', P.isExpired(f(nm(8), 8), 7, now) === true);
+  t('딱 기한이면 남긴다', P.isExpired(f(nm(7), 7), 7, now) === false);
+  t('이름은 낡았어도 기록 시각이 새것이면 남긴다', P.isExpired(f(nm(40), 1), 7, now) === false);
+  t('기록 시각을 못 읽으면 남긴다', P.isExpired({ name: nm(40), id: 'x', created_at: 'garbage' }, 7, now) === false);
+  t('폴더(id 없음)는 건드리지 않는다', P.isExpired({ name: nm(40), id: null }, 7, now) === false);
+  t('상한까지만, 오래된 것부터',
+    JSON.stringify(P.pickExpired([f(nm(9), 9), f(nm(30), 30), f(nm(12), 12), f(nm(2), 2)], 7, now, 2)) === JSON.stringify([nm(30), nm(12)]));
+  t('상한 0 이면 아무것도 안 고른다', P.pickExpired([f(nm(30), 30)], 7, now, 0).length === 0);
+
+  t('예약 실행만 허용한다 (CRON_SECRET · 401)', /process\.env\.CRON_SECRET/.test(CRON) && /status\(401\)/.test(CRON));
+  t('공책을 먼저 만든다', /res\.locals = res\.locals \|\| \{\};/.test(CRON));
+  const vj = JSON.parse(R('vercel.json'));
+  const cron = (vj.crons || []).filter((c) => c.path === '/api/cron/insta-studio-purge');
+  t('하루 한 번 예약돼 있다', cron.length === 1 && /^\d+ \d+ \* \* \*$/.test(cron[0].schedule), JSON.stringify(cron));
+  t('지우기만 한다 — 게시·굽기를 부르지 않는다', !/publish|igPublish|burnIntro|instaComposite/.test(CRON));
+
+  /* 실제로 돌려 본다 — 가짜 스토리지에 지울 것과 남길 것을 섞어 두고. */
+  const old = {}, stub = (rel, ex) => {
+    const p = require.resolve(path.join(ROOT, rel)); old[p] = require.cache[p];
+    require.cache[p] = { id: p, filename: p, loaded: true, exports: ex };
+  };
+  const real = Date.now(), n2 = (daysAgo, ext) => (real - daysAgo * DAY) + '_ab12cd34.' + (ext || 'jpg');
+  const iso = (daysAgo) => new Date(real - daysAgo * DAY).toISOString();
+  const store = {
+    'pap-temp': {
+      ['studio/adminA/' + n2(9, 'mp4')]: iso(9),          // 지운다
+      ['studio/adminA/' + n2(2)]: iso(2),                 // 남긴다 (새것)
+      'studio/adminA/notes.txt': iso(90),                 // 남긴다 (남의 이름)
+      ['studio/adminB/' + n2(8, 'png')]: iso(8),          // 지운다
+      ['other/' + n2(90)]: iso(90),                       // 남긴다 (자리 밖)
+    },
+    media: {
+      ['insta-studio/out/' + n2(31)]: iso(31),            // 지운다
+      ['insta-studio/out/' + n2(10, 'mp4')]: iso(10),     // 남긴다 (30일 안)
+      ['insta-studio/out/' + n2(45)]: iso(1),             // 남긴다 (기록 시각이 새것)
+      ['studio/mammut-24fw-campaign/' + n2(400)]: iso(400), // 남긴다 (PAP STUDIO 캠페인 이미지)
+    },
+  };
+  let failList = false;
+  const storage = { from: (bucket) => ({
+    list: async (dir) => {
+      if (failList) return { data: null, error: { message: 'boom' } };
+      const seen = new Map();
+      for (const key of Object.keys(store[bucket] || {})) {
+        if (key.indexOf(dir + '/') !== 0) continue;
+        const rest = key.slice(dir.length + 1), slash = rest.indexOf('/');
+        if (slash < 0) seen.set(rest, { name: rest, id: 'id-' + rest, created_at: store[bucket][key] });
+        else if (!seen.has(rest.slice(0, slash))) seen.set(rest.slice(0, slash), { name: rest.slice(0, slash), id: null });
+      }
+      return { data: Array.from(seen.values()), error: null };
+    },
+    remove: async (paths) => { paths.forEach((p) => { delete store[bucket][p]; }); return { data: [], error: null }; },
+  }) };
+  stub('api/_lib/supabase.js', { supabaseAdmin: { storage } });
+  stub('api/_lib/cors.js', { handleCors: () => false });
+  stub('api/_lib/cronGuard.js', { withCronGuard: (_n, fn) => fn });
+  const cronPath = require.resolve(path.join(ROOT, 'api/cron/insta-studio-purge.js'));
+  delete require.cache[cronPath];
+  const handler = require(cronPath);
+  const mkRes = () => ({ code: 0, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, setHeader() {}, end() {} });
+  const prevSecret = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = 'unit-test-secret';
+  try {
+    const before = JSON.stringify(store);
+    const r401 = mkRes(); await handler({ method: 'GET', headers: {} }, r401);
+    t('서명 없이는 아무것도 지우지 않는다', r401.code === 401 && JSON.stringify(store) === before);
+
+    const r = mkRes(); await handler({ method: 'GET', headers: { authorization: 'Bearer unit-test-secret' } }, r);
+    const left = Object.keys(store['pap-temp']).concat(Object.keys(store.media)).sort();
+    const want = ['studio/adminA/' + n2(2), 'studio/adminA/notes.txt', 'other/' + n2(90),
+      'insta-studio/out/' + n2(10, 'mp4'), 'insta-studio/out/' + n2(45), 'studio/mammut-24fw-campaign/' + n2(400)].sort();
+    t('기한 지난 우리 파일 3개만 지워졌다', r.code === 200 && JSON.stringify(left) === JSON.stringify(want),
+      'code=' + r.code + ' body=' + JSON.stringify(r.body) + '\n      남은 것: ' + left.join(' | '));
+    t('무엇을 했는지 한 줄로 남긴다', r.body && r.body.raw === 2 && r.body.out === 1 && r.body.failures === 0
+      && r.locals && /raw=2 out=1/.test(r.locals.cronNote), JSON.stringify(r.body));
+
+    failList = true;
+    const r500 = mkRes(); await handler({ method: 'GET', headers: { authorization: 'Bearer unit-test-secret' } }, r500);
+    t('목록을 못 읽으면 실패로 끝낸다 (조용한 0건이 아니다)', r500.code === 500 && r500.body.code === 'list_failed');
+  } finally {
+    if (prevSecret === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = prevSecret;
+    delete require.cache[cronPath];
+    Object.keys(old).forEach((p) => { if (old[p]) require.cache[p] = old[p]; else delete require.cache[p]; });
+  }
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

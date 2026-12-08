@@ -347,7 +347,7 @@ function resetOpts(){
   /* 폭과 상하 여백은 **변형**이 정한다 — 로고 파일마다 투명 여백이 달라서
      같은 숫자가 다른 그림을 뜻하기 때문이다(brandLayout 주석 참고). */
   opts = { logoPct:v.pct, padPct:v.padPct, padXPct:d.padXPct, logoAnchor:d.logoAnchor,
-           logoAlpha:d.logoAlpha, scrimPct:d.scrimPct, scrimAlpha:d.scrimAlpha,
+           logoAlpha:d.logoAlpha, scrimPct:d.scrimPct, scrimAlpha:d.scrimAlpha, scrimKnee:d.scrimKnee,
            imgScale:d.imgScale, offsetX:d.offsetX, offsetY:d.offsetY, logoEnabled:d.logoEnabled!==false };
 }
 function bindRange(rangeId, outId, key, suffix){
@@ -415,11 +415,18 @@ function logoPos(W, H, lw, lh, o){
   };
 }
 
-/* 아래 그라디언트 스크림. 서버와 같은 2차(t²) 램프를 여러 색 지점으로 흉내낸다 —
-   캔버스·CSS 그라디언트는 지점 사이를 직선으로 잇기 때문이다. */
+/* 아래 그라디언트 스크림. 곡선은 서버(brandLayout.scrimCurve)와 **같은 식**이다 —
+   PSD 의 Gradient 레이어를 꺼내 잰 모양으로, 띠 중간(무릎)에서 최대치에 닿고
+   바닥까지 평평하다. tests/insta-studio.test.js 가 두 식을 숫자로 대조한다.
+   캔버스·CSS 그라디언트는 지점 사이를 직선으로 잇기 때문에 지점을 촘촘히 찍는다. */
+function scrimCurve(t, kneePct){
+  var k = Math.max(1, Math.min(100, Number(kneePct) || 100)) / 100;
+  var u = Math.pow(Math.min(1, Math.max(0, t / k)), 1.5);
+  return u * u * (3 - 2 * u);
+}
 function scrimStops(o){
   var peak = Math.max(0, Math.min(100, o.scrimAlpha||0))/100, out=[];
-  for(var i=0;i<=8;i++){ var t=i/8; out.push([t, (peak*t*t)]); }
+  for(var i=0;i<=24;i++){ var t=i/24; out.push([t, peak*scrimCurve(t, o.scrimKnee)]); }
   return out;
 }
 function drawScrim(g, W, H, o){
@@ -620,23 +627,50 @@ $('caption').addEventListener('input', function(){
 /* ───────── 업로드 → 렌더 ─────────
    원본은 브라우저가 Supabase 로 직접 PUT 한다(Vercel 본문 상한 4.5MB 우회). */
 async function uploadAll(){
+  /* 이미 올린 원본은 다시 올리지 않는다. 슬라이더만 고쳐 다시 만들 때마다 같은
+     파일(영상이면 수백 MB)을 또 올리던 것을 2026-12-08 에 고쳤다. 새 파일을
+     고르면 picked 가 새로 만들어져 path 가 빈다. */
+  var todo = [];
+  picked.forEach(function(p, i){ if(!p.path) todo.push(i); });
+  if(!todo.length) return;
+
   var r = await fetch('/api/admin/studio/upload-url', {
     method:'POST', headers:headers(),
-    body: JSON.stringify({ files: picked.map(function(p){
-      return { name:p.file.name, type:p.file.type, size:p.file.size };
+    body: JSON.stringify({ files: todo.map(function(i){
+      var f = picked[i].file;
+      return { name:f.name, type:f.type, size:f.size };
     })})
   });
   var j = await r.json().catch(function(){ return {}; });
   if(!r.ok) throw new Error(j.message || '업로드 준비에 실패했어요');
+  if(!j.uploads || j.uploads.length !== todo.length) throw new Error('업로드 준비에 실패했어요');
 
-  for(var i=0;i<j.uploads.length;i++){
-    var u = j.uploads[i];
+  for(var k=0;k<todo.length;k++){
+    var u = j.uploads[k], p = picked[todo[k]];
     var put = await fetch(u.signedUrl, {
-      method:'PUT', headers:{'Content-Type':u.contentType}, body: picked[i].file
+      method:'PUT', headers:{'Content-Type':u.contentType}, body: p.file
     });
-    if(!put.ok) throw new Error((i+1) + '번째 파일 업로드에 실패했어요');
-    picked[i].path = u.path;
+    if(!put.ok) throw new Error((todo[k]+1) + '번째 파일 업로드에 실패했어요');
+    p.path = u.path;
   }
+}
+
+async function renderOnce(){
+  var r = await fetch('/api/admin/studio/render', {
+    method:'POST', headers:headers(),
+    body: JSON.stringify({
+      brand: brandKey, aspect: aspect, media: media, logoVariant: logoVar,
+      logoAnchor: opts.logoAnchor,
+      logoPct: opts.logoPct, padPct: opts.padPct, padXPct: opts.padXPct,
+      logoAlpha: opts.logoAlpha, scrimPct: opts.scrimPct, scrimAlpha: opts.scrimAlpha,
+      imgScale: opts.imgScale, offsetX: opts.offsetX, offsetY: opts.offsetY,
+      logoEnabled: opts.logoEnabled,
+      textEnabled: textOn, textAlign: textAlign, text: textVals,
+      items: picked.map(function(p){ return { path: p.path }; })
+    })
+  });
+  var j = await r.json().catch(function(){ return {}; });
+  return { ok: r.ok, j: j };
 }
 
 $('btnMake').addEventListener('click', async function(){
@@ -645,23 +679,20 @@ $('btnMake').addEventListener('click', async function(){
   say(media==='video' ? '영상은 다시 인코딩해서 1~2분 걸릴 수 있어요.' : '', '');
   try {
     await uploadAll();
-    var r = await fetch('/api/admin/studio/render', {
-      method:'POST', headers:headers(),
-      body: JSON.stringify({
-        brand: brandKey, aspect: aspect, media: media, logoVariant: logoVar,
-        logoAnchor: opts.logoAnchor,
-        logoPct: opts.logoPct, padPct: opts.padPct, padXPct: opts.padXPct,
-        logoAlpha: opts.logoAlpha, scrimPct: opts.scrimPct, scrimAlpha: opts.scrimAlpha,
-        imgScale: opts.imgScale, offsetX: opts.offsetX, offsetY: opts.offsetY,
-        logoEnabled: opts.logoEnabled,
-        textEnabled: textOn, textAlign: textAlign, text: textVals,
-        items: picked.map(function(p){ return { path: p.path }; })
-      })
-    });
-    var j = await r.json().catch(function(){ return {}; });
-    if(!r.ok) throw new Error(j.message || '만들기에 실패했어요');
-    rendered = { items: j.items, media: media };
+    var res = await renderOnce();
+    if(!res.ok && res.j.code === 'source_missing'){
+      /* 올린 원본은 7일 뒤 지워진다. 화면을 오래 열어 두었으면 여기로 온다 —
+         다시 올리고 한 번만 더 해 본다. */
+      picked.forEach(function(p){ p.path = ''; });
+      await uploadAll();
+      res = await renderOnce();
+    }
+    if(!res.ok) throw new Error(res.j.message || '만들기에 실패했어요');
+    rendered = { items: res.j.items, media: media, files: null, fetching: null };
     say('준비됐어요 — 내려받거나 바로 게시할 수 있어요.', 'good');
+    /* 결과물을 미리 받아 둔다 — 아이폰의 공유 창은 **누른 바로 그 순간**에만
+       열 수 있어서, 누른 뒤에 받기 시작하면 사파리가 막는다. */
+    prefetchOutputs().catch(function(){});
   } catch(e){
     say((e && e.message) || '만들기에 실패했어요', 'bad');
   } finally {
@@ -669,25 +700,75 @@ $('btnMake').addEventListener('click', async function(){
   }
 });
 
-/* ───────── 다운로드 ───────── */
+/* ───────── 다운로드 ─────────
+   아이폰에서 a[download] 는 '파일' 앱의 다운로드 폴더로 들어간다. 인스타에 올릴
+   파일은 '사진' 앱에 있어야 하므로, 아이폰에서는 공유 창(Web Share)을 연다 —
+   거기서 "이미지 저장 / 비디오 저장" 을 누르면 사진 앱으로 간다.
+   안드로이드·PC 는 내려받기가 더 낫다(공유 창에 '저장'이 없다). */
+function isIOS(){
+  var ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+function canShareFiles(files){
+  try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: files })); }
+  catch(e){ return false; }
+}
+function outName(it, i){
+  var m = it.mime || '';
+  var ext = m.indexOf('video')>=0 ? 'mp4' : (m.indexOf('png')>=0 ? 'png' : 'jpg');
+  return brandKey + '-' + aspect.replace(':','x') + '-' + (i+1) + '.' + ext;
+}
+function prefetchOutputs(){
+  var r = rendered;
+  if(!r) return Promise.resolve([]);
+  if(r.files) return Promise.resolve(r.files);
+  if(r.fetching) return r.fetching;
+  var job = Promise.all(r.items.map(async function(it, i){
+    var resp = await fetch(it.url);
+    if(!resp.ok) throw new Error('fetch ' + resp.status);
+    var blob = await resp.blob();
+    return new File([blob], outName(it, i), { type: it.mime || blob.type });
+  })).then(function(files){ r.files = files; return files; });
+  r.fetching = job;
+  job.catch(function(){ if(r.fetching === job) r.fetching = null; });
+  return job;
+}
+function saveAsFiles(files){
+  files.forEach(function(f){
+    var href = URL.createObjectURL(f);
+    var a = document.createElement('a');
+    a.href = href; a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(href); }, 10000);
+  });
+}
+
 $('btnDown').addEventListener('click', async function(){
   if(!rendered) return;
-  var btn = this;
-  busy(btn, true, '내려받는 중');
+  var btn = this, r = rendered;
+  var wasReady = !!r.files;
+  busy(btn, true, '준비 중');
   try {
-    for(var i=0;i<rendered.items.length;i++){
-      var it = rendered.items[i];
-      var resp = await fetch(it.url);
-      var blob = await resp.blob();
-      var href = URL.createObjectURL(blob);
-      var ext = (it.mime||'').indexOf('video')>=0 ? 'mp4' : ((it.mime||'').indexOf('png')>=0 ? 'png' : 'jpg');
-      var a = document.createElement('a');
-      a.href = href;
-      a.download = brandKey + '-' + aspect.replace(':','x') + '-' + (i+1) + '.' + ext;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function(u){ return function(){ URL.revokeObjectURL(u); }; }(href), 10000);
+    var files = r.files || await prefetchOutputs();
+    if(isIOS() && canShareFiles(files)){
+      try {
+        say('공유 창에서 "' + (r.media==='video' ? '비디오 저장' : '이미지 저장') + '"을 누르면 사진 앱에 들어가요.', '');
+        await navigator.share({ files: files });
+        say('끝났어요.', 'good');
+        return;
+      } catch(e){
+        if(e && e.name === 'AbortError'){ say('', ''); return; }
+        if(e && e.name === 'NotAllowedError' && !wasReady){
+          /* 받는 동안 '방금 눌렀다'는 자격이 사라졌다. 파일은 이제 준비됐으니
+             한 번 더 누르면 바로 열린다. */
+          say('준비됐어요 — 한 번 더 눌러 주세요.', 'good');
+          return;
+        }
+        /* 그 밖의 실패는 아래 파일 저장으로 넘어간다 */
+      }
     }
-    say('내려받았어요.', 'good');
+    saveAsFiles(files);
+    say(isIOS() ? '파일 앱의 다운로드 폴더에 넣었어요. 사진 앱에 두려면 미리보기를 길게 눌러 저장하세요.' : '내려받았어요.', 'good');
   } catch(e){
     say('다운로드에 실패했어요 — 미리보기를 길게 눌러 저장해 보세요.', 'bad');
   } finally { busy(btn, false); }
@@ -735,6 +816,7 @@ window.__studioBoot = async function(){
   logoVar = brand().defaultVariant;
   aspect = brand().defaultAspect || CFG.defaultAspect;
   resetOpts();
+  if(isIOS() && navigator.share && navigator.canShare) $('btnDown').textContent = '사진에 저장';
   [['rLogo','oLogo','logoPct','%'],['rPad','oPad','padPct','%'],['rPadX','oPadX','padXPct','%'],
    ['rAlpha','oAlpha','logoAlpha','%'],['rScrim','oScrim','scrimPct','%'],['rScrimA','oScrimA','scrimAlpha','%'],
    ['rScale','oScale','imgScale','%'],['rX','oX','offsetX',''],['rY','oY','offsetY','']]

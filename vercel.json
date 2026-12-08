@@ -279,7 +279,8 @@
       "path": "/api/cron/mediakit-link-watch",
       "schedule": "37 22 * * *"
     },
-    { "path": "/api/cron/assistant-purge", "schedule": "41 3 * * *" }
+    { "path": "/api/cron/assistant-purge", "schedule": "41 3 * * *" },
+    { "path": "/api/cron/insta-studio-purge", "schedule": "23 19 * * *" }
   ],
   "rewrites": [
     {

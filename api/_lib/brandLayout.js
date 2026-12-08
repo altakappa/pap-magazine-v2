@@ -46,7 +46,26 @@ const EXTRA_RANGES = {
   padXPct:    { min: 0, max: 40 },
   scrimPct:   { min: 0, max: 100 },
   scrimAlpha: { min: 0, max: 100 },
+  scrimKnee:  { min: 1, max: 100 },   // 화면에서 조절하지 않는다 — 브랜드 상수
 };
+
+/* 스크림 곡선 — PSD 의 Gradient 레이어를 꺼내 잰 모양 (2026-12-08).
+   그라디언트는 띠 꼭대기에서 0 으로 시작해 S 자로 짙어지다가 **띠 중간쯤(무릎)
+   에서 최대치에 닿고, 거기서 바닥까지는 평평하다.** 종전 t² 램프는 바닥에서만
+   최대였다 — 글자가 놓이는 가운데는 원본보다 옅고 바닥은 원본보다 짙었다.
+
+     a(t) = peak · smoothstep( min(1, t / knee) ^ 1.5 )      t: 0=띠 위, 1=바닥
+
+   두 템플릿 모두 이 식 하나로 맞는다(실제 알파와의 최대 오차):
+     PAP  (일반) 썸네일   knee 63%  peak 50%   0.008
+     페퍼릿 Main 3:4      knee 55%  peak 50%   0.016
+   재는 법: python3 scripts/layout-probe.py <PSD> --scrim */
+const SCRIM_CURVE_P = 1.5;
+function scrimCurve(t, kneePct) {
+  const k = Math.max(1, Math.min(100, Number(kneePct) || 100)) / 100;
+  const u = Math.pow(Math.min(1, Math.max(0, t / k)), SCRIM_CURVE_P);
+  return u * u * (3 - 2 * u);
+}
 
 function origin() {
   const raw = String(process.env.SITE_ORIGIN || process.env.NEXT_PUBLIC_SITE_URL || '').trim();
@@ -76,9 +95,14 @@ function origin() {
         페퍼릿  227×68 (여백 없음)           → 폭 22.6 · 위 4.4 · 왼쪽 6.5 그대로
       tests/insta-studio.test.js 가 실제로 렌더해서 PSD 수치와 대조한다.
 
-   ⚠️ 스크림 세기는 PSD 의 그라디언트 레이어를 꺼내지 못해 재지 못했다.
-      구조(덮는 높이)만 실측이고 불투명도는 눈대중 기본값이다 — 화면에서
-      조절하고, 맞는 값이 나오면 여기에 적는다. */
+   스크림(아래 그라디언트)도 실측이다 — 2026-12-08 에 PSD 를 직접 풀어 Gradient
+      레이어의 알파를 꺼냈다. 두 템플릿 모두 **검정 · 레이어 불투명도 50%** 이고
+      (PAP 은 곱하기, 페퍼릿은 어둡게 — 검정이면 둘 다 "검정 쪽으로 50%" 와 같다)
+      띠 중간에서 최대치에 닿아 바닥까지 평평하다(scrimCurve 주석).
+      처음에는 PIL 로 레이어를 못 읽어 세기를 눈대중(PAP 70 · 페퍼릿 65)으로 두었는데,
+      재 보니 바닥은 원본보다 짙고 글자 자리는 원본보다 옅었다.
+      페퍼릿 PSD 에는 "그라디언트 불투명도 조정" 안내가 따로 있다 — 디자이너도
+      사진에 따라 세기를 손본다는 뜻이라, 세기 슬라이더는 그대로 둔다. */
 const BRANDS = {
   pap: {
     key: 'pap',
@@ -99,7 +123,7 @@ const BRANDS = {
          2026-12-08 에 표를 다시 쓰면서 재지도 않고 100 으로 올려 놨던 것을
          점검에서 잡아 되돌렸다. */
       imgScale: 100, offsetX: 0, offsetY: 0, logoAlpha: 85, logoEnabled: true,
-      scrimPct: 63.9, scrimAlpha: 70,
+      scrimPct: 63.9, scrimAlpha: 50, scrimKnee: 63,
     },
     canPublish: true,
     igAccount: '@pap_magazine',
@@ -118,7 +142,7 @@ const BRANDS = {
       logoAnchor: 'top-left',
       padXPct: 6.5,         // PSD 실측: 왼쪽 여백 6.5%
       imgScale: 100, offsetX: 0, offsetY: 0, logoAlpha: 100, logoEnabled: true,
-      scrimPct: 55.5, scrimAlpha: 65,
+      scrimPct: 55.5, scrimAlpha: 50, scrimKnee: 55,
     },
     /* 게시 불가 — 이 계정의 토큰이 없다. 도메니코 2026-12-07 "게시는 에디터가
        직접". 토큰이 생기면 true 로 바꾸고 publish.js 가 브랜드별 자격증명을
@@ -281,6 +305,8 @@ function resolveStudioOpts(input) {
     logoAlpha:  clamp(i.logoAlpha,  NUM_RANGES.logoAlpha, d.logoAlpha),
     scrimPct:   clamp(i.scrimPct,   EXTRA_RANGES.scrimPct,   d.scrimPct),
     scrimAlpha: clamp(i.scrimAlpha, EXTRA_RANGES.scrimAlpha, d.scrimAlpha),
+    /* 무릎은 화면에서 받지 않는다 — 템플릿의 모양이지 편집자가 고를 값이 아니다. */
+    scrimKnee:  clamp(d.scrimKnee,  EXTRA_RANGES.scrimKnee,  100),
     logoEnabled: i.logoEnabled === false ? false : true,
     text: resolveText(brandKey, i, media === 'video' ? A.videoW : A.W, media === 'video' ? A.videoH : A.H),
   };
@@ -325,4 +351,5 @@ module.exports = {
   DEFAULT_BRAND, DEFAULT_ASPECT,
   TEXT,
   listBrands, listAspects, getBrand, canPublish, logoUrl, pickVariant, resolveStudioOpts, resolveText,
+  scrimCurve, SCRIM_CURVE_P,
 };

@@ -109,7 +109,19 @@ module.exports = async function handler(req, res) {
         console.error('[studio/render] 거절된 경로:', srcPath);
         return res.status(400).json({ message: '알 수 없는 원본 경로', code: 'bad_path', index: i + 1 });
       }
-      const raw = await downloadSource(srcPath);
+      /* 원본이 없으면 따로 알린다. 올린 원본은 7일 뒤 지워지는데
+         (cron/insta-studio-purge), 화면을 오래 열어 둔 채 다시 만들면 여기서
+         걸린다. 화면은 이 코드를 받으면 다시 올리고 한 번 더 시도한다. */
+      let raw;
+      try {
+        raw = await downloadSource(srcPath);
+      } catch (e) {
+        console.error('[studio/render] 원본 없음:', srcPath, e.message);
+        return res.status(410).json({
+          message: '올린 원본을 찾지 못했습니다. 다시 올려 주세요.',
+          code: 'source_missing', index: i + 1,
+        });
+      }
 
       if (media === 'image') {
         let file;

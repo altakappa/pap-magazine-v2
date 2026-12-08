@@ -23,6 +23,8 @@ function sharp(...args) {
   return _sharpMod(...args);
 }
 
+const { scrimCurve } = require('./brandLayout');
+
 const LOGO_URL_DEFAULT = 'https://www.pap-magazine.com/pap-logo-white.png';
 const DEFAULTS = { aspect: '4:5', logoPct: 15, padPct: 1, imgScale: 100, offsetX: 0, offsetY: 0, logoAlpha: 85, logoEnabled: true };
 /* 2026-11-02 도메니코 "이미지 전부 2160x2700 으로" — 기준 캔버스를 2배로 올린다.
@@ -159,9 +161,10 @@ async function _logoLayer(logoRaw, L, o) {
    로고를 올린다 — 사진이 밝으면 흰 글자가 사라지기 때문이다. 실측:
      · PAP  (일반) 썸네일 — 아래 63.9%
      · 페퍼릿 Main 3:4    — 아래 55.5%
-   세기(불투명도)는 PSD 의 그라디언트 레이어를 꺼내지 못해 재지 못했다.
-   그래서 기본값을 두고 화면에서 조절하게 한다.
-   램프는 선형이 아니라 2차(t²)다 — 선형으로 깔면 띠 위쪽 경계가 눈에 띈다. */
+   세기와 모양도 실측이다(같은 날 PSD 를 직접 풀어 Gradient 레이어 알파를 꺼냈다):
+   검정 50%, 띠 중간(무릎)에서 최대치에 닿고 바닥까지 평평하다.
+   식은 brandLayout.scrimCurve 한 곳에 있고 미리보기도 같은 식을 쓴다.
+   종전 t² 램프는 바닥에서만 최대라 글자 자리가 원본보다 옅었다. */
 async function _scrimLayer(L, o) {
   const pct = num(o.scrimPct, 0);
   const peak = Math.max(0, Math.min(100, num(o.scrimAlpha, 0))) / 100;
@@ -173,7 +176,7 @@ async function _scrimLayer(L, o) {
   const col = Buffer.alloc(band * 4);
   for (let y = 0; y < band; y++) {
     const t = band === 1 ? 1 : y / (band - 1);
-    col[y * 4 + 3] = Math.round(255 * peak * t * t);
+    col[y * 4 + 3] = Math.round(255 * peak * scrimCurve(t, o.scrimKnee));
   }
   const { data, info } = await sharp(col, { raw: { width: 1, height: band, channels: 4 } })
     .resize(L.W, band, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
