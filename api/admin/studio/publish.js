@@ -11,7 +11,7 @@
  *              여기서 막고, 화면은 다운로드 버튼만 보여 준다.
  *
  * 인스타 컨테이너는 **공개 HTTPS URL** 을 요구한다(바이트 업로드 불가). 그래서
- * render.js 가 'media' 버킷에 올려 둔 URL 만 받는다. 아무 URL 을 받으면 우리
+ * render.js 가 'media' 버킷에 올려 둔 URL(media/insta-studio/out/)만 받는다. 아무 URL 을 받으면 우리
  * 계정으로 외부 이미지를 게시하는 길이 열린다.
  */
 'use strict';
@@ -25,11 +25,11 @@ const { sendTextToTelegramSafe } = require('../../_lib/telegram');
 const MAX_URLS = 10;
 const MAX_CAPTION = 2200;   // 인스타 캡션 상한
 
-/* 우리 Storage 의 결과물만. render.js 가 쓰는 경로(studio/out/…)와 같아야 한다. */
+/* 우리 Storage 의 결과물만. render.js 가 쓰는 경로(insta-studio/out/…)와 같아야 한다. */
 function isOurOutput(u) {
   const s = String(u || '');
   if (!/^https:\/\//.test(s)) return false;
-  return /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/media\/studio\/out\/[A-Za-z0-9_.-]+$/.test(s);
+  return /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/media\/insta-studio\/out\/[A-Za-z0-9_.-]+$/.test(s);
 }
 
 module.exports = async function handler(req, res) {

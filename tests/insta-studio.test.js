@@ -169,12 +169,46 @@ async function main() {
     t('막힐 때 사람이 읽을 문구를 준다', /brand_publish_unavailable/.test(PUBLISH)
       && /내려받아 인스타 앱에서 직접 올려/.test(PUBLISH));
     t('우리 결과물 URL 만 받는다', /function isOurOutput/.test(PUBLISH)
-      && /storage\\\/v1\\\/object\\\/public\\\/media\\\/studio\\\/out\\\//.test(PUBLISH));
+      && /storage\\\/v1\\\/object\\\/public\\\/media\\\/insta-studio\\\/out\\\//.test(PUBLISH));
     t('요청마다 requireAdmin', /await requireAdmin\(req, res\)/.test(PUBLISH)
       && /await requireAdmin\(req, res\)/.test(RENDER)
       && /await requireAdmin\(req, res\)/.test(UPLOAD));
     t('게시 기록을 텔레그램에 남긴다', /스튜디오에서 인스타 게시/.test(PUBLISH));
     t('캡션 상한 2200', /MAX_CAPTION = 2200/.test(PUBLISH));
+
+    /* ── 2026-12-08 점검에서 잡은 것들 ── */
+    /* 릴스 게시는 인스타 인코딩을 180초까지 기다린다(igPublish.publishReel).
+       기본 함수 상한 120초면 기다리다 죽는다 — 화면엔 실패로 뜨는데 릴스는
+       올라갈 수 있고, 다시 누르면 두 번 올라간다. */
+    {
+      const v = JSON.parse(R('vercel.json'));
+      const pub = v.functions['api/admin/studio/publish.js'] || {};
+      const reelWait = Number((R('api/_lib/igPublish.js').match(/publishReel[\s\S]{0,700}timeoutMs: (\d+)/) || [])[1] || 0) / 1000;
+      t('게시 함수 상한이 릴스 대기(' + reelWait + '초)보다 길다', reelWait > 0 && pub.maxDuration > reelWait + 30,
+        'maxDuration=' + pub.maxDuration);
+    }
+    /* media/studio/ 는 공개 PAP STUDIO 페이지의 캠페인 이미지 자리다. */
+    t('결과물을 PAP STUDIO 콘텐츠 자리에 섞지 않는다',
+      /'insta-studio\/out\/'/.test(RENDER) && !/'studio\/out\/'/.test(RENDER));
+    t('렌더가 쓰는 경로와 게시가 받는 경로가 같다',
+      /insta-studio\/out\//.test(RENDER) && /insta-studio\\\/out\\\//.test(PUBLISH));
+    /* PAP 로고 농도 — 레이아웃 원본 오버레이의 알파가 217/255 = 85.1% 다. */
+    t('PAP 로고 농도는 85 (원본 실측 85.1%)', BL.BRANDS.pap.defaults.logoAlpha === 85);
+    /* 변형 이름표가 파일 내용과 맞아야 한다. '검정' 이라 적고 흰 파일을 물렸던 적이 있다. */
+    {
+      const sharpL = require(path.join(ROOT, 'node_modules/sharp'));
+      for (const b of BL.listBrands()) {
+        for (const vv of b.logoVariants) {
+          const { data } = await sharpL(path.join(ROOT, 'frontend' + vv.file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+          let n = 0, r = 0, g = 0, bl = 0;
+          for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200) { n++; r += data[i]; g += data[i + 1]; bl += data[i + 2]; }
+          const lum = n ? (r + g + bl) / (3 * n) : 0;
+          const saysWhite = /흰/.test(vv.label), saysDark = /검정/.test(vv.label);
+          t(b.key + ' "' + vv.label + '" 이름표가 파일 색과 맞다 (밝기 ' + Math.round(lum) + ')',
+            (saysWhite ? lum > 240 : true) && (saysDark ? lum < 60 : true));
+        }
+      }
+    }
     /* ⑥ 자동 게시 경로가 없어야 한다 — 크론이 이 엔드포인트를 부르면 안 된다. */
     const cronDir = path.join(ROOT, 'api/cron');
     const offenders = fs.readdirSync(cronDir)
@@ -266,7 +300,6 @@ console.log('\n[11] 원본 레이아웃(PSD) 수치를 실제로 재현한다');
 
   const CASES = [
     ['PAP 흰 로고',   'pap',      'white', '4:5', 'frontend/pap-logo-white.png',    { w: 13.0, bottom: 3.8, cx: 50.0 }],
-    ['PAP 검정 로고', 'pap',      'dark',  '4:5', 'frontend/pap-logo.png',          { w: 13.0, bottom: 3.8, cx: 50.0 }],
     ['페퍼릿 핑크',   'pepperit', 'pink',  '3:4', 'frontend/pepperit-mark-pink.png', { w: 22.6, left: 6.5, top: 4.4 }],
     ['페퍼릿 흰',     'pepperit', 'white', '3:4', 'frontend/pepperit-mark-white.png',{ w: 22.6, left: 6.5, top: 4.4 }],
   ];

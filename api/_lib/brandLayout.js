@@ -73,7 +73,6 @@ function origin() {
       **글자** 기준이다. 그래서 변형마다 '그 파일로 PSD 와 같은 그림이 나오는'
       제 숫자를 들고 다닌다:
         PAP 흰  827×827(글자 715×443 가운데) → 폭 15 · 아래 1.0 → 글자 13.0% · 3.8%
-        PAP 검정 715×443(여백 없음)          → 폭 13 · 아래 3.8 → 글자 13.0% · 3.8%
         페퍼릿  227×68 (여백 없음)           → 폭 22.6 · 위 4.4 · 왼쪽 6.5 그대로
       tests/insta-studio.test.js 가 실제로 렌더해서 PSD 수치와 대조한다.
 
@@ -86,13 +85,20 @@ const BRANDS = {
     label: 'PAP',
     logoVariants: {
       white: { file: '/pap-logo-white.png', pct: 15, padPct: 1.0, label: '흰 로고' },
-      dark:  { file: '/pap-logo.png',       pct: 13, padPct: 3.8, label: '검정 로고' },
+      /* 2026-12-08 점검 — 여기 있던 '검정 로고'(/pap-logo.png)를 뺐다. 파일을 열어
+         보니 그것도 **흰색**이었다(여백만 없는 같은 마크). 이름만 보고 검정이라
+         적은 내 실수였고, 고르면 똑같은 흰 로고가 나왔다. 검정 PAP 로고 파일은
+         레포에 없다 — 필요해지면 실제 파일을 넣고 그때 변형을 더한다. */
     },
     defaultVariant: 'white',
     defaults: {
       logoAnchor: 'bottom-center',
       padXPct: 0,           // 가운데 정렬이라 쓰이지 않는다
-      imgScale: 100, offsetX: 0, offsetY: 0, logoAlpha: 100, logoEnabled: true,
+      /* 로고 농도 85 — 레이아웃 폴더의 logo.png(1080×1350 오버레이)를 재면 흰색
+         알파 217/255 = 85.1% 다. 관리자 모달의 기존 기본값 85 와도 같다.
+         2026-12-08 에 표를 다시 쓰면서 재지도 않고 100 으로 올려 놨던 것을
+         점검에서 잡아 되돌렸다. */
+      imgScale: 100, offsetX: 0, offsetY: 0, logoAlpha: 85, logoEnabled: true,
       scrimPct: 63.9, scrimAlpha: 70,
     },
     canPublish: true,

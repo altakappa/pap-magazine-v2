@@ -40,7 +40,10 @@ async function downloadSource(path) {
 }
 
 async function putOutput(buffer, ext, mime) {
-  const outPath = 'studio/out/' + Date.now() + '_' + Math.random().toString(36).slice(2, 10) + '.' + ext;
+  /* 'media/studio/…' 는 공개 PAP STUDIO 페이지의 캠페인 이미지가 이미 쓰는 자리다
+     (studio/mammut-24fw-campaign/… 등). 거기에 임시 결과물을 섞지 않으려고
+     따로 둔다 — 2026-12-08 점검에서 겹침을 발견했다(아직 실제 파일은 없었다). */
+  const outPath = 'insta-studio/out/' + Date.now() + '_' + Math.random().toString(36).slice(2, 10) + '.' + ext;
   const { error } = await supabaseAdmin.storage.from(OUT_BUCKET)
     .upload(outPath, buffer, { contentType: mime, upsert: true });
   if (error) throw new Error('결과물 업로드 실패: ' + error.message);
