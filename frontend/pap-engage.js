@@ -193,6 +193,52 @@
     return d.toISOString().slice(0, 10);
   }
 
+  /* 2026-12-08 댓글 칸 계측 (도메니코 결정).
+     왜: 11/15 익명 개방 뒤 기사 조회 133,760번에 댓글 14개. 로그인 벽은 이미 없다. 남은 물음은
+     "칸까지 내려온 사람이 몇 명인가"인데 그걸 재는 장치가 없었다. 칸은 본문·FAQ·인용 상자 아래 맨 끝이다.
+     무엇을: engage_view = 글쓰기 칸이 절반 넘게, 1초 넘게 화면에 보임. engage_focus = 글쓰기 칸을 누름.
+     어떻게: /api/funnel/step 에 횟수만 보낸다(누가 썼는지, 무엇을 썼는지는 보내지 않는다). 글 하나에 한 번씩.
+     봇은 서버가 거른다. 운영진(로그인한 관리자)은 여기서 뺀다. 재는 일이 화면을 막으면 안 되므로 전부 조용히 실패한다. */
+  var _counted = {};
+  function countStep(step, kind, id) {
+    try {
+      var key = step + ':' + id;
+      if (_counted[key]) return false;
+      if (typeof global._papIsPrivileged === 'function' && global._papIsPrivileged()) return false;
+      _counted[key] = 1;
+      var p = ((global.location && global.location.pathname) || '').slice(0, 180) + '?k=' + kind;
+      global.fetch('/api/funnel/step', {
+        method: 'POST', credentials: 'same-origin', keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ step: step, source: 'internal', path: p })
+      }).catch(function () {});
+      return true;
+    } catch (e) { return false; }
+  }
+  var SEEN_MS = 1000;
+  function watchSeen(el, onSeen) {
+    try {
+      if (!el || typeof global.IntersectionObserver !== 'function') return null;
+      var timer = null, done = false;
+      var io = new global.IntersectionObserver(function (entries) {
+        if (done) return;
+        var on = false;
+        for (var i = 0; i < entries.length; i++) if (entries[i].isIntersecting && entries[i].intersectionRatio >= 0.5) on = true;
+        if (on && !timer) {
+          timer = global.setTimeout(function () {
+            timer = null;
+            if (done) return;
+            if (global.document && global.document.visibilityState === 'hidden') return;   /* 뒤에 깔린 탭은 본 것이 아니다 */
+            done = true; try { io.disconnect(); } catch (e) {}
+            onSeen();
+          }, SEEN_MS);
+        } else if (!on && timer) { global.clearTimeout(timer); timer = null; }
+      }, { threshold: [0, 0.5, 1] });
+      io.observe(el);
+      return io;
+    } catch (e) { return null; }
+  }
+
   function mount(root, opts) {
     if (!root) return;
     injectCss();
@@ -370,6 +416,11 @@
     var outfitBtn = composeEl.querySelector('.pe-outfit-btn');
     var nudgeEl = composeEl.querySelector('.pe-nudge');
     var outfitMode = false;
+    /* 계측: 칸이 보였나, 쓰려고 눌렀나 (위 countStep 머리말) */
+    watchSeen(bodyEl, function () { countStep('engage_view', kind, id); });
+    var onFocus = function () { countStep('engage_focus', kind, id); };
+    bodyEl.addEventListener('focus', onFocus);
+    if (brandEl) brandEl.addEventListener('focus', onFocus);
     if (outfitBtn) {
       outfitBtn.addEventListener('click', function () {
         outfitMode = !outfitMode;
@@ -666,5 +717,5 @@
     return _sdk;
   }
 
-  global.PapEngage = { mount: mount, mountRating: mountRating, T: T };
+  global.PapEngage = { mount: mount, mountRating: mountRating, T: T, _track: { countStep: countStep, watchSeen: watchSeen, SEEN_MS: SEEN_MS } };
 })(window);

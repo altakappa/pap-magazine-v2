@@ -36,7 +36,10 @@ const { verifyToken } = require('../_lib/auth');
 /* locked_popup_cta (2026-09-29): 잠금 팝업의 버튼 클릭. path 끝의 '?lp=a|b' 가 A/B 변형이다(pap-subscription.js). */
 /* cite_copy · copy_with_source (2026-12-08): 인용 도구(/pap-cite.js)가 쓰인 횟수. 결제 단계가 아니다.
    cite_copy = "이 글 인용하기" 상자의 복사 버튼, copy_with_source = 본문 80자 이상 복사에 출처 한 줄이 붙은 횟수. */
-const STEPS = new Set(['subscribe_view', 'gallery_lock_view', 'locked_popup_view', 'locked_popup_cta', 'cite_copy', 'copy_with_source', 'kr_pay_interest']);
+/* engage_view · engage_focus (2026-12-08): 댓글 칸이 화면에 1초 넘게 보인 횟수, 글쓰기 칸을 누른 횟수(/pap-engage.js).
+   11/15 익명 개방 뒤 기사 조회 13만 번에 댓글 14개였는데 "칸까지 내려온 사람"을 몰라 원인을 못 갈랐다.
+   조회(article_views) → engage_view → engage_focus → 댓글(content_comments) 순으로 읽는다. path 끝의 '?k=article|editorial|film' 이 글 종류다. */
+const STEPS = new Set(['subscribe_view', 'gallery_lock_view', 'locked_popup_view', 'locked_popup_cta', 'cite_copy', 'copy_with_source', 'engage_view', 'engage_focus', 'kr_pay_interest']);
 
 /* 성장 헌법 3항의 utm_source 목록 + 내부 유입. 그 외는 'other' 로 접는다 —
    자유 문자열을 그대로 저장하면 집계가 안 된다. */
