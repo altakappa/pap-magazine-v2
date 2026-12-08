@@ -232,6 +232,23 @@ function extractCitations(text, extra) {
   return Array.from(out).slice(0, 20);
 }
 
+/* 검색해 가져온 결과 주소(sources) 정리 (2026-12-08, 마이그레이션 196).
+   citations 는 "답에 인용한 주소", sources 는 "검색이 가져온 주소"다. 둘은 다르다.
+   왜: 최근 28일 클로드 검색 답 51개 중 citations 가 잡힌 것은 5개뿐이었다. PAP 가 15/51 로 밀리는데
+   클로드가 무엇을 읽고 답했는지 볼 수 없었다. 검색 결과 블록의 주소를 통째로 적으면 "어느 질문에서
+   누구 페이지를 읽는가"가 보인다. 판정(present·rivals)에는 쓰지 않는다. 계기를 바꾸는 것이 아니라 칸을 더하는 것이다. */
+function normalizeSources(list) {
+  const out = [];
+  const seen = new Set();
+  for (const u of (Array.isArray(list) ? list : [])) {
+    const s = typeof u === 'string' ? u.trim().slice(0, 500) : '';
+    if (!/^https?:\/\//i.test(s) || seen.has(s)) continue;
+    seen.add(s); out.push(s);
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
 /* ── 엔진 호출 ────────────────────────────────────────────────
    두 API 모두 "웹검색 도구를 붙였나" 로 모드가 갈린다. 도구를 안 붙이면
    모델은 학습 데이터만으로 답한다 — 그게 pretrain 레이어다. */
@@ -293,7 +310,14 @@ async function askClaude(question, mode, timeoutMs) {
      칸에 넣는 것이고, 두 레이어를 나눈 의미가 사라진다. */
   const searched = blocks.some(
     (b) => b && b.type === 'web_search_tool_result' && Array.isArray(b.content));
-  return { text, urls, searched };
+  /* 검색이 가져온 결과 주소. 인용하지 않은 것도 포함한다(normalizeSources 머리말). */
+  const sources = [];
+  for (const b of blocks) {
+    if (b && b.type === 'web_search_tool_result' && Array.isArray(b.content)) {
+      for (const r of b.content) if (r && typeof r.url === 'string') sources.push(r.url);
+    }
+  }
+  return { text, urls, searched, sources };
 }
 
 /* 웹검색 도구 타입이 모델·시점마다 'web_search' 와 'web_search_preview' 로
@@ -445,7 +469,7 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
       const budget = budgetFor(deadline, kind);
       const startedAt = Date.now();
       try {
-        const { text, urls, searched } = await ask(engine, p.q, mode, budget);
+        const { text, urls, searched, sources } = await ask(engine, p.q, mode, budget);
         markSearch(mode, Date.now() - startedAt, true);
 
         /* 검색 모드인데 검색이 실제로 안 돌았으면 그 답은 학습 레이어 답이다.
@@ -455,7 +479,7 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
         if (mode === 'search' && !searched) {
           rows.push({
             ...base, present: null, described: null, desc_ok: null,
-            rivals: [], citations: [],
+            rivals: [], citations: [], sources: null,
             error: '웹검색 미실행 — 답변 레이어로 세지 않음',
           });
           continue;
@@ -469,6 +493,8 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
           desc_ok: a.desc_ok,
           rivals: a.rivals,
           citations: mode === 'search' ? extractCitations(text, urls) : [],
+          /* 챗GPT 는 검색 결과 목록을 따로 주지 않아 null. 클로드만 채워진다. */
+          sources: (mode === 'search' && Array.isArray(sources)) ? normalizeSources(sources) : null,
           error: null,
         });
       } catch (err) {
@@ -481,7 +507,7 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
            상한이 모자란 건지 콜이 매달린 건지 영영 못 가른다. */
         rows.push({
           ...base, present: null, described: null, desc_ok: null,
-          rivals: [], citations: [],
+          rivals: [], citations: [], sources: null,
           error: (String((err && err.message) || 'failed').slice(0, 150)
             + ' (경과 ' + Math.round(spent / 1000) + '초/예산 '
             + Math.round(budget / 1000) + '초)').slice(0, 200),
@@ -493,7 +519,13 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, tasks.length)) }, worker));
 
   if (rows.length) {
-    const { error } = await db().from('ai_sov_probes').insert(rows);
+    let { error } = await db().from('ai_sov_probes').insert(rows);
+    /* sources 칸(마이그레이션 196)이 없는 DB 에서도 회차를 잃지 않는다. 칸 때문에 거절되면
+       그 칸만 빼고 다시 넣는다. 한 주치 32칸을 통째로 잃는 것보다 출처 없는 행이 낫다. */
+    if (error && /sources/i.test(String(error.message || '') + ' ' + String(error.details || ''))) {
+      console.warn('[sov] sources 칸 없이 다시 적는다:', error.message);
+      ({ error } = await db().from('ai_sov_probes').insert(rows.map((r) => { const c = Object.assign({}, r); delete c.sources; return c; })));
+    }
     if (error) throw error;
   }
 
@@ -710,6 +742,6 @@ function renderSovMd(rep) {
 module.exports = {
   TARGET_PROBES, PROBE_SETS,
   runSovProbe, buildSovReport, renderSovMd,
-  analyze, extractCitations, papPatterns, sentences, reasonOf,
+  analyze, extractCitations, normalizeSources, papPatterns, sentences, reasonOf,
   PROBES, ENGINES, MODES, RIVALS, DESC_GOOD, DESC_BAD, engineReady,
 };
