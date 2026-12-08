@@ -71,6 +71,9 @@ const STATIC_PAGES = [
   // 묶음 낱장(/topic/:slug)은 /sitemap-topics.xml 에 있다.
   { path: '/topics', priority: '0.6', changefreq: 'weekly' },
   { path: '/en/topics', priority: '0.6', changefreq: 'weekly' },
+  // 2026-12-08: 화보 매거진 가이드. AI 에게 '화보가 좋은 한국 패션 매거진'을 물으면 PAP 는 10번 중 1번 나왔다(다른 매체 56번).
+  // 그 질문에 답하는 글이 없었다. /web-magazine 과 같은 방식(경쟁지를 공정하게 넣은 분류 글).
+  { path: '/editorial-magazine', priority: '0.7', changefreq: 'monthly' },
   // 2026-08-20: 언어별 진입 페이지. 기사는 9개 언어인데 홈·목록은 한국어뿐이라
   // 구글 입장에서 '일본어 사이트'가 존재하지 않았다(기사 낱장만 있었다).
   // ja 는 유입 2위 언어. en 은 영어권 진입. 나머지 언어는 종전대로 / 로 301.

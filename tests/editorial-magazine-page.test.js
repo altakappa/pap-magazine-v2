@@ -64,6 +64,9 @@ const inLlms = R('frontend/llms.txt').includes('/editorial-magazine');
 t('초안과 공개가 한꺼번에 바뀐다 (noindex 면 사이트맵·llms.txt 에 없고, index 면 둘 다 있다)',
   (isDraft && !inSitemap && !inLlms) || (!isDraft && inSitemap && inLlms), { robots, inSitemap, inLlms });
 t('html lang 이 ko', /<html lang="ko">/.test(pg));
+const linked = R('frontend/web-magazine.html').includes('<a href="/editorial-magazine">');
+t('공개 상태면 /web-magazine 에서 이어지고, 초안이면 링크가 없다', isDraft ? !linked : linked, { isDraft, linked });
+t('2026-12-08 도메니코 확인 뒤 공개 상태다', !isDraft && /index,follow/.test(robots), robots);
 
 console.log('\n[3] 내용');
 const txt = visible(pg);
