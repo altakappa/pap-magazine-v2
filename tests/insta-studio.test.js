@@ -343,7 +343,22 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
   }
   t('영문 자간은 −40 (PSD 1/1000 em)', blk.en.trackEm === -40);
   const pep = BL.resolveStudioOpts({ brand: 'pepperit', aspect: '3:4', media: 'video', textEnabled: true, text: { ko: '제니가 수키면\n무조건 탑승이지' } });
-  t('페퍼릿 국문 90px', Math.abs(pep.text.blocks[0].px - 90) < 0.6, pep.text.blocks[0].px.toFixed(2));
+  /* 2026-12-08 — 도메니코 "페퍼릿은 글자가 다르지 않아?" 가 맞았다.
+     페퍼릿 폰트 폴더에 Pretendard 가 없다. 획 밀도로 대조하니 NotoSansKR-Black
+     0.0358 · Bold 0.098 · Pretendard-SemiBold 0.138 로 갈렸다. 크기는 두 줄에서
+     각각 84.71·84.87px 로 역산돼 85px 로 수렴한다. */
+  t('페퍼릿 글꼴은 NotoSansKR-Black', pep.text.blocks[0].font === 'koBlack', pep.text.blocks[0].font);
+  t('PAP 글꼴은 Pretendard-SemiBold (획밀도차 0.0063)', blk.ko.font === 'ko');
+  t('페퍼릿 국문 85px', Math.abs(pep.text.blocks[0].px - 85) < 0.6, pep.text.blocks[0].px.toFixed(2));
+  {
+    const TLf = require(path.join(ROOT, 'api/_lib/textLayer.js'));
+    const mPep = TLf.measureWith(TLf.loadFont('koBlack'), 85, 0);
+    t('페퍼릿 85px 폭이 PSD bbox 와 맞는다 (566)', Math.abs(mPep('무조건 탑승이지') - 566) < 6,
+      mPep('무조건 탑승이지').toFixed(1));
+    t('두 줄 교차검증 (487)', Math.abs(mPep('제니가 수키면') - 487) < 6, mPep('제니가 수키면').toFixed(1));
+    t('브랜드마다 다른 글꼴 파일을 쓴다',
+      TLf.FONT_FILES.ko !== TLf.FONT_FILES.koBlack && /NotoSansKR-Black/.test(TLf.FONT_FILES.koBlack));
+  }
   t('페퍼릿 왼쪽 x = 82', Math.abs(pep.text.blocks[0].x - 82) < 0.6, pep.text.blocks[0].x.toFixed(2));
   t('페퍼릿은 영문 블록이 없다', pep.text.blocks.length === 1);
 
@@ -360,6 +375,17 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
 
   console.log('  · 배선');
   const TLSRC = R('api/_lib/textLayer.js');
+  /* 폰트 파일이 번들에 안 들어가면 프로덕션에서만 글자가 비어 나온다 —
+     로컬에서는 멀쩡하므로 배포 전에 잡을 길이 이 테스트뿐이다. */
+  {
+    const v = JSON.parse(R('vercel.json'));
+    t('렌더 함수가 폰트 에셋을 번들에 넣는다',
+      /api\/_assets/.test(String(v.functions['api/admin/studio/render.js'].includeFiles || '')));
+    t('미리보기 함수도', /api\/_assets/.test(String(v.functions['api/admin/studio/text-preview.js'].includeFiles || '')));
+    t('페퍼릿 폰트 파일이 실제로 있다', fs.existsSync(path.join(ROOT, 'api/_assets/fonts/NotoSansKR-Black.otf')));
+  }
+  t('레이아웃에서 규격을 읽는 도구가 있다', fs.existsSync(path.join(ROOT, 'scripts/layout-probe.py')));
+  t('그 도구가 획 밀도로 글꼴을 가린다', /획 밀도/.test(R('scripts/layout-probe.py')));
   t('글자를 벡터 path 로 바꾼다 (서버리스에 폰트가 없다)',
     /opentype/.test(TLSRC) && /toPathData/.test(TLSRC));
   t('왜 그런지 주석에 있다', /글자 픽셀 0개/.test(TLSRC));

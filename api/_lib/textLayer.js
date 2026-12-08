@@ -21,13 +21,22 @@
 const fs = require('fs');
 const path = require('path');
 
-const ASSETS = path.join(__dirname, '..', '_assets', 'celeb');
+const ASSETS = path.join(__dirname, '..', '_assets');
 
-/* 폰트는 이름표로 고른다. 파일은 celeb 에셋 폴더를 그대로 쓴다 —
-   같은 폰트를 두 군데 두면 번들만 커지고 버전이 갈린다. */
+/* 폰트는 이름표로 고른다. 같은 폰트를 두 군데 두지 않으려고 celeb 에셋을
+   그대로 쓰고, 새로 들인 것만 fonts/ 에 둔다.
+
+   ⚠️ 브랜드마다 쓰는 글꼴이 다르다. 2026-12-08 에 도메니코가 짚었다
+   ("페퍼릿은 글자가 다르지 않아?") — 맞았다. 페퍼릿 폰트 폴더에는 Pretendard 가
+   아예 없고 NotoSansKR·CanelaDeck·Caprasimo 뿐이다. 나는 가진 폰트로 폭만
+   맞춰 놓고 넘어갔었다. 원본 글자의 **획 밀도**로 다시 대조한 결과:
+       PAP    Pretendard-SemiBold  밀도차 0.0063 (사실상 일치)
+       페퍼릿 NotoSansKR-Black     밀도차 0.0358 (Bold 0.098 · Pretendard 0.138)
+   scripts/layout-probe.js 가 그 대조를 다시 돌릴 수 있다. */
 const FONT_FILES = {
-  ko: 'Pretendard-SemiBold.otf',
-  en: 'Inter-LightItalic.otf',
+  ko: 'celeb/Pretendard-SemiBold.otf',       // PAP 국문
+  en: 'celeb/Inter-LightItalic.otf',         // PAP 영문
+  koBlack: 'fonts/NotoSansKR-Black.otf',     // 페퍼릿 국문 (OFL)
 };
 
 const _cache = new Map();

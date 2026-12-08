@@ -162,9 +162,15 @@ const TEXT = {
     xPct: 7.593,          // 82/1080
     maxWPct: 80,
     align: 'left',
+    /* 2026-12-08 — 글꼴을 고쳤다. 도메니코 "페퍼릿은 글자가 다르지 않아?" 가
+       맞았다. 페퍼릿 폰트 폴더에는 Pretendard 가 없다(NotoSansKR·CanelaDeck·
+       Caprasimo 뿐). 원본 글자의 획 밀도로 대조하니 NotoSansKR-Black 이
+       0.0358 로 가장 가깝고 Pretendard-SemiBold 는 0.138 로 한참 멀다.
+       크기는 두 줄에서 각각 84.71 · 84.87px 로 역산돼 85px 로 수렴한다
+       (폭 566.9 vs PSD 566 · 488.7 vs 487). */
     blocks: [
-      { key: 'ko', font: 'ko', pxPct: 8.333, leadPct: 9.019, trackEm: 0,
-        fromBottomPct: 28.08, maxLines: 2, label: '국문' },
+      { key: 'ko', font: 'koBlack', pxPct: 7.870, leadPct: 8.967, trackEm: 0,
+        fromBottomPct: 28.072, maxLines: 2, label: '국문' },
     ],
   },
 };

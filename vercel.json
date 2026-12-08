@@ -2273,7 +2273,8 @@
       "includeFiles": "api/_assets/celeb/**"
     },
     "api/editorials/telegram-send.js": { "maxDuration": 300, "memory": 3008 },
-    "api/admin/studio/render.js": { "maxDuration": 300, "memory": 3008 },
+    "api/admin/studio/render.js": { "maxDuration": 300, "memory": 3008, "includeFiles": "api/_assets/**" },
+    "api/admin/studio/text-preview.js": { "includeFiles": "api/_assets/**" },
     "api/submissions/collab-telegram.js": {
       "maxDuration": 300,
       "memory": 1024
