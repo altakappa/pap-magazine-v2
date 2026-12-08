@@ -300,7 +300,7 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
   /* 2026-12-08 — 템플릿의 본질은 사진+로고가 아니라 글자 배치다.
      PSD 글자 레이어의 bbox 에서 크기·행간·기준선을 역산했다:
        PAP  국문 Pretendard-SemiBold 80px/행간 86/자간 0   · 영문 Inter-LightItalic 42/50/−40
-       페퍼릿 국문 90px/행간 97.4
+       페퍼릿 국문 Paperlogy-7Bold 89px/행간 98.3
      영문 42/−40 은 셀럽 썸네일(이전 세대 템플릿)과 같은 값으로 수렴했다 —
      서로 다른 두 경로에서 같은 숫자가 나왔다는 게 역산이 맞다는 방증이다. */
   const TL = require(path.join(ROOT, 'api/_lib/textLayer.js'));
@@ -339,27 +339,35 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
       t('PAP ' + k + ' ' + f + ' = ' + WANT[k][f], Math.abs(blk[k][f] - WANT[k][f]) < 0.6,
         blk[k][f].toFixed(2));
     }
-    t('PAP ' + k + ' 왼쪽 x = 90', Math.abs(blk[k].x - 90) < 0.6, blk[k].x.toFixed(2));
+    t('PAP ' + k + ' 펜 자리 x = 89 (ink 는 90)', Math.abs(blk[k].x - 89) < 0.6, blk[k].x.toFixed(2));
   }
   t('영문 자간은 −40 (PSD 1/1000 em)', blk.en.trackEm === -40);
   const pep = BL.resolveStudioOpts({ brand: 'pepperit', aspect: '3:4', media: 'video', textEnabled: true, text: { ko: '제니가 수키면\n무조건 탑승이지' } });
   /* 2026-12-08 — 도메니코 "페퍼릿은 글자가 다르지 않아?" 가 맞았다.
-     페퍼릿 폰트 폴더에 Pretendard 가 없다. 획 밀도로 대조하니 NotoSansKR-Black
-     0.0358 · Bold 0.098 · Pretendard-SemiBold 0.138 로 갈렸다. 크기는 두 줄에서
-     각각 84.71·84.87px 로 역산돼 85px 로 수렴한다. */
-  t('페퍼릿 글꼴은 NotoSansKR-Black', pep.text.blocks[0].font === 'koBlack', pep.text.blocks[0].font);
+     획 밀도로 대조: Paperlogy-7Bold 0.0061 · NotoSansKR-Black 0.039 ·
+     Pretendard-SemiBold 0.138. 크기는 폭으로도 높이로도 89px 로 모인다. */
+  t('페퍼릿 글꼴은 Paperlogy-7Bold', pep.text.blocks[0].font === 'paperlogy', pep.text.blocks[0].font);
   t('PAP 글꼴은 Pretendard-SemiBold (획밀도차 0.0063)', blk.ko.font === 'ko');
-  t('페퍼릿 국문 85px', Math.abs(pep.text.blocks[0].px - 85) < 0.6, pep.text.blocks[0].px.toFixed(2));
+  t('페퍼릿 국문 89px', Math.abs(pep.text.blocks[0].px - 89) < 0.6, pep.text.blocks[0].px.toFixed(2));
+  t('페퍼릿 기준선 = 1138.6', Math.abs(pep.text.blocks[0].baseline - 1138.6) < 0.8, pep.text.blocks[0].baseline.toFixed(1));
   {
     const TLf = require(path.join(ROOT, 'api/_lib/textLayer.js'));
-    const mPep = TLf.measureWith(TLf.loadFont('koBlack'), 85, 0);
-    t('페퍼릿 85px 폭이 PSD bbox 와 맞는다 (566)', Math.abs(mPep('무조건 탑승이지') - 566) < 6,
+    const mPep = TLf.measureWith(TLf.loadFont('paperlogy'), 89, 0);
+    t('페퍼릿 89px 폭이 PSD bbox 와 맞는다 (566)', Math.abs(mPep('무조건 탑승이지') - 566) < 6,
       mPep('무조건 탑승이지').toFixed(1));
     t('두 줄 교차검증 (487)', Math.abs(mPep('제니가 수키면') - 487) < 6, mPep('제니가 수키면').toFixed(1));
     t('브랜드마다 다른 글꼴 파일을 쓴다',
-      TLf.FONT_FILES.ko !== TLf.FONT_FILES.koBlack && /NotoSansKR-Black/.test(TLf.FONT_FILES.koBlack));
+      TLf.FONT_FILES.ko !== TLf.FONT_FILES.paperlogy && /Paperlogy-7Bold/.test(TLf.FONT_FILES.paperlogy));
+    /* 라이선스는 폰트 파일에 박혀 있다 — 파일이 바뀌면 이 확인도 다시 돈다.
+       OFL 이 아닌 파일로 바뀌면(예: 폴더에 같이 있는 CanelaDeck **Trial**) 여기서 걸린다. */
+    const raw = fs.readFileSync(path.join(ROOT, 'api/_assets', TLf.FONT_FILES.paperlogy));
+    t('폰트 파일이 스스로 SIL OFL 이라고 밝힌다',
+      raw.includes(Buffer.from('SIL Open Font License', 'utf16le').swap16())
+      || raw.includes(Buffer.from('SIL Open Font License', 'latin1')));
+    t('시험판(Trial) 폰트를 번들에 넣지 않는다',
+      fs.readdirSync(path.join(ROOT, 'api/_assets/fonts')).every((f) => !/trial/i.test(f)));
   }
-  t('페퍼릿 왼쪽 x = 82', Math.abs(pep.text.blocks[0].x - 82) < 0.6, pep.text.blocks[0].x.toFixed(2));
+  t('페퍼릿 펜 자리 x = 80 (ink 는 82)', Math.abs(pep.text.blocks[0].x - 80) < 0.6, pep.text.blocks[0].x.toFixed(2));
   t('페퍼릿은 영문 블록이 없다', pep.text.blocks.length === 1);
 
   console.log('  · 판형이 바뀌어도 로고와의 거리가 유지된다');
@@ -382,7 +390,8 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
     t('렌더 함수가 폰트 에셋을 번들에 넣는다',
       /api\/_assets/.test(String(v.functions['api/admin/studio/render.js'].includeFiles || '')));
     t('미리보기 함수도', /api\/_assets/.test(String(v.functions['api/admin/studio/text-preview.js'].includeFiles || '')));
-    t('페퍼릿 폰트 파일이 실제로 있다', fs.existsSync(path.join(ROOT, 'api/_assets/fonts/NotoSansKR-Black.otf')));
+    t('페퍼릿 폰트 파일이 실제로 있다', fs.existsSync(path.join(ROOT, 'api/_assets/fonts/Paperlogy-7Bold.ttf')));
+  t('안 쓰는 폰트를 번들에 남기지 않는다', !fs.existsSync(path.join(ROOT, 'api/_assets/fonts/NotoSansKR-Black.otf')));
   }
   t('레이아웃에서 규격을 읽는 도구가 있다', fs.existsSync(path.join(ROOT, 'scripts/layout-probe.py')));
   t('그 도구가 획 밀도로 글꼴을 가린다', /획 밀도/.test(R('scripts/layout-probe.py')));
@@ -402,6 +411,40 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
   t('화면에 폰트 파일을 두지 않는다', !/\.otf|\.woff/.test(UI));
   t('늦게 온 미리보기가 최신 것을 덮지 않는다', /my !== textSeq/.test(UI));
   t('왜 서버가 그리는지 주석에 있다', /줄바꿈이 \*\*서버와 달라지는/.test(TP));
+}
+
+console.log('\n[13] 글자를 실제로 그려 원본 글자 레이어 bbox 와 대조한다');
+{
+  /* 수치 대조(위 [12])는 표가 맞는지만 본다. 여기서는 **그린 결과**의 ink 가
+     PSD 글자 레이어의 네 변에 오는지 픽셀로 잰다. 2026-12-08 실측:
+       PAP 국문·영문 — 네 변 모두 ±1px
+       페퍼릿 — 위·높이 0px, 오른쪽만 7px 안쪽(포토샵 커닝·그림자 효과 몫으로 본다) */
+  const sharp = require(path.join(ROOT, 'node_modules/sharp'));
+  const TL2 = require(path.join(ROOT, 'api/_lib/textLayer.js'));
+  async function inkBox(blocks, W, H) {
+    const png = await TL2.textLayerPng({ W, H, blocks });
+    const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+      if (data[(y * info.width + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    return [x0, y0, x1 + 1, y1 + 1];
+  }
+  const near = (got, want, tol) => got.every((v, i) => Math.abs(v - want[i]) <= tol[i]);
+
+  const pap = BL.resolveStudioOpts({ brand: 'pap', aspect: '4:5', media: 'video', textEnabled: true,
+    text: { ko: '이번 주,\n파리에서 주목해야 할 것들', en: 'Up close it is pixels. A few paces back\nit is a photograph.' } });
+  const bk = await inkBox(pap.text.blocks.filter((b) => b.key === 'ko'), pap.W, pap.H);
+  const be = await inkBox(pap.text.blocks.filter((b) => b.key === 'en'), pap.W, pap.H);
+  t('PAP 국문 ink = PSD [90,779,904,936] ±2px', near(bk, [90, 779, 904, 936], [2, 2, 2, 2]), JSON.stringify(bk));
+  t('PAP 영문 ink = PSD [90,957,775,1049] ±2px', near(be, [90, 957, 775, 1049], [2, 2, 2, 2]), JSON.stringify(be));
+
+  const pp = BL.resolveStudioOpts({ brand: 'pepperit', aspect: '3:4', media: 'video', textEnabled: true,
+    text: { ko: '제니가 수키면\n무조건 탑승이지' } });
+  const bp = await inkBox(pp.text.blocks, pp.W, pp.H);
+  /* 오른쪽 변만 여유 9px — 포토샵은 커닝을 먹이고 opentype.js 는 못 먹인다(GPOS 미노출). */
+  t('페퍼릿 ink = PSD [82,1065,648,1242] (왼·위·아래 ±2, 오른쪽 ±9)',
+    near(bp, [82, 1065, 648, 1242], [2, 2, 9, 2]), JSON.stringify(bp));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

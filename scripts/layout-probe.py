@@ -25,10 +25,15 @@ layout-probe — 포토샵 레이아웃(PSD/PSB)에서 조판 규격을 읽어 �
 정렬 오차에 둔감해서 IoU 보다 훨씬 잘 가른다. 실측:
 
       PAP    Pretendard-SemiBold  0.0063   NotoSansKR-Bold 0.046  Black 0.107
-      페퍼릿 NotoSansKR-Black     0.0358   Bold 0.098  Pretendard-SemiBold 0.138
+      페퍼릿 Paperlogy-7Bold      0.0061   NotoSansKR-Black 0.039  Pretendard-SemiBold 0.138
 
-크기는 **글자 보내기 폭(advance)** 으로 역산한다. 서로 다른 두 줄이 같은 정수를
-가리키면 그 값이 디자인 값일 가능성이 높다(페퍼릿: 84.71 · 84.87 → 85px).
+⚠️ **후보에 없는 글꼴은 맞힐 수 없다.** 페퍼릿은 처음에 NotoSansKR-Black(0.039)이
+   1등으로 나왔다 — 진짜 글꼴(Paperlogy)이 후보에 없었기 때문이다. 1등의 밀도차가
+   0.01 을 넘으면 "가장 가까운 것"일 뿐 "그 글꼴"이 아닐 수 있다. 그때는 디자이너에게
+   글꼴 이름을 묻는 게 빠르다(도메니코가 "페이퍼로지" 라고 알려 줘서 풀렸다).
+
+크기는 **글자 보내기 폭(advance)** 으로 역산한다. 서로 다른 두 줄이 같은 값을
+가리키면 믿을 만하다(페퍼릿: 88.55 · 88.56 → 89px, 높이로 풀어도 89.3 · 89.2).
 
 ── 쓰는 법 ──────────────────────────────────────────────────
     python3 scripts/layout-probe.py <PSD 경로> [--layers]
@@ -187,6 +192,9 @@ def probe_text(psd_path, box, lines, fonts):
     scored.sort()
     for d, name, _ in scored:
         print('   %-24s %.4f%s' % (name, d, '   ← 가장 가까움' if d == scored[0][0] else ''))
+    if scored[0][0] > 0.01:
+        print('   ⚠️ 1등의 밀도차가 0.01 을 넘는다 — 진짜 글꼴이 후보에 없을 수 있다.')
+        print('      (실측: 맞는 글꼴은 0.006 안팎, 틀린 1등은 0.039 였다)')
     print()
 
     # ── 크기·행간·기준선 ──

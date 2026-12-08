@@ -27,16 +27,23 @@ const ASSETS = path.join(__dirname, '..', '_assets');
    그대로 쓰고, 새로 들인 것만 fonts/ 에 둔다.
 
    ⚠️ 브랜드마다 쓰는 글꼴이 다르다. 2026-12-08 에 도메니코가 짚었다
-   ("페퍼릿은 글자가 다르지 않아?") — 맞았다. 페퍼릿 폰트 폴더에는 Pretendard 가
-   아예 없고 NotoSansKR·CanelaDeck·Caprasimo 뿐이다. 나는 가진 폰트로 폭만
-   맞춰 놓고 넘어갔었다. 원본 글자의 **획 밀도**로 다시 대조한 결과:
-       PAP    Pretendard-SemiBold  밀도차 0.0063 (사실상 일치)
-       페퍼릿 NotoSansKR-Black     밀도차 0.0358 (Bold 0.098 · Pretendard 0.138)
-   scripts/layout-probe.js 가 그 대조를 다시 돌릴 수 있다. */
+   ("페퍼릿은 글자가 다르지 않아?") — 맞았다. 나는 레포에 있던 Pretendard 로
+   폭만 맞춰 놓고 넘어갔는데, 어떤 글꼴이든 키우면 폭은 맞출 수 있으니 폭은
+   글꼴을 가리지 못한다. 원본 글자의 **획 밀도**로 대조해 가렸다:
+
+       PAP    Pretendard-SemiBold  밀도차 0.0063
+       페퍼릿 Paperlogy-7Bold      밀도차 0.0061
+              (NotoSansKR-Black 0.039 · Paperlogy-9Black 0.094 · Noto Bold 0.096)
+
+   중간에 NotoSansKR-Black 으로 잡았다가 도메니코가 "페이퍼로지" 라고 알려 줘
+   다시 쟀고, 그 말이 맞았다. scripts/layout-probe.py 가 이 대조를 다시 돌린다.
+
+   라이선스: Paperlogy 는 SIL OFL 1.1 (폰트 파일 name 테이블에 박혀 있다).
+   G마켓산스 한글 + Montserrat 라틴에서 파생됐는데 둘 다 OFL 이라 사슬이 맞다. */
 const FONT_FILES = {
   ko: 'celeb/Pretendard-SemiBold.otf',       // PAP 국문
   en: 'celeb/Inter-LightItalic.otf',         // PAP 영문
-  koBlack: 'fonts/NotoSansKR-Black.otf',     // 페퍼릿 국문 (OFL)
+  paperlogy: 'fonts/Paperlogy-7Bold.ttf',    // 페퍼릿 국문 (OFL)
 };
 
 const _cache = new Map();

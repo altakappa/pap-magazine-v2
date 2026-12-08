@@ -136,7 +136,7 @@ const DEFAULT_BRAND = 'pap';
        → 영문 규격은 이전 세대 템플릿과 같고 국문만 64→80 으로 커졌다.
 
      페퍼릿 · Main_3X4_2026.psd 1080×1440
-       왼쪽 x=82 · 국문 90px · 행간 97.4 · 자간 0
+       왼쪽 x=82 · 국문 Paperlogy-7Bold 89px · 행간 98.3 · 자간 0
        가운데 정렬 변형도 있다(cx 49.8%).
 
    ⚠️ 기준선은 **아래에서부터** 재어 폭(W) 비율로 적는다. 세로 비율이 다른
@@ -148,7 +148,7 @@ const DEFAULT_BRAND = 'pap';
       지금은 '국문 크게 + 영문 작게' 한 가지만 낸다. */
 const TEXT = {
   pap: {
-    xPct: 8.333,          // 90/1080
+    xPct: 8.241,          // 펜 자리 89/1080 — 첫 글자 옆 여백 1px 을 더해 ink 가 PSD 의 x=90 에 온다
     maxWPct: 80,          // 글상자 폭 (celebThumb 의 860/1080 과 같은 자리)
     align: 'left',
     blocks: [
@@ -159,18 +159,21 @@ const TEXT = {
     ],
   },
   pepperit: {
-    xPct: 7.593,          // 82/1080
+    xPct: 7.407,          // 펜 자리 80/1080 — 첫 글자 옆 여백 2px 을 더해 ink 가 PSD 의 x=82 에 온다
     maxWPct: 80,
     align: 'left',
-    /* 2026-12-08 — 글꼴을 고쳤다. 도메니코 "페퍼릿은 글자가 다르지 않아?" 가
-       맞았다. 페퍼릿 폰트 폴더에는 Pretendard 가 없다(NotoSansKR·CanelaDeck·
-       Caprasimo 뿐). 원본 글자의 획 밀도로 대조하니 NotoSansKR-Black 이
-       0.0358 로 가장 가깝고 Pretendard-SemiBold 는 0.138 로 한참 멀다.
-       크기는 두 줄에서 각각 84.71 · 84.87px 로 역산돼 85px 로 수렴한다
-       (폭 566.9 vs PSD 566 · 488.7 vs 487). */
+    /* 2026-12-08 — 글꼴을 두 번 고쳤다.
+       ① 처음엔 레포에 있던 Pretendard-SemiBold 로 폭만 맞춰 뒀다. 도메니코가
+          "페퍼릿은 글자가 다르지 않아?" 라고 짚었고, 맞았다.
+       ② 폰트 폴더 후보 중 NotoSansKR-Black 이 가장 가까워 그걸로 바꿨는데
+          (획밀도차 0.039), 도메니코가 "페이퍼로지" 라고 알려 주며 폰트를 폴더에
+          올렸다. 다시 재니 Paperlogy-7Bold 가 0.0061 — PAP 의 Pretendard(0.0063)
+          와 같은 수준의 일치다. 후보에 없는 글꼴은 도구가 맞힐 수 없다.
+       크기는 폭으로도(88.55·88.56) 높이로도(89.32·89.22) 89px 로 모이고,
+       그때 남는 자간은 0.4px 로 반올림 수준이라 0 으로 둔다. */
     blocks: [
-      { key: 'ko', font: 'koBlack', pxPct: 7.870, leadPct: 8.967, trackEm: 0,
-        fromBottomPct: 28.072, maxLines: 2, label: '국문' },
+      { key: 'ko', font: 'paperlogy', pxPct: 8.241, leadPct: 9.100, trackEm: 0,
+        fromBottomPct: 27.910, maxLines: 2, label: '국문' },
     ],
   },
 };
