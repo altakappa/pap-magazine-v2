@@ -127,33 +127,12 @@ function fonts() {
   return _fonts;
 }
 
-/* 자간을 포함한 실제 폭.
-   ⚠️ 반드시 **글자 단위**로 잰다. Inter(OTF·TTF 둘 다)는 여러 글자를 한 번에
-   넘기면 opentype.js 2.0 이 GSUB lookupType 6 / substFormat 2 에서 던진다
-   (2026-08-23 실측: 'substitutionType : 62 ... is not yet supported').
-   글자 단위로는 그 경로를 타지 않는다. 그리기도 같은 이유로 글자 단위다 —
-   재는 방식과 그리는 방식이 같아야 줄바꿈 계산이 실제 결과와 어긋나지 않는다.
-   커닝은 포기한다: getKerningValue 가 0 을 돌려준다(GPOS 미노출). */
-function measureWith(font, size, trackPx) {
-  return (text) => {
-    const s = String(text || '');
-    if (!s) return 0;
-    let w = 0;
-    for (const ch of s) w += font.getAdvanceWidth(ch, size);
-    return w + trackPx * Math.max(0, Array.from(s).length - 1);
-  };
-}
-
-/* 한 줄을 SVG path d 문자열로. measureWith 와 같은 방식(글자 단위)이어야 한다. */
-function lineToPath(font, text, x, baseline, size, trackPx) {
-  let cx = x;
-  const out = [];
-  for (const ch of String(text)) {
-    out.push(font.getPath(ch, cx, baseline, size).toPathData(2));
-    cx += font.getAdvanceWidth(ch, size) + trackPx;
-  }
-  return out.join(' ');
-}
+/* 재는 법·그리는 법은 textLayer 에 한 벌만 둔다 (2026-12-08 추출).
+   인스타 스튜디오도 같은 조판이 필요해지면서 두 벌이 될 뻔했다 — 재는 방식과
+   그리는 방식이 어긋나면 줄바꿈이 실제 결과와 달라지므로 갈라 두면 안 된다.
+   이 파일의 그림이 그대로인지는 tests/celeb-thumb.test.js 가 PSD 합성본과
+   픽셀 오차를 재서 증명한다. */
+const { measureWith, lineToPath } = require('./textLayer');
 
 /**
  * 썸네일 렌더.

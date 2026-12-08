@@ -75,6 +75,19 @@ module.exports = async function handler(req, res) {
 
   const opts = resolveStudioOpts({ ...body, media });
 
+  /* 글자를 켰으면 벡터 path 로 조판해 투명 레이어를 만든다(textLayer).
+     서버리스에는 폰트가 없어 SVG <text> 는 글자 픽셀이 0개로 나온다 —
+     celebThumb 이 2026-08-23 에 확인한 그대로다. */
+  if (opts.text && opts.text.enabled) {
+    try {
+      const { textLayerPng } = require('../../_lib/textLayer');
+      opts.textPng = await textLayerPng({ W: opts.W, H: opts.H, blocks: opts.text.blocks });
+    } catch (e) {
+      console.error('[studio/render] 글자 조판 실패:', e.message);
+      return res.status(422).json({ message: '글자를 앉히지 못했습니다', code: 'text_layout_failed' });
+    }
+  }
+
   let logoRaw = null;
   if (opts.logoEnabled) {
     try {

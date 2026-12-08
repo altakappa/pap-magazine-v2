@@ -123,6 +123,54 @@ const BRANDS = {
 };
 const DEFAULT_BRAND = 'pap';
 
+/* ── 글자 조판 ───────────────────────────────────────────────────
+   2026-12-08 — 템플릿의 본질은 사진+로고가 아니라 글자 배치다. 원본 PSD 의
+   글자 레이어 bbox 에서 크기·행간·기준선을 **역산**했다(추측 아님):
+
+     PAP · (일반) 썸네일.psd 1080×1350
+       왼쪽 x=90
+       국문 Pretendard-SemiBold 80px · 행간 86 · 자간 0
+            (bbox 폭 814 → 80px 에서 817.5, 0.4% 차)
+       영문 Inter-LightItalic   42px · 행간 50 · 자간 −40
+            (bbox 폭 685 → 685.9, 0.1% 차 — 셀럽 썸네일 규격과 같은 값이다)
+       → 영문 규격은 이전 세대 템플릿과 같고 국문만 64→80 으로 커졌다.
+
+     페퍼릿 · Main_3X4_2026.psd 1080×1440
+       왼쪽 x=82 · 국문 90px · 행간 97.4 · 자간 0
+       가운데 정렬 변형도 있다(cx 49.8%).
+
+   ⚠️ 기준선은 **아래에서부터** 재어 폭(W) 비율로 적는다. 세로 비율이 다른
+      판형(9:16 등)에서도 로고와의 거리가 유지되게 하려는 것이다 — H 비율로
+      적으면 긴 판형에서 글자가 로고 쪽으로 쏠린다.
+
+   ⚠️ 아직 못 한 것: PAP 의 또 다른 배치(영문 크게 + 국문 작게, PSD 레이어
+      '큰 영문'·'작은 국문')는 표본 문구를 몰라 크기를 역산하지 못했다.
+      지금은 '국문 크게 + 영문 작게' 한 가지만 낸다. */
+const TEXT = {
+  pap: {
+    xPct: 8.333,          // 90/1080
+    maxWPct: 80,          // 글상자 폭 (celebThumb 의 860/1080 과 같은 자리)
+    align: 'left',
+    blocks: [
+      { key: 'ko', font: 'ko', pxPct: 7.407, leadPct: 7.963, trackEm: 0,
+        fromBottomPct: 46.97, maxLines: 2, label: '국문' },
+      { key: 'en', font: 'en', pxPct: 3.889, leadPct: 4.630, trackEm: -40,
+        fromBottomPct: 33.43, maxLines: 2, label: '영문' },
+    ],
+  },
+  pepperit: {
+    xPct: 7.593,          // 82/1080
+    maxWPct: 80,
+    align: 'left',
+    blocks: [
+      { key: 'ko', font: 'ko', pxPct: 8.333, leadPct: 9.019, trackEm: 0,
+        fromBottomPct: 28.08, maxLines: 2, label: '국문' },
+    ],
+  },
+};
+
+
+
 /* 브랜드 기본 판형 — 페퍼릿 현행 메인은 3:4 다. */
 const BRAND_ASPECT = { pap: '4:5', pepperit: '3:4' };
 
@@ -142,6 +190,7 @@ function listBrands() {
         pct: b.logoVariants[v].pct, padPct: b.logoVariants[v].padPct,
       })),
       defaults: { ...b.defaults },
+      text: TEXT[k] ? JSON.parse(JSON.stringify(TEXT[k])) : null,
     };
   });
 }
@@ -218,11 +267,47 @@ function resolveStudioOpts(input) {
     scrimPct:   clamp(i.scrimPct,   EXTRA_RANGES.scrimPct,   d.scrimPct),
     scrimAlpha: clamp(i.scrimAlpha, EXTRA_RANGES.scrimAlpha, d.scrimAlpha),
     logoEnabled: i.logoEnabled === false ? false : true,
+    text: resolveText(brandKey, i, media === 'video' ? A.videoW : A.W, media === 'video' ? A.videoH : A.H),
   };
+}
+
+/**
+ * 글자 블록을 실제 픽셀 좌표로 편다.
+ * 크기·행간·여백은 전부 **폭(W) 비율**이고 기준선만 아래에서 재므로,
+ * 판형이 바뀌어도 로고와의 관계가 유지된다.
+ *
+ * @returns {{enabled:boolean, align:string, blocks:Array}}
+ */
+function resolveText(brandKey, i, W, H) {
+  const spec = TEXT[brandKey];
+  const on = !!(i && i.textEnabled) && !!spec;
+  const align = (i && i.textAlign === 'center') ? 'center' : ((spec && spec.align) || 'left');
+  if (!spec) return { enabled: false, align, blocks: [] };
+
+  const values = (i && typeof i.text === 'object' && i.text) ? i.text : {};
+  const maxW = W * (spec.maxWPct / 100);
+  const x = align === 'center' ? (W / 2) : W * (spec.xPct / 100);
+
+  const blocks = spec.blocks.map((b) => ({
+    key: b.key,
+    label: b.label,
+    font: b.font,
+    text: String(values[b.key] == null ? '' : values[b.key]).slice(0, 300),
+    x,
+    align,
+    maxW,
+    maxLines: b.maxLines,
+    px: W * (b.pxPct / 100),
+    lead: W * (b.leadPct / 100),
+    trackEm: b.trackEm,
+    baseline: H - W * (b.fromBottomPct / 100),
+  }));
+  return { enabled: on, align, blocks };
 }
 
 module.exports = {
   BRANDS, ASPECTS, ANCHORS, EXTRA_RANGES, BASE_W, BRAND_ASPECT,
   DEFAULT_BRAND, DEFAULT_ASPECT,
-  listBrands, listAspects, getBrand, canPublish, logoUrl, pickVariant, resolveStudioOpts,
+  TEXT,
+  listBrands, listAspects, getBrand, canPublish, logoUrl, pickVariant, resolveStudioOpts, resolveText,
 };

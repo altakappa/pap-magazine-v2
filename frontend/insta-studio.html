@@ -72,6 +72,7 @@ section{margin:0 0 22px}
 .stage canvas,.stage video{display:block;width:100%;height:auto}
 .stage .vlogo{position:absolute;pointer-events:none}
 .stage .vscrim{position:absolute;left:0;right:0;bottom:0;pointer-events:none}
+.stage .vtext{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .thumbs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;-webkit-overflow-scrolling:touch}
 .thumbs button{flex:0 0 auto;width:56px;height:70px;border-radius:9px;overflow:hidden;border:2px solid transparent;
                background:#15151a;padding:0;cursor:pointer}
@@ -147,6 +148,7 @@ textarea{width:100%;min-height:92px;background:#101014;color:#f2f2f4;border:1px 
       <canvas id="cv"></canvas>
       <video id="vid" class="hide" playsinline muted loop></video>
       <div id="vscrim" class="vscrim hide"></div>
+      <img id="vtext" class="vtext hide" alt="">
       <img id="vlogo" class="vlogo hide" alt="">
     </div>
   </section>
@@ -166,6 +168,16 @@ textarea{width:100%;min-height:92px;background:#101014;color:#f2f2f4;border:1px 
     <div class="row" id="rowX"><label for="rX">좌우</label><input type="range" id="rX" min="-100" max="100" step="1"><output id="oX"></output></div>
     <div class="row" id="rowY"><label for="rY">위아래</label><input type="range" id="rY" min="-100" max="100" step="1"><output id="oY"></output></div>
     <button class="btn ghost wide" id="btnReset" type="button" style="margin-top:4px">기본값으로</button>
+  </section>
+
+  <section class="hide" id="secText">
+    <p class="lbl">글자</p>
+    <div class="seg" style="margin-bottom:12px">
+      <button type="button" id="btnTextOn" aria-pressed="false">글자 꺼짐</button>
+    </div>
+    <div id="textFields"></div>
+    <div class="seg hide" id="segAlign" style="margin-top:4px"></div>
+    <p class="note" id="textNote" style="margin-top:10px"></p>
   </section>
 
   <section class="hide" id="secCaption">
@@ -195,6 +207,8 @@ var picked = [];                // { file, path, kind, url(blobURL), img|null, w
 var active = 0;                 // 미리보기에서 보고 있는 장
 var rendered = null;            // { items:[{url,mime}], media }
 var logoImg = null, logoReady = false;
+var textOn = false, textVals = {}, textAlign = 'left';
+var textImg = null, textTimer = null, textSeq = 0;
 var opts = {};                  // 조절값
 
 var CAP_MAX = 2200;
@@ -264,6 +278,67 @@ function drawBrandSegs(){
 
 function drawAspectSegs(){
   seg($('segAspect'), CFG.aspects, aspect, function(a){ aspect=a; invalidate(); syncAll(); });
+}
+
+/* ───────── 글자 ───────── */
+function textSpec(){ return brand().text || null; }
+
+function drawTextFields(){
+  var spec = textSpec(), box = $('textFields');
+  box.innerHTML = '';
+  if(!spec){ $('secText').classList.add('hide'); return; }
+  $('secText').classList.remove('hide');
+  spec.blocks.forEach(function(b){
+    var wrap = document.createElement('div');
+    wrap.style.margin = '0 0 10px';
+    var lab = document.createElement('p');
+    lab.className = 'lbl'; lab.style.margin = '0 0 6px';
+    lab.textContent = b.label + ' · ' + b.maxLines + '줄까지';
+    var ta = document.createElement('textarea');
+    ta.style.minHeight = '62px';
+    ta.placeholder = b.key === 'en' ? 'English line' : '제목';
+    ta.value = textVals[b.key] || '';
+    ta.addEventListener('input', function(){
+      textVals[b.key] = ta.value;
+      invalidate(); scheduleTextPreview();
+    });
+    wrap.appendChild(lab); wrap.appendChild(ta);
+    box.appendChild(wrap);
+  });
+  /* 가운데 정렬은 페퍼릿 원본에 있는 변형이다. */
+  seg($('segAlign'), [{key:'left',label:'왼쪽 정렬'},{key:'center',label:'가운데 정렬'}], textAlign,
+      function(a){ textAlign=a; drawTextFields(); invalidate(); scheduleTextPreview(); });
+  $('segAlign').classList.toggle('hide', !textOn);
+  $('textFields').classList.toggle('hide', !textOn);
+  $('btnTextOn').setAttribute('aria-pressed', String(textOn));
+  $('btnTextOn').textContent = textOn ? '글자 켜짐' : '글자 꺼짐';
+  $('textNote').textContent = textOn
+    ? '줄바꿈을 직접 넣으면 그대로 지켜요. 넘치면 마지막 줄을 …로 줄여요.'
+    : '원본 템플릿의 조판(크기·행간·자간·자리)을 그대로 씁니다.';
+}
+
+/* 글자는 **서버가** 그린다 — 브라우저가 따로 그리면 줄바꿈이 결과물과 어긋난다.
+   타자를 멈추면 한 번만 부른다. */
+function scheduleTextPreview(){
+  if(textTimer) clearTimeout(textTimer);
+  textTimer = setTimeout(fetchTextPreview, 350);
+}
+async function fetchTextPreview(){
+  if(!textOn){ textImg = null; paint(); return; }
+  var my = ++textSeq;
+  try {
+    var r = await fetch('/api/admin/studio/text-preview', {
+      method:'POST', headers:headers(),
+      body: JSON.stringify({ brand: brandKey, aspect: aspect, textEnabled: true,
+                             textAlign: textAlign, text: textVals, previewW: PREVIEW_W })
+    });
+    var j = await r.json();
+    if(my !== textSeq) return;           // 늦게 온 응답이 최신 것을 덮지 않게
+    if(!j.png){ textImg = null; paint(); return; }
+    var im = new Image();
+    im.onload = function(){ if(my === textSeq){ textImg = im; paint(); } };
+    im.src = j.png;
+  } catch(e){ /* 미리보기 실패는 조용히 — 결과물은 서버가 다시 그린다 */ }
 }
 
 /* ───────── 조절값 ───────── */
@@ -381,6 +456,10 @@ function paint(){
       sc.style.background = scrimCss(opts);
     } else { sc.classList.add('hide'); }
 
+    var tx = $('vtext');
+    if(textOn && textImg){ tx.classList.remove('hide'); tx.src = textImg.src; }
+    else tx.classList.add('hide');
+
     var lg = $('vlogo');
     if(opts.logoEnabled && logoReady && opts.logoPct > 0){
       lg.classList.remove('hide');
@@ -397,7 +476,8 @@ function paint(){
     return;
   }
 
-  $('vid').classList.add('hide'); $('vlogo').classList.add('hide'); $('vscrim').classList.add('hide');
+  $('vid').classList.add('hide'); $('vlogo').classList.add('hide');
+  $('vscrim').classList.add('hide'); $('vtext').classList.add('hide');
   $('cv').classList.remove('hide');
   var cv = $('cv'), g = cv.getContext('2d');
   cv.width = W; cv.height = H;
@@ -407,6 +487,7 @@ function paint(){
     g.drawImage(it.img, L.dx, L.dy, L.dw, L.dh);
   }
   drawScrim(g, W, H, opts);
+  if(textOn && textImg) g.drawImage(textImg, 0, 0, W, H);
   if(opts.logoEnabled && logoReady && opts.logoPct > 0){
     var lw = Math.max(1, Math.round(W*(opts.logoPct/100)));
     var lh = Math.max(1, Math.round(lw*(logoImg.naturalHeight/logoImg.naturalWidth)));
@@ -447,7 +528,8 @@ function invalidate(){
 }
 
 function syncAll(){
-  drawBrandSegs(); drawAspectSegs(); syncRanges(); loadLogo(); paint(); updateBar();
+  drawBrandSegs(); drawAspectSegs(); syncRanges(); drawTextFields();
+  loadLogo(); scheduleTextPreview(); paint(); updateBar();
 }
 
 function updateBar(){
@@ -505,6 +587,7 @@ function afterPick(){
   $('secPreview').classList.remove('hide');
   $('secCtl').classList.remove('hide');
   $('secCaption').classList.remove('hide');
+  drawTextFields();
   $('dropMsg').textContent = media==='video'
     ? '영상 1편 · ' + (picked[0].dur ? Math.round(picked[0].dur)+'초' : '길이 확인 중')
     : picked.length + '장 선택';
@@ -523,6 +606,9 @@ function afterPick(){
 /* ───────── 로고 on/off · 기본값 ───────── */
 $('btnLogoOn').addEventListener('click', function(){
   opts.logoEnabled = !opts.logoEnabled; syncRanges(); invalidate(); paint();
+});
+$('btnTextOn').addEventListener('click', function(){
+  textOn = !textOn; drawTextFields(); invalidate(); scheduleTextPreview(); paint();
 });
 $('btnReset').addEventListener('click', function(){ resetOpts(); syncRanges(); invalidate(); paint(); });
 
@@ -568,6 +654,7 @@ $('btnMake').addEventListener('click', async function(){
         logoAlpha: opts.logoAlpha, scrimPct: opts.scrimPct, scrimAlpha: opts.scrimAlpha,
         imgScale: opts.imgScale, offsetX: opts.offsetX, offsetY: opts.offsetY,
         logoEnabled: opts.logoEnabled,
+        textEnabled: textOn, textAlign: textAlign, text: textVals,
         items: picked.map(function(p){ return { path: p.path }; })
       })
     });

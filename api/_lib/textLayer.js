@@ -1,0 +1,185 @@
+'use strict';
+/**
+ * 글자를 벡터 path 로 조판해 투명 PNG 레이어로 만든다 (2026-12-08 신설)
+ *
+ * ── 왜 이렇게 하나 ───────────────────────────────────────────
+ * celebThumb.js 가 2026-08-23 에 겪어 본 그대로다:
+ *   · sharp({text:{...}}) → VipsOperation: class "text" not found (프리빌트에 없음)
+ *   · SVG <text>          → 렌더는 되는데 글자 픽셀 0개 (서버리스에 폰트가 없음)
+ * 그래서 opentype.js 로 글자를 **path** 로 바꿔 SVG 에 넣는다. 런타임 폰트 탐색이
+ * 없으므로 로컬과 Vercel 이 같은 그림을 낸다.
+ *
+ * ── 왜 celebThumb 에서 뽑아냈나 ────────────────────────────────
+ * 인스타 스튜디오도 같은 조판이 필요해졌다(도메니코 2026-12-08 "글자얹기로 가줘").
+ * 재는 방식과 그리는 방식이 어긋나면 줄바꿈 계산이 실제 결과와 달라진다 —
+ * 그 둘을 두 벌로 두면 한쪽만 고쳐지는 날이 온다. 그래서 기본기는 여기 한 곳에
+ * 두고 celebThumb 과 스튜디오가 같이 쓴다.
+ * celebThumb 은 PSD 합성본과 픽셀 오차를 재는 회귀 테스트가 있다
+ * (tests/celeb-thumb.test.js) — 이 추출이 그림을 바꾸지 않았음을 그 테스트가 증명한다.
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+const ASSETS = path.join(__dirname, '..', '_assets', 'celeb');
+
+/* 폰트는 이름표로 고른다. 파일은 celeb 에셋 폴더를 그대로 쓴다 —
+   같은 폰트를 두 군데 두면 번들만 커지고 버전이 갈린다. */
+const FONT_FILES = {
+  ko: 'Pretendard-SemiBold.otf',
+  en: 'Inter-LightItalic.otf',
+};
+
+const _cache = new Map();
+function loadFont(key) {
+  const file = FONT_FILES[key];
+  if (!file) throw new Error('알 수 없는 폰트: ' + key);
+  let f = _cache.get(key);
+  if (!f) {
+    const opentype = require('opentype.js');               // 지연 로드 (콜드스타트)
+    const buf = fs.readFileSync(path.join(ASSETS, file));
+    f = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+    _cache.set(key, f);
+  }
+  return f;
+}
+
+/* 자간을 포함한 실제 폭.
+   ⚠️ 반드시 **글자 단위**로 잰다. Inter(OTF·TTF 둘 다)는 여러 글자를 한 번에
+   넘기면 opentype.js 2.0 이 GSUB lookupType 6 / substFormat 2 에서 던진다
+   (2026-08-23 실측: 'substitutionType : 62 ... is not yet supported').
+   글자 단위로는 그 경로를 타지 않는다. 그리기도 같은 이유로 글자 단위다 —
+   재는 방식과 그리는 방식이 같아야 줄바꿈이 실제 결과와 어긋나지 않는다.
+   커닝은 포기한다: getKerningValue 가 0 을 돌려준다(GPOS 미노출). */
+function measureWith(font, size, trackPx) {
+  return (text) => {
+    const s = String(text || '');
+    if (!s) return 0;
+    let w = 0;
+    for (const ch of s) w += font.getAdvanceWidth(ch, size);
+    return w + trackPx * Math.max(0, Array.from(s).length - 1);
+  };
+}
+
+/** 한 줄을 SVG path d 로. measureWith 와 같은 방식(글자 단위)이어야 한다. */
+function lineToPath(font, text, x, baseline, size, trackPx) {
+  let cx = x;
+  const out = [];
+  for (const ch of String(text)) {
+    out.push(font.getPath(ch, cx, baseline, size).toPathData(2));
+    cx += font.getAdvanceWidth(ch, size) + trackPx;
+  }
+  return out.join(' ');
+}
+
+/* 줄바꿈. 공백으로 끊고, 한 낱말이 통째로 넘치면 글자 단위로 자른다
+   (국문은 띄어쓰기가 드물어 낱말만으로는 못 맞춘다).
+   maxLines 를 넘기면 마지막 줄 끝을 '…' 로 줄인다 — 던지지 않는다.
+   celebThumb 의 wrapHeadline 은 '2줄에 못 넣으면 던진다'가 규칙이지만,
+   스튜디오는 사람이 보면서 고치는 화면이라 잘라서 보여 주는 쪽이 낫다. */
+function wrapLines(text, maxW, measure, maxLines) {
+  const raw = String(text == null ? '' : text);
+  const limit = Math.max(1, maxLines || 2);
+
+  /* 줄바꿈을 직접 넣었으면 그대로 지킨다 — 원본 PSD 도 손으로 끊어 놨다
+     ("이번 주," / "파리에서 주목해야 할 것들"). 자동 줄바꿈은 낱말 폭만 보니까
+     편집자가 의도한 호흡을 못 살린다. 넣은 줄이 넘치면 그 줄만 다시 접는다. */
+  if (/\n/.test(raw)) {
+    const out = [];
+    for (const seg of raw.split(/\n+/)) {
+      if (out.length >= limit) break;
+      const piece = wrapLines(seg, maxW, measure, limit - out.length);
+      for (const l of piece) { if (out.length < limit) out.push(l); }
+    }
+    return out;
+  }
+
+  const src = raw.replace(/\s+/g, ' ').trim();
+  if (!src) return [];
+  const words = src.split(' ');
+  const lines = [];
+  let cur = '';
+
+  const pushChunked = (word) => {
+    let w = word;
+    while (w && measure(w) > maxW) {
+      let cut = w.length - 1;
+      while (cut > 1 && measure(w.slice(0, cut)) > maxW) cut--;
+      lines.push(w.slice(0, cut));
+      w = w.slice(cut);
+      if (lines.length >= limit) return '';
+    }
+    return w;
+  };
+
+  for (const word of words) {
+    const tryLine = cur ? cur + ' ' + word : word;
+    if (measure(tryLine) <= maxW) { cur = tryLine; continue; }
+    if (cur) { lines.push(cur); cur = ''; if (lines.length >= limit) break; }
+    cur = pushChunked(word);
+    if (lines.length >= limit) break;
+  }
+  if (cur && lines.length < limit) lines.push(cur);
+
+  /* 다 못 담았으면 마지막 줄을 줄임표로 마감한다. */
+  const used = lines.join(' ');
+  if (used.replace(/\s+/g, '') !== src.replace(/\s+/g, '') && lines.length) {
+    let last = lines[lines.length - 1];
+    while (last.length > 1 && measure(last + '…') > maxW) last = last.slice(0, -1);
+    lines[lines.length - 1] = last + '…';
+  }
+  return lines.slice(0, limit);
+}
+
+/**
+ * 블록 하나를 path 로 앉힌다.
+ * @param {object} b { font, text, x, baseline, px, lead, trackEm, maxW, maxLines, align }
+ *   trackEm 은 PSD 와 같은 1/1000 em 단위. align 은 'left' | 'center'.
+ * @returns {{d:string, lines:string[]}}
+ */
+function layoutBlock(b) {
+  const font = loadFont(b.font);
+  const px = Number(b.px) || 0;
+  const trackPx = (Number(b.trackEm) || 0) / 1000 * px;
+  if (!(px > 0)) return { d: '', lines: [] };
+
+  const measure = measureWith(font, px, trackPx);
+  const lines = wrapLines(b.text, b.maxW, measure, b.maxLines);
+  if (!lines.length) return { d: '', lines: [] };
+
+  const lead = Number(b.lead) || px * 1.2;
+  const ds = lines.map((line, i) => {
+    const w = measure(line);
+    const x = b.align === 'center' ? (b.x - w / 2) : b.x;
+    return lineToPath(font, line, x, (Number(b.baseline) || 0) + i * lead, px, trackPx);
+  });
+  return { d: ds.join(' '), lines };
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * 블록 여럿 → 투명 배경 PNG 레이어.
+ * @param {{W:number,H:number,blocks:Array,color?:string,opacity?:number}} spec
+ * @returns {Promise<Buffer|null>} 그릴 글자가 없으면 null
+ */
+async function textLayerPng(spec) {
+  const W = Math.max(1, Math.round(spec.W)), H = Math.max(1, Math.round(spec.H));
+  const parts = [];
+  for (const b of (spec.blocks || [])) {
+    const { d } = layoutBlock(b);
+    if (!d) continue;
+    const fill = /^#[0-9a-f]{3,8}$/i.test(String(b.color || '')) ? b.color : (spec.color || '#ffffff');
+    const op = (typeof b.opacity === 'number' && b.opacity >= 0 && b.opacity <= 1) ? b.opacity : 1;
+    parts.push('<path fill="' + esc(fill) + '" fill-opacity="' + op + '" d="' + d + '"/>');
+  }
+  if (!parts.length) return null;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">'
+    + parts.join('') + '</svg>';
+  const sharp = require('sharp');
+  return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
+module.exports = { FONT_FILES, loadFont, measureWith, lineToPath, wrapLines, layoutBlock, textLayerPng };

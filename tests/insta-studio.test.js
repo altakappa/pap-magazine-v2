@@ -295,6 +295,89 @@ console.log('\n[11] 원본 레이아웃(PSD) 수치를 실제로 재현한다');
   t('스크림 세기가 추정값임을 밝혀 둔다', /세기는 PSD 의 그라디언트 레이어를 꺼내지 못해/.test(R('api/_lib/brandLayout.js')));
 }
 
+console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
+{
+  /* 2026-12-08 — 템플릿의 본질은 사진+로고가 아니라 글자 배치다.
+     PSD 글자 레이어의 bbox 에서 크기·행간·기준선을 역산했다:
+       PAP  국문 Pretendard-SemiBold 80px/행간 86/자간 0   · 영문 Inter-LightItalic 42/50/−40
+       페퍼릿 국문 90px/행간 97.4
+     영문 42/−40 은 셀럽 썸네일(이전 세대 템플릿)과 같은 값으로 수렴했다 —
+     서로 다른 두 경로에서 같은 숫자가 나왔다는 게 역산이 맞다는 방증이다. */
+  const TL = require(path.join(ROOT, 'api/_lib/textLayer.js'));
+
+  console.log('  · 재는 법');
+  const ko = TL.loadFont('ko');
+  const mKo = TL.measureWith(ko, 80, 0);
+  t('국문 80px 폭이 PSD bbox 와 맞는다 (814)', Math.abs(mKo('파리에서 주목해야 할 것들') - 814) < 6,
+    mKo('파리에서 주목해야 할 것들').toFixed(1));
+  const en = TL.loadFont('en');
+  const mEn = TL.measureWith(en, 42, -40 / 1000 * 42);
+  t('영문 42px·자간 −40 폭이 PSD bbox 와 맞는다 (685)',
+    Math.abs(mEn('Up close it is pixels. A few paces back') - 685) < 6,
+    mEn('Up close it is pixels. A few paces back').toFixed(1));
+
+  console.log('  · 줄바꿈');
+  t('직접 넣은 줄바꿈을 지킨다',
+    JSON.stringify(TL.wrapLines('이번 주,\n파리에서 주목해야 할 것들', 864, mKo, 2))
+      === JSON.stringify(['이번 주,', '파리에서 주목해야 할 것들']));
+  const over = TL.wrapLines('이번 주 파리에서 주목해야 할 것들 그리고 더 많은 이야기가 아주 길게 이어집니다', 864, mKo, 2);
+  t('넘치면 두 줄로 자른다', over.length === 2, JSON.stringify(over));
+  t('넘친 건 …로 마감한다', /…$/.test(over[1]), over[1]);
+  t('빈 글자는 빈 줄', TL.wrapLines('', 864, mKo, 2).length === 0);
+  t('모두 들어가면 …를 붙이지 않는다',
+    !/…/.test(TL.wrapLines('짧은 제목', 864, mKo, 2).join('')));
+
+  console.log('  · 조판 수치 (1080 기준으로 되돌려 PSD 와 대조)');
+  const o = BL.resolveStudioOpts({ brand: 'pap', aspect: '4:5', media: 'video', textEnabled: true,
+    text: { ko: '이번 주,\n파리에서 주목해야 할 것들', en: 'Up close it is pixels.' } });
+  t('글자를 켜야 켜진다', o.text.enabled === true
+    && BL.resolveStudioOpts({ brand: 'pap' }).text.enabled === false);
+  const blk = {}; o.text.blocks.forEach((b) => { blk[b.key] = b; });
+  const WANT = { ko: { px: 80, lead: 86, baseline: 842.7 }, en: { px: 42, lead: 50, baseline: 989.0 } };
+  for (const k of Object.keys(WANT)) {
+    for (const f of Object.keys(WANT[k])) {
+      t('PAP ' + k + ' ' + f + ' = ' + WANT[k][f], Math.abs(blk[k][f] - WANT[k][f]) < 0.6,
+        blk[k][f].toFixed(2));
+    }
+    t('PAP ' + k + ' 왼쪽 x = 90', Math.abs(blk[k].x - 90) < 0.6, blk[k].x.toFixed(2));
+  }
+  t('영문 자간은 −40 (PSD 1/1000 em)', blk.en.trackEm === -40);
+  const pep = BL.resolveStudioOpts({ brand: 'pepperit', aspect: '3:4', media: 'video', textEnabled: true, text: { ko: '제니가 수키면\n무조건 탑승이지' } });
+  t('페퍼릿 국문 90px', Math.abs(pep.text.blocks[0].px - 90) < 0.6, pep.text.blocks[0].px.toFixed(2));
+  t('페퍼릿 왼쪽 x = 82', Math.abs(pep.text.blocks[0].x - 82) < 0.6, pep.text.blocks[0].x.toFixed(2));
+  t('페퍼릿은 영문 블록이 없다', pep.text.blocks.length === 1);
+
+  console.log('  · 판형이 바뀌어도 로고와의 거리가 유지된다');
+  {
+    /* 기준선을 H 비율로 적으면 9:16 에서 글자가 로고 쪽으로 쏠린다.
+       그래서 아래에서부터 폭(W) 비율로 잰다. */
+    const a = BL.resolveStudioOpts({ brand: 'pap', aspect: '4:5', media: 'video', textEnabled: true, text: { ko: 'x' } });
+    const b = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', textEnabled: true, text: { ko: 'x' } });
+    const fromBottom = (o2) => o2.H - o2.text.blocks[0].baseline;
+    t('4:5 와 9:16 의 아래 거리가 같다', Math.abs(fromBottom(a) - fromBottom(b)) < 0.6,
+      fromBottom(a).toFixed(1) + ' vs ' + fromBottom(b).toFixed(1));
+  }
+
+  console.log('  · 배선');
+  const TLSRC = R('api/_lib/textLayer.js');
+  t('글자를 벡터 path 로 바꾼다 (서버리스에 폰트가 없다)',
+    /opentype/.test(TLSRC) && /toPathData/.test(TLSRC));
+  t('왜 그런지 주석에 있다', /글자 픽셀 0개/.test(TLSRC));
+  t('재는 법·그리는 법이 한 벌이다 (celebThumb 과 공유)',
+    /require\('\.\/textLayer'\)/.test(R('api/_lib/celebThumb.js'))
+    && !/function measureWith/.test(R('api/_lib/celebThumb.js')));
+  t('렌더가 글자 레이어를 만든다', /textLayerPng\(\{ W: opts\.W, H: opts\.H, blocks: opts\.text\.blocks \}\)/.test(RENDER));
+  t('순서는 사진 → 스크림 → 글자 → 로고',
+    COMP.indexOf('o.textPng') > COMP.indexOf('const scrim = await _scrimLayer')
+    && COMP.indexOf('o.textPng') < COMP.indexOf('const logoLayer = await _logoLayer'));
+  const TP = R('api/admin/studio/text-preview.js');
+  t('미리보기 글자도 서버가 그린다', /textLayerPng/.test(TP) && /requireAdmin/.test(TP));
+  t('화면이 그 엔드포인트를 쓴다', /\/api\/admin\/studio\/text-preview/.test(UI));
+  t('화면에 폰트 파일을 두지 않는다', !/\.otf|\.woff/.test(UI));
+  t('늦게 온 미리보기가 최신 것을 덮지 않는다', /my !== textSeq/.test(UI));
+  t('왜 서버가 그리는지 주석에 있다', /줄바꿈이 \*\*서버와 달라지는/.test(TP));
+}
+
   console.log('\npassed: ' + pass + '   failed: ' + fail);
   if (fail) { console.log('❌ insta-studio tests FAILED'); process.exit(1); }
   console.log('✅ insta-studio tests passed');

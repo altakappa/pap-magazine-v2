@@ -199,6 +199,7 @@ async function logoOverlayPng(logoRaw, o) {
   const layers = [];
   const scrim = await _scrimLayer(L, o);
   if (scrim) layers.push(scrim);
+  if (o.textPng && o.textPng.length) layers.push({ input: o.textPng, left: 0, top: 0 });
   const layer = await _logoLayer(logoRaw, L, o);
   if (layer) layers.push(layer);
   let base = sharp({ create: { width: L.W, height: L.H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
@@ -225,9 +226,12 @@ async function _composeBase(raw, logoRaw, o) {
       left: L.left, top: L.top,
     });
   }
-  /* 순서: 사진 → 스크림 → 로고. 로고가 스크림 위에 와야 읽힌다. */
+  /* 순서: 사진 → 스크림 → 글자 → 로고.
+     원본 PSD 의 로고 레이어 이름이 '로고레이어 최상단 유지' 다 — 로고가 가장
+     위라는 뜻이고, 글자는 그 아래·스크림 위에 온다. */
   const scrim = await _scrimLayer(L, o);
   if (scrim) layers.push(scrim);
+  if (o.textPng && o.textPng.length) layers.push({ input: o.textPng, left: 0, top: 0 });
   const logoLayer = await _logoLayer(logoRaw, L, o);
   if (logoLayer) layers.push(logoLayer);
   let base = sharp({ create: { width: L.W, height: L.H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
