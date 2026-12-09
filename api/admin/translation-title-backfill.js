@@ -36,7 +36,7 @@
 
 'use strict';
 
-const { claudeModel } = require('../_lib/claudeModel');
+const { claudeModel, toolCallParams, toolInput } = require('../_lib/claudeModel');
 const { supabaseAdmin } = require('../_lib/supabase');
 const { requireAdmin } = require('../_lib/auth');
 const { reportAiFailure } = require('../_lib/aiCreditWatch');
@@ -119,8 +119,7 @@ async function generateTitle(row) {
     body: JSON.stringify({
       model: claudeModel(process.env.TRANSLATION_TITLE_MODEL),
       max_tokens: 700,
-      tools: [TOOL],
-      tool_choice: { type: 'tool', name: 'emit_short_title' },
+      ...toolCallParams(TOOL),   // 2026-12-09 강제 tool_choice 는 현재 모델에서 400
       messages: [{ role: 'user', content: buildPrompt(row) }],
     }),
     signal: AbortSignal.timeout(60000),
@@ -131,9 +130,9 @@ async function generateTitle(row) {
     throw new Error('AI ' + r.status + ': ' + t.slice(0, 200));
   }
   const j = await r.json();
-  const block = (j.content || []).find(c => c.type === 'tool_use');
-  if (!block || !block.input) throw new Error('도구 응답 없음');
-  return block.input;
+  const input = toolInput(j, TOOL.name);
+  if (!input) throw new Error('도구 응답 없음');
+  return input;
 }
 
 /* 초안이 규칙을 지켰는지. 자동 폐기하지 않고 사람에게 ⚠ 로 보여 준다 —

@@ -16,7 +16,7 @@
  * 소비자: frontend/naver-blog.html (관리자 도구 페이지)
  */
 
-const { claudeModel } = require('../_lib/claudeModel');
+const { claudeModel, toolCallParams, toolInput } = require('../_lib/claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('../_lib/stripHtml');
 const { reportAiFailure } = require('../_lib/aiCreditWatch');   // AI 장애 알림 (2026-07-30)
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -140,8 +140,7 @@ async function requestDraft(prompt, maxTokens, label) {
     body: JSON.stringify({
       model,
       max_tokens: maxTokens,
-      tools: [DRAFT_TOOL],
-      tool_choice: { type: 'tool', name: DRAFT_TOOL.name },
+      ...toolCallParams(DRAFT_TOOL),   // 2026-12-09 강제 tool_choice 는 현재 모델에서 400
       messages: [{ role: 'user', content: prompt }],
     }),
     signal: AbortSignal.timeout(90000),
@@ -155,8 +154,8 @@ async function requestDraft(prompt, maxTokens, label) {
   const parts = Array.isArray(j.content) ? j.content : [];
 
   // ① 구조화 출력 — 정상 경로. 따옴표로 깨질 수 없다.
-  const tu = parts.find(c => c && c.type === 'tool_use' && c.name === DRAFT_TOOL.name);
-  if (tu && tu.input && tu.input.title && tu.input.body_html) return tu.input;
+  const ti = toolInput(j, DRAFT_TOOL.name);
+  if (ti && ti.title && ti.body_html) return ti;
 
   // ② 텍스트로 왔을 때 — 예전 경로 + 건져내기
   const text = parts.filter(c => c && c.type === 'text').map(c => c.text || '').join('');

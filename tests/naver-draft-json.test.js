@@ -66,9 +66,12 @@ async function run() {
   stubClaude([{ type: 'tool_use', name: 'emit_draft', input: { title: '제목', body_html: '<p>본문</p>', tags: ['a'] } }]);
   const d1 = await _requestDraft('프롬프트', 2500, 'test');
   t('요청에 tools 가 실린다', !!(lastBody.tools && lastBody.tools[0]), lastBody && Object.keys(lastBody));
-  t('도구 사용을 강제한다 (tool_choice)',
-    lastBody.tool_choice && lastBody.tool_choice.type === 'tool'
-    && lastBody.tool_choice.name === 'emit_draft', lastBody.tool_choice);
+  /* 2026-12-09 바꿈: 현재 모델은 tool_choice type 'tool'/'any' 를 400 으로 거절한다
+     (naver-draft-sweep 이 4시간마다 실패). auto + system 지시로 도구 사용을 요구한다. */
+  t('도구로 답하라고 요구한다 (auto + system 지시, 강제 tool_choice 금지)',
+    lastBody.tool_choice && lastBody.tool_choice.type === 'auto'
+    && Array.isArray(lastBody.tools) && lastBody.tools[0].name === 'emit_draft'
+    && /calling the `emit_draft` tool/.test(lastBody.system || ''), JSON.stringify(lastBody.tool_choice) + ' ' + lastBody.system);
   /* 2026-08-14 — '정확히 이 셋' → '적어도 이 셋'.
      홈판 전환에서 title_feed / naver_topic / thumb_caption 이 required 에 추가됐다.
      이 하네스가 지키려던 것은 "JSON 문자열 조립을 안 시키고 구조화 출력으로

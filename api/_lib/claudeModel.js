@@ -65,4 +65,50 @@ function claudeBlockTypes(json) {
   return blocks.map((b) => (b && b.type) || '?').join(',');
 }
 
-module.exports = { claudeModel, claudeText, claudeBlockTypes, DEFAULT_CLAUDE_MODEL, RETIRED };
+/**
+ * 도구(구조화 출력) 호출 설정 (2026-12-09 신설).
+ *
+ * 사건: 12/01 claude-sonnet-5-5 로 바꾼 뒤 tool_choice {type:'tool'}·{type:'any'} 를
+ * 보내는 요청이 전부 400 ("tool_choice: type \"tool\" and \"any\" are not supported
+ * for this model"). 네이버 초안 크론이 4시간마다 실패했고, 기사 제목·본문·번역 제목
+ * 백필 3개도 같은 줄을 쓰고 있었다.
+ *
+ * 그래서 강제 대신 auto 로 두고, system 에 "반드시 이 도구로 답하라" 를 적는다.
+ * 그래도 글자로 답하면 toolInput 이 글자 속 JSON 을 건진다.
+ * tool_choice 를 파일마다 쓰지 말고 이 함수를 쓴다 (tests/claude-tool-choice.test.js 가 지킨다).
+ *
+ * @param {{name:string}} tool
+ * @param {string} [system] 호출부의 system 문구 (있으면 앞에 붙인다)
+ */
+function toolCallParams(tool, system) {
+  const rule = 'Respond ONLY by calling the `' + tool.name + '` tool with every required field filled. '
+    + 'Do not answer in plain text.';
+  return {
+    tools: [tool],
+    tool_choice: { type: 'auto' },
+    system: system ? String(system) + '\n\n' + rule : rule,
+  };
+}
+
+/**
+ * 응답에서 도구 입력을 꺼낸다. 도구 칸이 없으면 글자 칸의 JSON 을 건진다. 못 찾으면 null.
+ * @param {object} json Messages API 응답
+ * @param {string} name 도구 이름
+ */
+function toolInput(json, name) {
+  const blocks = (json && Array.isArray(json.content)) ? json.content : [];
+  const tu = blocks.find((b) => b && b.type === 'tool_use' && (!name || b.name === name))
+    || blocks.find((b) => b && b.type === 'tool_use');
+  if (tu && tu.input && typeof tu.input === 'object') return tu.input;
+  const text = claudeText(json);
+  if (text.indexOf('{') === -1) return null;
+  try {
+    // 정본 파서 (tests/no-duplicate-rules.test.js 규칙). 지연 require — 이 파일은 31곳이 부른다.
+    const v = require('./jsonRepair').parseJsonObject(text, 'toolInput').value;
+    return (v && typeof v === 'object') ? v : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+module.exports = { claudeModel, claudeText, claudeBlockTypes, toolCallParams, toolInput, DEFAULT_CLAUDE_MODEL, RETIRED };

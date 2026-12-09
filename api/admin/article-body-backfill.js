@@ -23,7 +23,7 @@
  *   ?revert=1&id=<article_id>    적용 취소, old_body 로 복원
  */
 
-const { claudeModel } = require('../_lib/claudeModel');
+const { claudeModel, toolCallParams, toolInput } = require('../_lib/claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('../_lib/stripHtml');
 const { reportAiFailure } = require('../_lib/aiCreditWatch');
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -160,8 +160,7 @@ async function generateBody(art) {
     body: JSON.stringify({
       model,
       max_tokens: 5000,
-      tools: [TOOL],
-      tool_choice: { type: 'tool', name: TOOL.name },
+      ...toolCallParams(TOOL),   // 2026-12-09 강제 tool_choice 는 현재 모델에서 400
       messages: [{ role: 'user', content: imgs.concat([{ type: 'text', text: prompt }]) }],
     }),
     signal: AbortSignal.timeout(90000),
@@ -172,13 +171,13 @@ async function generateBody(art) {
     throw new Error('Claude API ' + res.status);
   }
   const j = await res.json();
-  const tu = (Array.isArray(j.content) ? j.content : []).find(c => c && c.type === 'tool_use');
-  if (!tu || !tu.input || !tu.input.body_ko) throw new Error('본문을 얻지 못함');
+  const inp = toolInput(j, TOOL.name);
+  if (!inp || !inp.body_ko) throw new Error('본문을 얻지 못함');
   return {
-    body: String(tu.input.body_ko),
-    added: String(tu.input.added || ''),
-    readsImageText: tu.input.reads_image_text === true,
-    imageText: String(tu.input.image_text || '').slice(0, 500),
+    body: String(inp.body_ko),
+    added: String(inp.added || ''),
+    readsImageText: inp.reads_image_text === true,
+    imageText: String(inp.image_text || '').slice(0, 500),
   };
 }
 

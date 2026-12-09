@@ -84,7 +84,7 @@ console.log('\n=== ④ 읽은 글자는 원문 표기 그대로 ===');
 
 console.log('\n=== ⑤ 신고가 DB 까지 간다 ===');
 {
-  t('true 판정이 엄격하다 (=== true)', /tu\.input\.reads_image_text === true/.test(API),
+  t('true 판정이 엄격하다 (=== true)', /inp\.reads_image_text === true/.test(API),
     '느슨하면 문자열 "false" 가 true 가 된다');
   /* 응답에도 같은 문자열이 있어서, 그것만 보면 저장부를 지워도 통과한다.
      실제로 변이로 확인했다 — 두 줄이 **붙어 있는** 저장 블록을 본다. */
