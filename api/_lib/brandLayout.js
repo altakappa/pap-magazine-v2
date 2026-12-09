@@ -61,9 +61,11 @@ const EXTRA_RANGES = {
      페퍼릿 Main 3:4      knee 55%  peak 50%   0.016
    재는 법: python3 scripts/layout-probe.py <PSD> --scrim */
 const SCRIM_CURVE_P = 1.5;
-function scrimCurve(t, kneePct) {
+/* pow 는 곡선이 얼마나 늦게 짙어지는지다. 피드 템플릿의 Gradient 는 1.5,
+   PAP 릴스 템플릿의 '그림자' 레이어는 0.96(더 일찍 짙어진다). */
+function scrimCurve(t, kneePct, pow) {
   const k = Math.max(1, Math.min(100, Number(kneePct) || 100)) / 100;
-  const u = Math.pow(Math.min(1, Math.max(0, t / k)), SCRIM_CURVE_P);
+  const u = Math.pow(Math.min(1, Math.max(0, t / k)), Number(pow) > 0 ? Number(pow) : 1.5);
   return u * u * (3 - 2 * u);
 }
 
@@ -148,7 +150,9 @@ const BRANDS = {
        직접". 토큰이 생기면 true 로 바꾸고 publish.js 가 브랜드별 자격증명을
        고르게 하면 된다. */
     canPublish: false,
-    igAccount: '@pepperit.magazine',
+    /* 2026-12-09 — '@pepperit.magazine' 로 적어 뒀는데 그런 계정은 없다. 실제 계정을
+       열어 보고서야 알았다. 레포의 다른 41곳은 전부 @pepperitmag 이었다. */
+    igAccount: '@pepperitmag',
   },
 };
 const DEFAULT_BRAND = 'pap';
@@ -189,7 +193,7 @@ const TEXT = {
     ],
   },
   pepperit: {
-    xPct: 7.407,          // 펜 자리 80/1080 — 첫 글자 옆 여백 2px 을 더해 ink 가 PSD 의 x=82 에 온다
+    xPct: 7.314,          // 펜 자리 79/1080 — 첫 글자 옆 여백을 더해 ink 가 PSD 의 x=82 에 온다
     maxWPct: 80,
     align: 'left',
     /* 2026-12-08 — 글꼴을 두 번 고쳤다.
@@ -200,15 +204,78 @@ const TEXT = {
           올렸다. 다시 재니 Paperlogy-7Bold 가 0.0061 — PAP 의 Pretendard(0.0063)
           와 같은 수준의 일치다. 후보에 없는 글꼴은 도구가 맞힐 수 없다.
        크기는 폭으로도(88.55·88.56) 높이로도(89.32·89.22) 89px 로 모이고,
-       그때 남는 자간은 0.4px 로 반올림 수준이라 0 으로 둔다. */
+       그때 남는 자간은 0.4px 로 반올림 수준이라 0 으로 둔다.
+       ③ 2026-12-09 — 89px 로는 오른쪽 변이 7px 안쪽에 왔고, 그걸 "포토샵 커닝"
+          탓으로 적어 뒀었다. 실제로 그려 네 변을 한꺼번에 맞추는 식으로 다시 푸니
+          90.3px · 행간 97.7 에서 네 변이 전부 0px 로 맞는다 — 커닝이 아니라 크기를
+          1px 작게 잡은 것이었다. */
     blocks: [
-      { key: 'ko', font: 'paperlogy', pxPct: 8.241, leadPct: 9.100, trackEm: 0,
-        fromBottomPct: 27.910, maxLines: 2, label: '국문' },
+      { key: 'ko', font: 'paperlogy', pxPct: 8.359, leadPct: 9.045, trackEm: 0,
+        fromBottomPct: 27.817, maxLines: 2, label: '국문' },
     ],
   },
 };
 
 
+
+/* ── 판형(과 매체)마다 자리가 달라지는 템플릿 ─────────────────────────────
+   2026-12-09 — 9:16 을 피드 판형의 숫자 그대로 냈더니 릴스에서 틀렸다.
+   릴스 화면은 위아래를 인스타 UI 가 덮어서, 템플릿이 로고와 제목을 **안쪽으로
+   들여놓는다.** 피드용 숫자를 그대로 쓰면 로고는 맨 위/맨 아래에 붙어 UI 밑에
+   깔린다. 페퍼릿 인스타(@pepperitmag)의 실제 릴스를 재서 확인했다 —
+   로고 위 15.8% · 제목 아래 22.9%, 템플릿과 같고 앱(4.4% · 10.3%)과 달랐다.
+
+   여기 적힌 값은 전부 `outputs_scratch/studio-proof/_solve.js` 방식으로 풀었다:
+   템플릿의 레이어 bbox 를 목표로 두고 실제로 그려 네 변이 맞을 때까지 좁힌다.
+   tests/insta-studio.test.js [18] 이 같은 bbox 로 다시 대조한다.
+
+     페퍼릿 9:16  [Pepperit]Main_9X16_2026.psd  — 로고·제목 자리만 다르다(크기는 3:4 와 같다)
+     PAP 9:16 사진 (릴스) 커버용.psd            — 피드보다 6% 크고 왼쪽 여백이 좁다
+     PAP 9:16 영상 (릴스) 본문용.psd            — 피드보다 7% 작고 사방으로 더 들여놓는다
+
+   PAP 릴스의 그라디언트는 'Gradient' 가 아니라 '그림자' 레이어다: 검정 70%, 위에서
+   28% 지점부터. ⚠️ 이 레이어는 가운데가 가장자리보다 옅다(같은 높이에서 0.55 대
+   0.70). 우리는 가로로 균일한 띠만 그리므로 **행 평균**에 맞췄다 — 가운데는
+   원본보다 조금 짙고 가장자리는 조금 옅다.
+
+   매체를 가리는 이유: 9:16 사진은 릴스 커버·스토리로, 9:16 영상은 릴스 본문으로
+   올라간다. 템플릿이 둘을 따로 두었으니 앱도 따로 쓴다. */
+const LAYOUTS = {
+  pap: {
+    '9:16': {
+      image: {
+        logoPct: 15.92, padPct: 13.39,
+        scrimPct: 71.8, scrimAlpha: 70, scrimKnee: 62, scrimPow: 0.96,
+        text: { xPct: 5.556, maxWPct: 86, blocks: {
+          ko: { pxPct: 7.881, leadPct: 8.472, fromBottomPct: 72.526 },
+          en: { pxPct: 4.139, leadPct: 4.928, fromBottomPct: 58.060 },
+        } },
+      },
+      video: {
+        logoPct: 13.18, padPct: 18.02,
+        scrimPct: 71.8, scrimAlpha: 70, scrimKnee: 62, scrimPow: 0.96,
+        text: { xPct: 10.926, maxWPct: 78, blocks: {
+          ko: { pxPct: 6.915, leadPct: 7.619, fromBottomPct: 74.470 },
+          en: { pxPct: 3.639, leadPct: 4.332, fromBottomPct: 61.763 },
+        } },
+      },
+    },
+  },
+  pepperit: {
+    '9:16': {
+      all: {
+        padPct: 15.78, scrimPct: 54.2,
+        text: { xPct: 7.407, blocks: { ko: { leadPct: 8.953, fromBottomPct: 50.132 } } },
+      },
+    },
+  },
+};
+
+/** 그 브랜드·판형·매체에만 해당하는 값. 없으면 빈 객체(브랜드 기본값을 쓴다). */
+function layoutFor(brandKey, aspect, media) {
+  const byAspect = (LAYOUTS[brandKey] || {})[aspect] || {};
+  return { ...(byAspect.all || {}), ...(byAspect[media === 'video' ? 'video' : 'image'] || {}) };
+}
 
 /* 브랜드 기본 판형 — 페퍼릿 현행 메인은 3:4 다. */
 const BRAND_ASPECT = { pap: '4:5', pepperit: '3:4' };
@@ -229,6 +296,8 @@ function listBrands() {
         pct: b.logoVariants[v].pct, padPct: b.logoVariants[v].padPct,
       })),
       defaults: { ...b.defaults },
+      /* 판형·매체별 자리 — 화면이 판형을 바꿀 때 슬라이더를 이 값으로 옮긴다. */
+      layouts: JSON.parse(JSON.stringify(LAYOUTS[k] || {})),
       text: TEXT[k] ? JSON.parse(JSON.stringify(TEXT[k])) : null,
     };
   });
@@ -286,6 +355,8 @@ function resolveStudioOpts(input) {
   const A = ASPECTS[aspect];
   const d = b.defaults;
   const variant = pickVariant(brandKey, i.logoVariant);
+  const ov = layoutFor(brandKey, aspect, media);
+  const dflt = (key, fallback) => (typeof ov[key] === 'number' ? ov[key] : fallback);
 
   return {
     brand: brandKey,
@@ -296,19 +367,20 @@ function resolveStudioOpts(input) {
     W: media === 'video' ? A.videoW : A.W,
     H: media === 'video' ? A.videoH : A.H,
     /* 로고 폭의 기본값은 변형이 정한다(파일 여백 차이 때문). */
-    logoPct:    clamp(i.logoPct,    NUM_RANGES.logoPct,   variant.pct),
-    padPct:     clamp(i.padPct,     NUM_RANGES.padPct,    variant.padPct),
+    logoPct:    clamp(i.logoPct,    NUM_RANGES.logoPct,   dflt('logoPct', variant.pct)),
+    padPct:     clamp(i.padPct,     NUM_RANGES.padPct,    dflt('padPct', variant.padPct)),
     padXPct:    clamp(i.padXPct,    EXTRA_RANGES.padXPct, d.padXPct),
     imgScale:   clamp(i.imgScale,   NUM_RANGES.imgScale,  d.imgScale),
     offsetX:    clamp(i.offsetX,    NUM_RANGES.offsetX,   d.offsetX),
     offsetY:    clamp(i.offsetY,    NUM_RANGES.offsetY,   d.offsetY),
     logoAlpha:  clamp(i.logoAlpha,  NUM_RANGES.logoAlpha, d.logoAlpha),
-    scrimPct:   clamp(i.scrimPct,   EXTRA_RANGES.scrimPct,   d.scrimPct),
-    scrimAlpha: clamp(i.scrimAlpha, EXTRA_RANGES.scrimAlpha, d.scrimAlpha),
+    scrimPct:   clamp(i.scrimPct,   EXTRA_RANGES.scrimPct,   dflt('scrimPct', d.scrimPct)),
+    scrimAlpha: clamp(i.scrimAlpha, EXTRA_RANGES.scrimAlpha, dflt('scrimAlpha', d.scrimAlpha)),
     /* 무릎은 화면에서 받지 않는다 — 템플릿의 모양이지 편집자가 고를 값이 아니다. */
-    scrimKnee:  clamp(d.scrimKnee,  EXTRA_RANGES.scrimKnee,  100),
+    scrimKnee:  clamp(dflt('scrimKnee', d.scrimKnee),  EXTRA_RANGES.scrimKnee,  100),
+    scrimPow:   dflt('scrimPow', SCRIM_CURVE_P),
     logoEnabled: i.logoEnabled === false ? false : true,
-    text: resolveText(brandKey, i, media === 'video' ? A.videoW : A.W, media === 'video' ? A.videoH : A.H),
+    text: resolveText(brandKey, i, media === 'video' ? A.videoW : A.W, media === 'video' ? A.videoH : A.H, ov.text),
   };
 }
 
@@ -319,8 +391,16 @@ function resolveStudioOpts(input) {
  *
  * @returns {{enabled:boolean, align:string, blocks:Array}}
  */
-function resolveText(brandKey, i, W, H) {
-  const spec = TEXT[brandKey];
+function resolveText(brandKey, i, W, H, ovText) {
+  const base = TEXT[brandKey];
+  /* 판형별 덮어쓰기(LAYOUTS)를 얹는다 — 없는 값은 브랜드 기본 조판 그대로. */
+  const o = (ovText && typeof ovText === 'object') ? ovText : {};
+  const spec = base && {
+    ...base,
+    xPct: typeof o.xPct === 'number' ? o.xPct : base.xPct,
+    maxWPct: typeof o.maxWPct === 'number' ? o.maxWPct : base.maxWPct,
+    blocks: base.blocks.map((b) => ({ ...b, ...((o.blocks || {})[b.key] || {}) })),
+  };
   const on = !!(i && i.textEnabled) && !!spec;
   const align = (i && i.textAlign === 'center') ? 'center' : ((spec && spec.align) || 'left');
   if (!spec) return { enabled: false, align, blocks: [] };
@@ -351,5 +431,5 @@ module.exports = {
   DEFAULT_BRAND, DEFAULT_ASPECT,
   TEXT,
   listBrands, listAspects, getBrand, canPublish, logoUrl, pickVariant, resolveStudioOpts, resolveText,
-  scrimCurve, SCRIM_CURVE_P,
+  scrimCurve, SCRIM_CURVE_P, LAYOUTS, layoutFor,
 };

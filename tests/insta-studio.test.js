@@ -160,7 +160,7 @@ async function main() {
       /\/-left\$\/\.test\(a\) \? Math\.round\(W\*\(o\.padXPct\/100\)\)/.test(UI)
       && /\/\^top\/\.test\(a\)\s+\? Math\.round\(H\*\(o\.padPct\/100\)\)\s+: Math\.round\(H-lh-H\*\(o\.padPct\/100\)\)/.test(UI));
     /* 종전 2차(t²) 램프는 실측 곡선으로 바뀌었다 — 값 대조는 [14] 가 한다. */
-    t('화면 스크림도 서버와 같은 곡선 함수를 쓴다', /peak\*scrimCurve\(t, o\.scrimKnee\)/.test(UI) && /peak \* scrimCurve\(t, o\.scrimKnee\)/.test(COMP));
+    t('화면 스크림도 서버와 같은 곡선 함수를 쓴다', /peak\*scrimCurve\(t, o\.scrimKnee, o\.scrimPow\)/.test(UI) && /peak \* scrimCurve\(t, o\.scrimKnee, o\.scrimPow\)/.test(COMP));
     t('왜 같아야 하는지 주석이 있다', /미리보기와 결과물이 다르다/.test(UI));
   }
 
@@ -382,8 +382,10 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
      Pretendard-SemiBold 0.138. 크기는 폭으로도 높이로도 89px 로 모인다. */
   t('페퍼릿 글꼴은 Paperlogy-7Bold', pep.text.blocks[0].font === 'paperlogy', pep.text.blocks[0].font);
   t('PAP 글꼴은 Pretendard-SemiBold (획밀도차 0.0063)', blk.ko.font === 'ko');
-  t('페퍼릿 국문 89px', Math.abs(pep.text.blocks[0].px - 89) < 0.6, pep.text.blocks[0].px.toFixed(2));
-  t('페퍼릿 기준선 = 1138.6', Math.abs(pep.text.blocks[0].baseline - 1138.6) < 0.8, pep.text.blocks[0].baseline.toFixed(1));
+  /* 2026-12-09 — 89px 는 오른쪽 변이 7px 모자랐다. 네 변을 한꺼번에 맞춰 다시 푸니
+     90.3px 였다([18] 이 실제로 그려서 ±2px 를 확인한다). */
+  t('페퍼릿 국문 90.3px', Math.abs(pep.text.blocks[0].px - 90.28) < 0.6, pep.text.blocks[0].px.toFixed(2));
+  t('페퍼릿 기준선 = 1139.6', Math.abs(pep.text.blocks[0].baseline - 1139.6) < 0.8, pep.text.blocks[0].baseline.toFixed(1));
   {
     const TLf = require(path.join(ROOT, 'api/_lib/textLayer.js'));
     const mPep = TLf.measureWith(TLf.loadFont('paperlogy'), 89, 0);
@@ -401,7 +403,7 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
     t('시험판(Trial) 폰트를 번들에 넣지 않는다',
       fs.readdirSync(path.join(ROOT, 'api/_assets/fonts')).every((f) => !/trial/i.test(f)));
   }
-  t('페퍼릿 펜 자리 x = 80 (ink 는 82)', Math.abs(pep.text.blocks[0].x - 80) < 0.6, pep.text.blocks[0].x.toFixed(2));
+  t('페퍼릿 펜 자리 x = 79 (ink 는 82)', Math.abs(pep.text.blocks[0].x - 79) < 0.6, pep.text.blocks[0].x.toFixed(2));
   t('페퍼릿은 영문 블록이 없다', pep.text.blocks.length === 1);
 
   console.log('  · 판형이 바뀌어도 로고와의 거리가 유지된다');
@@ -409,9 +411,11 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
     /* 기준선을 H 비율로 적으면 9:16 에서 글자가 로고 쪽으로 쏠린다.
        그래서 아래에서부터 폭(W) 비율로 잰다. */
     const a = BL.resolveStudioOpts({ brand: 'pap', aspect: '4:5', media: 'video', textEnabled: true, text: { ko: 'x' } });
-    const b = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', textEnabled: true, text: { ko: 'x' } });
+    /* 9:16 은 빠진다 — 릴스 템플릿은 자리가 따로 있다(LAYOUTS, [18]). 템플릿이 없는
+       판형(1:1)은 여전히 이 규칙으로 4:5 의 자리를 물려받는다. */
+    const b = BL.resolveStudioOpts({ brand: 'pap', aspect: '1:1', media: 'video', textEnabled: true, text: { ko: 'x' } });
     const fromBottom = (o2) => o2.H - o2.text.blocks[0].baseline;
-    t('4:5 와 9:16 의 아래 거리가 같다', Math.abs(fromBottom(a) - fromBottom(b)) < 0.6,
+    t('4:5 와 1:1 의 아래 거리가 같다', Math.abs(fromBottom(a) - fromBottom(b)) < 0.6,
       fromBottom(a).toFixed(1) + ' vs ' + fromBottom(b).toFixed(1));
   }
 
@@ -476,9 +480,9 @@ console.log('\n[13] 글자를 실제로 그려 원본 글자 레이어 bbox 와 
   const pp = BL.resolveStudioOpts({ brand: 'pepperit', aspect: '3:4', media: 'video', textEnabled: true,
     text: { ko: '제니가 수키면\n무조건 탑승이지' } });
   const bp = await inkBox(pp.text.blocks, pp.W, pp.H);
-  /* 오른쪽 변만 여유 9px — 포토샵은 커닝을 먹이고 opentype.js 는 못 먹인다(GPOS 미노출). */
-  t('페퍼릿 ink = PSD [82,1065,648,1242] (왼·위·아래 ±2, 오른쪽 ±9)',
-    near(bp, [82, 1065, 648, 1242], [2, 2, 9, 2]), JSON.stringify(bp));
+  /* 예전엔 오른쪽 변만 9px 을 봐줬다("포토샵 커닝 탓"). 크기를 다시 푸니 네 변이 다 맞는다. */
+  t('페퍼릿 ink = PSD [82,1065,648,1242] ±2px',
+    near(bp, [82, 1065, 648, 1242], [2, 2, 2, 2]), JSON.stringify(bp));
 }
 
 console.log('\n[14] 스크림 — PSD 의 Gradient 레이어 알파를 실제로 재현한다');
@@ -516,21 +520,21 @@ console.log('\n[14] 스크림 — PSD 의 Gradient 레이어 알파를 실제로
   t('무릎은 화면에서 받지 않는다 (템플릿의 모양이다)',
     BL.resolveStudioOpts({ brand: 'pap', scrimKnee: 5 }).scrimKnee === 63);
   t('엔진이 곡선을 brandLayout 한 곳에서 가져온다',
-    /scrimCurve\(t, o\.scrimKnee\)/.test(COMP) && !/peak \* t \* t/.test(COMP));
+    /scrimCurve\(t, o\.scrimKnee, o\.scrimPow\)/.test(COMP) && !/peak \* t \* t/.test(COMP));
 
   /* 미리보기 = 서버. 화면의 함수를 꺼내 서버 함수와 **숫자로** 대조한다 —
      문자열이 닮았는지가 아니라 값이 같은지를 본다. */
-  const m = UI.match(/function scrimCurve\(t, kneePct\)\{[\s\S]*?\n\}/);
+  const m = UI.match(/function scrimCurve\(t, kneePct, pow\)\{[\s\S]*?\n\}/);
   t('화면에 scrimCurve 가 있다', !!m);
   if (m) {
     const clientCurve = new Function(m[0] + '; return scrimCurve;')();
     let maxd = 0;
     for (const knee of [undefined, 0, 1, 30, 55, 63, 100, 500]) {
-      for (let i = 0; i <= 200; i++) maxd = Math.max(maxd, Math.abs(clientCurve(i / 200, knee) - BL.scrimCurve(i / 200, knee)));
+      for (const pow of [undefined, 0, 0.96, 1.5, 3]) for (let i = 0; i <= 200; i++) maxd = Math.max(maxd, Math.abs(clientCurve(i / 200, knee, pow) - BL.scrimCurve(i / 200, knee, pow)));
     }
     t('화면과 서버의 곡선 값이 같다', maxd === 0, '최대 차이 ' + maxd);
   }
-  t('화면이 브랜드의 무릎을 쓴다', /scrimKnee:d\.scrimKnee/.test(UI) && /scrimCurve\(t, o\.scrimKnee\)/.test(UI));
+  t('화면이 브랜드의 무릎을 쓴다', /scrimKnee:d\.scrimKnee/.test(UI) && /scrimCurve\(t, o\.scrimKnee, o\.scrimPow\)/.test(UI));
   t('설정 응답에 무릎이 실려 간다',
     BL.listBrands().every((b) => typeof b.defaults.scrimKnee === 'number'));
   t('재는 도구가 레포에 있다 (--scrim)', /--scrim/.test(R('scripts/layout-probe.py')) && /def probe_scrim/.test(R('scripts/layout-probe.py')));
@@ -670,6 +674,158 @@ console.log('\n[17] 임시 파일 정리 — 우리가 지은 이름만, 기한�
     delete require.cache[cronPath];
     Object.keys(old).forEach((p) => { if (old[p]) require.cache[p] = old[p]; else delete require.cache[p]; });
   }
+}
+
+console.log('\n[18] 9:16 — 릴스 템플릿의 자리를 실제로 그려 대조한다');
+{
+  const sharp = require('sharp');
+  const IC = require(path.join(ROOT, 'api/_lib/instaComposite.js'));
+  const { textLayerPng } = require(path.join(ROOT, 'api/_lib/textLayer.js'));
+  /* 알파가 thr 를 넘는 픽셀의 bbox 를 1080 폭 기준으로 돌려준다(사진은 2160 으로 굽는다). */
+  async function box(png, thr) {
+    const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+      if (data[(y * info.width + x) * 4 + 3] > thr) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    const k = 1080 / info.width;
+    return [x0 * k, y0 * k, (x1 + 1) * k, (y1 + 1) * k].map((v) => Math.round(v));
+  }
+  const near = (got, want, tol) => got.every((v, i) => Math.abs(v - want[i]) <= tol[i]);
+  const KO = '이번 주,\n파리에서 주목해야 할 것들', EN = 'Up close it is pixels. A few paces back\nit is a photograph.';
+  const PEP = '제니가 수키면\n무조건 탑승이지';
+
+  /* 목표 bbox = `scripts/layout-probe.py <PSD> --layers` 가 읽은 레이어 좌표 (1080×1920) */
+  const CASES = [
+    { label: '페퍼릿 9:16 · [Pepperit]Main_9X16_2026', in: { brand: 'pepperit', aspect: '9:16', media: 'video' },
+      logoFile: 'frontend/pepperit-mark-pink.png', logo: [69, 303, 313, 376], logoTol: [2, 2, 2, 2],
+      text: { ko: [PEP, [83, 1304, 649, 1480]] } },
+    { label: 'PAP 9:16 사진 · (릴스) 커버용', in: { brand: 'pap', aspect: '9:16', media: 'image' },
+      logoFile: 'frontend/pap-logo-white.png', logo: [465, 1531, 615, 1623], logoTol: [2, 2, 2, 2],
+      text: { ko: [KO, [62, 1069, 927, 1236]], en: [EN, [62, 1259, 789, 1356]] } },
+    /* 본문용 템플릿은 로고가 정중앙에서 3px 오른쪽에 있다(cx 50.28%). 우리는 정중앙에 둔다. */
+    { label: 'PAP 9:16 영상 · (릴스) 본문용', in: { brand: 'pap', aspect: '9:16', media: 'video' },
+      logoFile: 'frontend/pap-logo-white.png', logo: [481, 1465, 605, 1541], logoTol: [4, 2, 4, 2],
+      text: { ko: [KO, [120, 1056, 879, 1204]], en: [EN, [120, 1223, 759, 1308]] } },
+  ];
+  for (const c of CASES) {
+    const text = {}; Object.keys(c.text).forEach((k) => { text[k] = c.text[k][0]; });
+    const o = BL.resolveStudioOpts({ ...c.in, textEnabled: true, text, scrimPct: 0, logoAlpha: 100 });
+    const lb = await box(await IC.logoOverlayPng(fs.readFileSync(path.join(ROOT, c.logoFile)), { ...o, text: { enabled: false, blocks: [] } }), 40);
+    t(c.label + ' · 로고 = 템플릿 ' + JSON.stringify(c.logo), near(lb, c.logo, c.logoTol), JSON.stringify(lb));
+    for (const k of Object.keys(c.text)) {
+      const tb = await box(await textLayerPng({ W: o.W, H: o.H, blocks: o.text.blocks.filter((b) => b.key === k) }), 128);
+      t(c.label + ' · ' + k + ' 글자 = 템플릿 ' + JSON.stringify(c.text[k][1]) + ' ±2px', near(tb, c.text[k][1], [2, 2, 2, 2]), JSON.stringify(tb));
+    }
+  }
+
+  /* 페퍼릿 3:4 도 같은 방법으로 다시 풀었다 — 오른쪽 변 7px 은 커닝이 아니라 크기였다. */
+  {
+    const o = BL.resolveStudioOpts({ brand: 'pepperit', aspect: '3:4', media: 'video', textEnabled: true, text: { ko: PEP } });
+    const tb = await box(await textLayerPng({ W: o.W, H: o.H, blocks: o.text.blocks }), 128);
+    t('페퍼릿 3:4 글자가 네 변 모두 ±2px 로 맞는다', near(tb, [82, 1065, 648, 1242], [2, 2, 2, 2]), JSON.stringify(tb));
+  }
+
+  /* 피드 판형은 건드리지 않았다 */
+  {
+    const a = BL.resolveStudioOpts({ brand: 'pap', aspect: '4:5', media: 'image' });
+    const b = BL.resolveStudioOpts({ brand: 'pepperit', aspect: '3:4', media: 'image' });
+    t('피드 판형의 자리는 그대로다', a.logoPct === 15 && a.padPct === 1 && a.scrimPct === 63.9 && a.scrimPow === 1.5
+      && b.logoPct === 22.6 && b.padPct === 4.4 && b.scrimPct === 55.5, JSON.stringify([a.logoPct, a.padPct, b.padPct]));
+    t('릴스에서는 로고가 인스타 UI 밖으로 들어온다',
+      BL.resolveStudioOpts({ brand: 'pepperit', aspect: '9:16' }).padPct > 12
+      && BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video' }).padPct > 12
+      && BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image' }).padPct > 12);
+    t('PAP 9:16 은 사진(커버)과 영상(본문)의 자리가 다르다',
+      BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image' }).logoPct
+      !== BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video' }).logoPct);
+    t('사람이 보낸 값은 그대로 존중한다',
+      BL.resolveStudioOpts({ brand: 'pepperit', aspect: '9:16', padPct: 3 }).padPct === 3);
+  }
+
+  /* PAP 릴스의 '그림자' 레이어 — 행 평균 알파. 이 레이어는 가운데가 가장자리보다
+     옅어서(가로 편차 최대 0.07) 균일한 띠로는 ±0.03 까지만 맞는다. */
+  {
+    const o = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', logoEnabled: false });
+    const { data, info } = await sharp(await IC.logoOverlayPng(null, o)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const at = (pct) => data[(Math.round(info.height * pct / 100) * info.width + 540) * 4 + 3] / 255;
+    const PTS = [[40, 0.122], [48, 0.301], [55, 0.490], [60, 0.574], [65, 0.637], [70, 0.682], [75, 0.702], [90, 0.702], [99, 0.702]];
+    let worst = 0, where = '';
+    for (const [p, want] of PTS) { const d = Math.abs(at(p) - want); if (d > worst) { worst = d; where = p + '% → ' + at(p).toFixed(3) + ' (원본 ' + want + ')'; } }
+    t('PAP 릴스 그림자 알파가 원본 행 평균과 ±0.03 안이다', worst <= 0.03, '최대 차이 ' + worst.toFixed(4) + ' @ ' + where);
+    t('PAP 릴스 그림자는 위에서 28% 부터다', at(26) === 0 && at(32) > 0, at(26) + ' / ' + at(32));
+  }
+
+  /* 화면 = 서버. 화면의 applyLayout 을 꺼내 모든 브랜드·판형·매체에서 서버 기본값과 대조한다. */
+  {
+    const m = UI.match(/function layoutOv\(\)\{[\s\S]*?\n\}\nfunction applyLayout\(\)\{[\s\S]*?\n\}/);
+    t('화면에 layoutOv · applyLayout 이 있다', !!m);
+    if (m) {
+      const run = new Function('B', 'aspect', 'media', 'variantKey',
+        'var opts = {}; function brand(){ return B; } function variantOf(){ return B.logoVariants.filter(function(v){ return v.key === variantKey; })[0]; }\n'
+        + m[0] + '\napplyLayout(); return opts;');
+      const bad = [];
+      for (const B of BL.listBrands()) for (const a of BL.listAspects()) for (const media of ['image', 'video']) for (const v of B.logoVariants) {
+        const s = BL.resolveStudioOpts({ brand: B.key, aspect: a.key, media, logoVariant: v.key });
+        const c = run(B, a.key, media, v.key);
+        for (const k of ['logoPct', 'padPct', 'scrimPct', 'scrimAlpha', 'scrimKnee', 'scrimPow']) {
+          if (c[k] !== s[k]) bad.push([B.key, a.key, media, v.key, k, c[k], s[k]].join(' '));
+        }
+      }
+      t('화면의 기본 자리가 서버와 같다 (브랜드×판형×매체×로고 전부)', bad.length === 0, bad.slice(0, 5).join(' | '));
+    }
+    t('판형을 바꾸면 그 판형의 자리로 옮긴다', /aspect=a; applyLayout\(\); invalidate\(\); syncAll\(\);/.test(UI));
+    t('사진↔영상이 바뀌어도 옮긴다', /applyLayout\(\); scheduleTextPreview\(\);\s*drawThumbs\(\)/.test(UI));
+    t('로고 변형을 바꿔도 판형 자리를 지킨다', /applyLayout\(\);\s*syncRanges\(\); loadLogo\(\);/.test(UI) && !/opts\.logoPct = vv\.pct/.test(UI));
+    t('글자 미리보기에 매체를 실어 보낸다', /aspect: aspect, media: media, textEnabled: true/.test(UI)
+      && /media: body\.media === 'video' \? 'video' : 'image'/.test(R('api/admin/studio/text-preview.js')));
+    t('설정 응답에 판형별 자리가 실려 간다',
+      !!BL.listBrands().find((b) => b.key === 'pepperit').layouts['9:16'].all
+      && !!BL.listBrands().find((b) => b.key === 'pap').layouts['9:16'].video);
+  }
+
+  t('페퍼릿 계정명이 실제 계정이다 (@pepperitmag)',
+    BL.listBrands().find((b) => b.key === 'pepperit').igAccount === '@pepperitmag'
+    && !/igAccount: '@pepperit\.magazine'/.test(R('api/_lib/brandLayout.js')));
+}
+
+console.log('\n[19] 아이폰 홈 화면 앱');
+{
+  const sharp = require('sharp');
+  const MF = JSON.parse(R('frontend/insta-studio-manifest.json'));
+  t('앱으로 열면 스튜디오가 뜬다 (start_url)', MF.start_url === '/insta-studio', MF.start_url);
+  t('주소창 없이 연다 (standalone)', MF.display === 'standalone');
+  /* 범위가 /insta-studio 뿐이면 로그인 화면(/auth)이 범위 밖이라 아이폰이 앱 안에
+     브라우저 띠를 따로 띄운다. */
+  t('로그인 화면도 앱 범위 안이다 (scope "/")', MF.scope === '/' && '/auth'.indexOf(MF.scope) === 0);
+  t('홈 화면 이름이 잘리지 않게 짧다', typeof MF.short_name === 'string' && MF.short_name.length <= 12, MF.short_name);
+  for (const ic of MF.icons) {
+    const file = path.join(ROOT, 'frontend', ic.src.replace(/^\//, ''));
+    const meta = fs.existsSync(file) ? await sharp(file).metadata() : null;
+    t('아이콘 ' + ic.sizes + ' 이 실제로 그 크기다', !!meta && (meta.width + 'x' + meta.height) === ic.sizes, meta ? meta.width + 'x' + meta.height : '파일 없음');
+  }
+  {
+    const meta = await sharp(path.join(ROOT, 'frontend/studio-icon-180.png')).metadata();
+    /* 아이폰은 투명한 아이콘의 빈 곳을 검게 칠한다 — 처음부터 불투명하게 둔다. */
+    t('아이폰용 아이콘이 180×180 이고 불투명하다', meta.width === 180 && meta.height === 180 && !meta.hasAlpha);
+  }
+  t('화면이 매니페스트와 아이폰용 아이콘을 건다',
+    /<link rel="manifest" href="\/insta-studio-manifest\.json">/.test(UI) && /<link rel="apple-touch-icon" href="\/studio-icon-180\.png">/.test(UI));
+  t('아이폰에서 앱처럼 열리게 한다',
+    /<meta name="apple-mobile-web-app-capable" content="yes">/.test(UI) && /<meta name="apple-mobile-web-app-title" content="[^"]{1,12}">/.test(UI));
+  t('노치·홈 바를 피한다', /viewport-fit=cover/.test(UI) && /safe-area-inset-top/.test(UI) && /safe-area-inset-bottom/.test(UI));
+  t('앱으로 열렸는지 아이폰 방식으로도 본다', /navigator\.standalone === true/.test(UI) && /display-mode: standalone/.test(UI));
+  /* 홈 화면 앱에는 브라우저 새로고침이 없다. 설정을 못 받으면 갇힌다. */
+  t('앱에서만 새로고침 버튼이 보인다', /header \.reload\{display:none/.test(UI) && /body\.app header \.reload\{display:inline-flex/.test(UI)
+    && /window\.location\.reload\(\)/.test(UI));
+  t('설정을 받기 전에 새로고침 버튼부터 건다',
+    UI.indexOf('setupApp();') > 0 && UI.indexOf('setupApp();') < UI.indexOf("fetch('/api/admin/studio/config'"));
+  t('설치 안내는 아이폰 사파리에서, 아직 앱이 아닐 때만',
+    /if\(isIOS\(\) && !isStandalone\(\) && !dismissed\)/.test(UI));
+  t('닫으면 다시 안 뜬다', /localStorage\.setItem\('pap-studio-install-hint', '1'\)/.test(UI));
+  t('앱 안 브라우저에서는 사파리로 열라고 알린다', /isInAppBrowser\(\)/.test(UI) && /KAKAOTALK\|Instagram/.test(UI));
+  t('사이트 본래의 매니페스트는 건드리지 않았다', JSON.parse(R('frontend/manifest.json')).start_url === '/');
+  t('오프라인 캐시를 두지 않는다 (서버가 굽는 도구다)', !/serviceWorker\.register/.test(UI));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

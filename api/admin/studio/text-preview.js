@@ -36,7 +36,9 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const full = resolveStudioOpts({ ...body, media: 'image' });
+    /* 매체를 그대로 넘긴다 — PAP 9:16 은 사진(커버)과 영상(본문)의 글자 자리가
+       다르다. 예전처럼 'image' 로 고정하면 영상 미리보기가 결과물과 어긋난다. */
+    const full = resolveStudioOpts({ ...body, media: body.media === 'video' ? 'video' : 'image' });
     if (!full.text || !full.text.enabled) return res.status(200).json({ png: null });
 
     /* 조판 수치는 전부 폭(W) 비율이라, 좁은 캔버스로 다시 풀면 같은 그림이

@@ -176,7 +176,7 @@ async function _scrimLayer(L, o) {
   const col = Buffer.alloc(band * 4);
   for (let y = 0; y < band; y++) {
     const t = band === 1 ? 1 : y / (band - 1);
-    col[y * 4 + 3] = Math.round(255 * peak * scrimCurve(t, o.scrimKnee));
+    col[y * 4 + 3] = Math.round(255 * peak * scrimCurve(t, o.scrimKnee, o.scrimPow));
   }
   const { data, info } = await sharp(col, { raw: { width: 1, height: band, channels: 4 } })
     .resize(L.W, band, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });

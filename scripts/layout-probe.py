@@ -217,7 +217,13 @@ def probe_scrim(psd_path, want):
         rgb = [layer_channel(L, raw, psb, c) for c in (0, 1, 2)]
         a = A.astype(float) / 255.0
         inside = slice(max(0, -t), min(bt, H) - t)       # 캔버스 밖으로 나간 행은 뺀다
-        eff = (a.mean(axis=1) * L['opacity'])[inside]
+        # 열도 캔버스 안쪽만 본다. PAP 릴스의 '그림자' 는 좌우로 50px 씩 삐져나가 있고
+        # 그 바깥이 더 짙어서, 전부 평균 내면 실제로 보이는 것보다 짙게 나온다.
+        cols = slice(max(0, -l), min(r, W) - l)
+        eff = (a[:, cols].mean(axis=1) * L['opacity'])[inside]
+        spread = float(a[:, cols].std(axis=1).max())
+        if spread > 0.02:
+            print('  ※ 가로로 균일하지 않습니다(행 안 표준편차 최대 %.3f) — 아래 값은 행 평균입니다.' % spread)
         ys = np.arange(t, bt)[inside]
         if (a > 0.05).any() and all(c is not None for c in rgb):
             print('  색 (R,G,B) = %s' % ', '.join('%.0f' % c[a > 0.05].mean() for c in rgb))
@@ -237,6 +243,17 @@ def probe_scrim(psd_path, want):
             start, start / H * 100, peak * 100, best[0]))
         print('  → brandLayout defaults:  scrimPct: %.1f, scrimAlpha: %d, scrimKnee: %d' % (
             band / H * 100, round(peak * 100), round(best[1])))
+        if best[0] > 0.03:
+            # 기본 곡선(pow 1.5)으로 안 맞으면 pow 도 같이 푼다 — LAYOUTS 의 scrimPow.
+            b2 = None
+            for pw in np.arange(0.5, 2.51, 0.02):
+                for knee in np.arange(20, 100.5, 0.5):
+                    u = np.clip(tt / (knee / 100.0), 0, 1) ** pw
+                    err = float(np.abs(peak * _smooth(u) - eff).max())
+                    if b2 is None or err < b2[0]:
+                        b2 = (err, knee, pw)
+            print('  → 기본 곡선으로는 안 맞습니다. scrimKnee: %d, scrimPow: %.2f 이면 최대 오차 %.4f' % (
+                round(b2[1]), b2[2], b2[0]))
         print('  실측 알파(테스트에 넣을 값):  ' + ', '.join(
             '[%.0f, %.3f]' % (q, float(eff[np.argmin(np.abs(ys - H * q / 100.0))]))
             for q in (40, 48, 55, 60, 65, 70, 75, 80, 90, 99) if H * q / 100.0 >= start))

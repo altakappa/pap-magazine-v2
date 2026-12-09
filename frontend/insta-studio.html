@@ -8,6 +8,17 @@
 <meta name="theme-color" content="#000000">
 <title>PAP 인스타 스튜디오</title>
 
+<!-- 홈 화면 앱 (2026-12-09). 도메니코: "아이폰에서 쓰는 앱으로 만들고싶어요" → 홈 화면 앱.
+     아이폰 사파리에서 공유 → "홈 화면에 추가" 하면 주소창 없이 열린다. 앱스토어를
+     거치지 않으므로 고치면 바로 반영된다. scope 가 "/" 인 이유: 로그인 화면(/auth)이
+     이 범위 밖이면 아이폰이 앱 안에 브라우저 띠를 따로 띄운다. -->
+<link rel="manifest" href="/insta-studio-manifest.json">
+<link rel="apple-touch-icon" href="/studio-icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PAP 스튜디오">
+
 <!-- ADMIN GATE — admin.html 과 같은 수법. 토큰의 role 을 /api/auth/me 로 확인하고
      비관리자는 화면을 보기 전에 돌려보낸다. 실제 보안 경계는 서버의 requireAdmin 이다. -->
 <style id="gate-cover">html,body{background:#000!important}body{visibility:hidden!important}body.ok{visibility:visible!important}</style>
@@ -44,6 +55,15 @@ header{position:sticky;top:0;z-index:20;background:rgba(10,10,10,.92);backdrop-f
        display:flex;align-items:center;gap:10px}
 header h1{font-size:16px;font-weight:600;margin:0;letter-spacing:.02em}
 header .acct{margin-left:auto;font-size:11px;color:#8a8a92;font-variant-numeric:tabular-nums}
+/* 홈 화면 앱에는 브라우저의 새로고침 버튼이 없다 — 앱으로 열렸을 때만 보인다. */
+header .reload{display:none;min-width:40px;min-height:40px;margin:-8px -8px -8px 0;border:0;background:transparent;
+               color:#c9c9d1;font-size:20px;line-height:1;cursor:pointer;border-radius:10px}
+body.app header .reload{display:inline-flex;align-items:center;justify-content:center}
+.install{display:flex;gap:10px;align-items:flex-start;margin:0 0 22px}
+.install p{margin:0;flex:1}
+.install button{flex:0 0 auto;border:0;background:transparent;color:#8a8a92;font-size:18px;line-height:1;
+                min-width:32px;min-height:32px;margin:-6px -8px -6px 0;cursor:pointer}
+html{overscroll-behavior-y:none}
 main{padding:16px;max-width:620px;margin:0 auto}
 section{margin:0 0 22px}
 .lbl{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:#8a8a92;margin:0 0 9px}
@@ -117,9 +137,14 @@ textarea{width:100%;min-height:92px;background:#101014;color:#f2f2f4;border:1px 
 <header>
   <h1>인스타 스튜디오</h1>
   <span class="acct" id="acct"></span>
+  <button class="reload" id="btnReload" type="button" aria-label="새로고침">&#8635;</button>
 </header>
 
 <main>
+  <div class="note install hide" id="installHint">
+    <p id="installText"></p>
+    <button type="button" id="btnInstallClose" aria-label="닫기">&times;</button>
+  </div>
   <section>
     <p class="lbl">브랜드</p>
     <div class="seg" id="segBrand"></div>
@@ -270,14 +295,13 @@ function drawBrandSegs(){
     logoVar = v;
     /* 변형마다 제 폭·여백을 쓴다(파일 여백 차이). 사람이 손으로 바꾼 값이 있어도
        변형을 바꾸면 그 변형의 올바른 값으로 되돌린다 — 안 그러면 로고가 어긋난다. */
-    var vv = variantOf(v);
-    opts.logoPct = vv.pct; opts.padPct = vv.padPct;
+    applyLayout();
     syncRanges(); loadLogo();
   });
 }
 
 function drawAspectSegs(){
-  seg($('segAspect'), CFG.aspects, aspect, function(a){ aspect=a; invalidate(); syncAll(); });
+  seg($('segAspect'), CFG.aspects, aspect, function(a){ aspect=a; applyLayout(); invalidate(); syncAll(); });
 }
 
 /* ───────── 글자 ───────── */
@@ -329,7 +353,7 @@ async function fetchTextPreview(){
   try {
     var r = await fetch('/api/admin/studio/text-preview', {
       method:'POST', headers:headers(),
-      body: JSON.stringify({ brand: brandKey, aspect: aspect, textEnabled: true,
+      body: JSON.stringify({ brand: brandKey, aspect: aspect, media: media, textEnabled: true,
                              textAlign: textAlign, text: textVals, previewW: PREVIEW_W })
     });
     var j = await r.json();
@@ -349,6 +373,27 @@ function resetOpts(){
   opts = { logoPct:v.pct, padPct:v.padPct, padXPct:d.padXPct, logoAnchor:d.logoAnchor,
            logoAlpha:d.logoAlpha, scrimPct:d.scrimPct, scrimAlpha:d.scrimAlpha, scrimKnee:d.scrimKnee,
            imgScale:d.imgScale, offsetX:d.offsetX, offsetY:d.offsetY, logoEnabled:d.logoEnabled!==false };
+  applyLayout();
+}
+/* 판형·매체에 따라 자리가 달라지는 값(서버 brandLayout.LAYOUTS). 릴스는 위아래를
+   인스타 UI 가 덮어서 템플릿이 로고와 제목을 안쪽으로 들여놓는다 — 피드 숫자를
+   그대로 쓰면 UI 밑에 깔린다. 판형·매체·로고 변형이 바뀔 때마다 이 값으로 옮긴다. */
+function layoutOv(){
+  var L = ((brand().layouts || {})[aspect]) || {}, out = {}, k;
+  [L.all, L[media === 'video' ? 'video' : 'image']].forEach(function(src){
+    if(src) for(k in src) out[k] = src[k];
+  });
+  return out;
+}
+function applyLayout(){
+  var d = brand().defaults, v = variantOf(), ov = layoutOv();
+  function pick(key, fallback){ return typeof ov[key] === 'number' ? ov[key] : fallback; }
+  opts.logoPct = pick('logoPct', v.pct);
+  opts.padPct = pick('padPct', v.padPct);
+  opts.scrimPct = pick('scrimPct', d.scrimPct);
+  opts.scrimAlpha = pick('scrimAlpha', d.scrimAlpha);
+  opts.scrimKnee = pick('scrimKnee', d.scrimKnee);
+  opts.scrimPow = pick('scrimPow', 1.5);
 }
 function bindRange(rangeId, outId, key, suffix){
   var r = $(rangeId), o = $(outId);
@@ -419,14 +464,14 @@ function logoPos(W, H, lw, lh, o){
    PSD 의 Gradient 레이어를 꺼내 잰 모양으로, 띠 중간(무릎)에서 최대치에 닿고
    바닥까지 평평하다. tests/insta-studio.test.js 가 두 식을 숫자로 대조한다.
    캔버스·CSS 그라디언트는 지점 사이를 직선으로 잇기 때문에 지점을 촘촘히 찍는다. */
-function scrimCurve(t, kneePct){
+function scrimCurve(t, kneePct, pow){
   var k = Math.max(1, Math.min(100, Number(kneePct) || 100)) / 100;
-  var u = Math.pow(Math.min(1, Math.max(0, t / k)), 1.5);
+  var u = Math.pow(Math.min(1, Math.max(0, t / k)), Number(pow) > 0 ? Number(pow) : 1.5);
   return u * u * (3 - 2 * u);
 }
 function scrimStops(o){
   var peak = Math.max(0, Math.min(100, o.scrimAlpha||0))/100, out=[];
-  for(var i=0;i<=24;i++){ var t=i/24; out.push([t, peak*scrimCurve(t, o.scrimKnee)]); }
+  for(var i=0;i<=24;i++){ var t=i/24; out.push([t, peak*scrimCurve(t, o.scrimKnee, o.scrimPow)]); }
   return out;
 }
 function drawScrim(g, W, H, o){
@@ -607,6 +652,8 @@ function afterPick(){
     nv.classList.remove('hide');
   } else { nv.classList.add('hide'); }
 
+  /* 사진↔영상이 바뀌면 자리도 바뀔 수 있다(PAP 9:16: 커버 / 본문). */
+  applyLayout(); scheduleTextPreview();
   drawThumbs(); syncRanges(); paint(); updateBar();
 }
 
@@ -802,14 +849,48 @@ $('btnPub').addEventListener('click', async function(){
   } finally { busy(btn, false); }
 });
 
+/* ───────── 홈 화면 앱 ─────────
+   앱으로 열렸는지는 두 가지로 본다 — 아이폰은 navigator.standalone, 그 밖은
+   display-mode. 앱으로 열렸으면 새로고침 버튼을 보이고, 아이폰 사파리로 열렸으면
+   홈 화면에 추가하는 법을 한 번 알려 준다. */
+function isStandalone(){
+  try {
+    return navigator.standalone === true
+      || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  } catch(e){ return false; }
+}
+function isInAppBrowser(){
+  /* 카카오톡·인스타·네이버 앱 안의 브라우저와 아이폰용 크롬·파이어폭스는
+     "홈 화면에 추가" 가 없거나 숨어 있다. 사파리로 열어야 한다. */
+  return /KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line\/|CriOS|FxiOS|EdgiOS/i.test(navigator.userAgent || '');
+}
+function setupApp(){
+  if(isStandalone()) document.body.classList.add('app');
+  $('btnReload').addEventListener('click', function(){ window.location.reload(); });
+
+  var dismissed = false;
+  try { dismissed = localStorage.getItem('pap-studio-install-hint') === '1'; } catch(e){}
+  if(isIOS() && !isStandalone() && !dismissed){
+    $('installText').textContent = isInAppBrowser()
+      ? '사파리로 열면 홈 화면에 앱으로 추가할 수 있어요. 이 화면의 메뉴에서 "Safari로 열기"를 눌러 주세요.'
+      : '홈 화면에 추가하면 앱처럼 쓸 수 있어요. 아래 공유 버튼을 누르고 "홈 화면에 추가"를 골라 주세요.';
+    $('installHint').classList.remove('hide');
+  }
+  $('btnInstallClose').addEventListener('click', function(){
+    $('installHint').classList.add('hide');
+    try { localStorage.setItem('pap-studio-install-hint', '1'); } catch(e){}
+  });
+}
+
 /* ───────── 부팅 (게이트가 통과시킨 뒤) ───────── */
 window.__studioBoot = async function(){
+  setupApp();   // 설정을 못 받아도 새로고침 버튼은 있어야 한다
   try {
     var r = await fetch('/api/admin/studio/config', { headers: headers() });
     if(!r.ok) throw new Error('설정을 받지 못했어요');
     CFG = await r.json();
   } catch(e){
-    say('설정을 받지 못했어요. 새로고침해 주세요.', 'bad');
+    say(isStandalone() ? '설정을 받지 못했어요. 오른쪽 위 새로고침을 눌러 주세요.' : '설정을 받지 못했어요. 새로고침해 주세요.', 'bad');
     return;
   }
   brandKey = CFG.defaultBrand;
