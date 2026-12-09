@@ -68,7 +68,7 @@ console.log('\n=== 4. FAQ ===');
   t('전부 스탠다드 = 최근 3개 분기 (옛 6개월 표현 없음)', answers.every((a) => /(3개 분기|three quarters|tre trimestri|tres trimestres|3四半期|三个季度|три квартала|drei Quartale)/.test(a)) && !answers.some((a) => /(6개월|6 months|6 mesi|6 meses|6か月|6个月|6 месяцев|6 Monate)/.test(a)));
   t('전부 연간 프리미엄 혜택(€380 · 5명)', answers.every((a) => /€380/.test(a) && /5/.test(a.split('€380')[1] || '')));
   const about = R('frontend/about.html');
-  t('about.html JSON-LD 한국어 답도 같은 문장', /연간 결제는 2개월 무료\(Standard €54\.90 · Premium €89\.90\)/.test(about) && /pap-faq-i18n\.js\?v=10/.test(about));
+  t('about.html JSON-LD 한국어 답도 같은 문장', /연간 결제는 2개월 무료\(Standard €54\.90 · Premium €89\.90\)/.test(about) && Number((about.match(/pap-faq-i18n\.js\?v=(\d+)/) || [])[1]) >= 10);
 }
 
 console.log('\n=== 5. 승인 메일 업셀 ===');
