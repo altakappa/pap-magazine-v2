@@ -1303,6 +1303,26 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
   }
 }
 
+console.log('\n[23] 손으로 옮기기 — 슬라이더와 같은 값을 손가락으로');
+{
+  /* 도메니코 2026-12-09: 카드뉴스 앱처럼 손가락으로 사진을 옮기고 키우기(2단계).
+     새 값을 만들지 않는다 — 장마다 있는 사진 자리(adj)를 그대로 바꾼다. 서버는 달라진 것이 없다. */
+  const hand = UI.slice(UI.indexOf('function canHand()'), UI.indexOf('/* ───────── 로고 ───────── */'));
+  t('단추가 있고 처음엔 꺼져 있다', /id="btnHand" aria-pressed="false"/.test(UI) && /var handOn = false/.test(UI));
+  /* 늘 켜 두면 폰에서 화면을 내릴 수 없다 — 미리보기가 화면의 절반을 넘는다. */
+  t('켰을 때만 미리보기가 손가락을 가져간다', /\.stage\.hand canvas\{touch-action:none/.test(UI) && !/\.stage canvas[^{]*\{[^}]*touch-action/.test(UI)
+    && /if\(e\.pointerType !== 'mouse' && !handOn\) return;/.test(hand));
+  t('보고 있는 장의 값만 바꾼다', /it\.adj\.offsetX = lim\('rX'/.test(hand) && /it\.adj\.offsetY = lim\('rY'/.test(hand) && /it\.adj\.imgScale = lim\('rScale'/.test(hand)
+    && !/opts\.(imgScale|offsetX|offsetY) =/.test(hand));
+  t('범위는 슬라이더의 것을 그대로 쓴다', /function lim\(id, v\)\{ var r = \$\(id\); return Math\.max\(Number\(r\.min\), Math\.min\(Number\(r\.max\), v\)\); \}/.test(hand));
+  t('손가락 수가 바뀌면 기준을 다시 잡는다 (사진이 튀지 않게)', /if\(Object\.keys\(ptrs\)\.length\) gestStart\(\);/.test(hand));
+  t('움직이면 만든 결과물을 버린다', /invalidate\(\); paint\(\);/.test(hand));
+  t('사진이 없는 장 · 영상에서는 쓸 수 없다', /function canHand\(\)\{ var it = cur\(\); return media === 'image' && !!it && !it\.noPhoto && !!it\.img; \}/.test(hand)
+    && /if\(!ok\) handOn = false;/.test(hand));
+  t('유리 상자는 손을 떼면 다시 그려 받는다', /if\(d && d\.needsPhoto\) schedulePagePreview\(\);/.test(hand));
+  t('끊긴 손가락(pointercancel)도 정리한다', /addEventListener\('pointercancel', handUp\)/.test(UI));
+}
+
   console.log('\npassed: ' + pass + '   failed: ' + fail);
   if (fail) { console.log('❌ insta-studio tests FAILED'); process.exit(1); }
   console.log('✅ insta-studio tests passed');

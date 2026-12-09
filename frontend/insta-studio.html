@@ -97,6 +97,10 @@ section{margin:0 0 22px}
 .stage .vlogo{position:absolute;pointer-events:none}
 .stage .vscrim{position:absolute;left:0;right:0;bottom:0;pointer-events:none}
 .stage .vtext{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+/* 손으로 옮기기를 켰을 때만 미리보기가 손가락을 가져간다. 늘 가져가면 폰에서 화면을 내릴 수 없다 —
+   미리보기가 화면의 절반을 넘게 차지한다. */
+.stage.hand{outline:2px solid #f2f2f4;outline-offset:2px}
+.stage.hand canvas{touch-action:none;cursor:grab}
 .thumbs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;-webkit-overflow-scrolling:touch}
 .thumbs button{flex:0 0 auto;width:56px;height:70px;border-radius:9px;overflow:hidden;border:2px solid transparent;
                background:#15151a;padding:0;cursor:pointer}
@@ -194,6 +198,9 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
       <img id="vtext" class="vtext hide" alt="">
       <img id="vlogo" class="vlogo hide" alt="">
     </div>
+    <div class="seg hide" id="segHand" style="margin-top:10px">
+      <button type="button" id="btnHand" aria-pressed="false">사진 손으로 옮기기</button>
+    </div>
   </section>
 
   <!-- 장마다 틀을 고른다 (2026-12-09). 표지 · 사진만 · 속지 · 마지막 장.
@@ -269,6 +276,7 @@ var logoImg = null, logoReady = false;
 var textOn = false, textVals = {}, textAlign = 'left', textHi = '', textShadow = false;
 var textImg = null, textTimer = null, textSeq = 0;
 var pageTimer = null, pageSeq = 0;
+var handOn = false, ptrs = {}, gest = null;     // 손으로 옮기기
 var opts = {};                  // 조절값
 
 var CAP_MAX = 2200;
@@ -627,6 +635,70 @@ function syncRanges(){
   ['rowScale','rowX','rowY'].forEach(function(id){ $(id).classList.toggle('hide', vidOnly); });
   /* 왼쪽 여백은 왼쪽에 붙인 앵커에서만 뜻이 있다 — 가운데 정렬이면 쓰이지 않는다. */
   $('rowPadX').classList.toggle('hide', !/-left$/.test(String(opts.logoAnchor||'')));
+  syncHand();
+}
+
+/* ───────── 손으로 옮기기 (2026-12-09) ─────────
+   미리보기 위에서 한 손가락으로 끌면 사진이 움직이고, 두 손가락을 벌리면 커진다.
+   새 값을 만들지 않는다 — 슬라이더(사진 확대 · 좌우 · 위아래)가 쓰는 **같은 값**을 바꾼다.
+   그래서 서버로 가는 것도, 범위도 슬라이더와 같다.
+   손가락은 단추를 켰을 때만 받는다(위 CSS 주석). 마우스는 화면 내리기와 겹치지 않아 늘 받는다. */
+function canHand(){ var it = cur(); return media === 'image' && !!it && !it.noPhoto && !!it.img; }
+function syncHand(){
+  var ok = canHand();
+  if(!ok) handOn = false;
+  $('segHand').classList.toggle('hide', !ok);
+  $('stage').classList.toggle('hand', handOn);
+  $('btnHand').setAttribute('aria-pressed', String(handOn));
+  $('btnHand').textContent = handOn ? '손으로 옮기는 중 — 한 손가락 이동 · 두 손가락 확대' : '사진 손으로 옮기기';
+}
+function gestNow(){
+  var ids = Object.keys(ptrs), x = 0, y = 0, d = 0;
+  ids.forEach(function(k){ x += ptrs[k].x; y += ptrs[k].y; });
+  x /= ids.length; y /= ids.length;
+  if(ids.length >= 2){ var a = ptrs[ids[0]], b = ptrs[ids[1]]; d = Math.sqrt((a.x-b.x)*(a.x-b.x) + (a.y-b.y)*(a.y-b.y)); }
+  return { n: ids.length, x: x, y: y, d: d };
+}
+function gestStart(){
+  /* 손가락 수가 바뀔 때마다 기준을 다시 잡는다 — 안 그러면 둘째 손가락이 닿는 순간 사진이 튄다. */
+  var it = cur(), r = $('cv').getBoundingClientRect(), g = gestNow();
+  if(!it || !g.n || !(r.width > 0)){ gest = null; return; }
+  gest = { x: g.x, y: g.y, d: g.d, w: r.width, h: r.height,
+           scale: it.adj.imgScale, ox: it.adj.offsetX, oy: it.adj.offsetY };
+}
+function lim(id, v){ var r = $(id); return Math.max(Number(r.min), Math.min(Number(r.max), v)); }
+function handDown(e){
+  if(!canHand()) return;
+  if(e.pointerType !== 'mouse' && !handOn) return;
+  if(e.pointerType === 'mouse' && e.button !== 0) return;
+  ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+  try { $('cv').setPointerCapture(e.pointerId); } catch(_){}
+  gestStart();
+  e.preventDefault();
+}
+function handMove(e){
+  if(!ptrs[e.pointerId] || !gest) return;
+  ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+  var it = cur(), g = gestNow();
+  if(!it) return;
+  /* 좌우 · 위아래 값은 판 폭 · 높이의 % 다(layout 참고) — 손가락이 판 폭만큼 가면 100. */
+  it.adj.offsetX = lim('rX', Math.round(gest.ox + (g.x - gest.x) / gest.w * 100));
+  it.adj.offsetY = lim('rY', Math.round(gest.oy + (g.y - gest.y) / gest.h * 100));
+  if(g.n >= 2 && gest.d > 0 && g.d > 0) it.adj.imgScale = lim('rScale', Math.round(gest.scale * g.d / gest.d));
+  ['rScale','rX','rY'].forEach(function(id){ var k = id === 'rScale' ? 'imgScale' : (id === 'rX' ? 'offsetX' : 'offsetY'); $(id).value = it.adj[k]; });
+  $('oScale').textContent = it.adj.imgScale + '%'; $('oX').textContent = it.adj.offsetX; $('oY').textContent = it.adj.offsetY;
+  invalidate(); paint();
+  e.preventDefault();
+}
+function handUp(e){
+  if(!ptrs[e.pointerId]) return;
+  delete ptrs[e.pointerId];
+  if(Object.keys(ptrs).length) gestStart();
+  else {
+    gest = null;
+    var it = cur(), d = it && pageDef(it.tpl);
+    if(d && d.needsPhoto) schedulePagePreview();     // 유리 상자는 사진이 바뀌면 다시 그려 받는다
+  }
 }
 
 /* ───────── 로고 ───────── */
@@ -918,6 +990,11 @@ $('btnReset').addEventListener('click', function(){
   if(cur() && cur().adj) cur().adj = defAdj();       // 사진 자리는 보고 있는 장만 되돌린다
   syncRanges(); invalidate(); schedulePagePreview(); paint();
 });
+$('btnHand').addEventListener('click', function(){ handOn = !handOn; syncHand(); });
+$('cv').addEventListener('pointerdown', handDown);
+$('cv').addEventListener('pointermove', handMove);
+$('cv').addEventListener('pointerup', handUp);
+$('cv').addEventListener('pointercancel', handUp);
 $('btnDelPage').addEventListener('click', function(){
   var it = cur();
   if(!it || !it.noPhoto) return;
