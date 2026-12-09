@@ -101,6 +101,15 @@ section{margin:0 0 22px}
 .thumbs button{flex:0 0 auto;width:56px;height:70px;border-radius:9px;overflow:hidden;border:2px solid transparent;
                background:#15151a;padding:0;cursor:pointer}
 .thumbs button[aria-pressed=true]{border-color:#f2f2f4}
+/* 장 띠 — 몇 번째 장이고 무슨 틀인지 사진 아래에 적는다. */
+.thumbs button{position:relative}
+.thumbs .tag{position:absolute;left:0;right:0;bottom:0;font-size:9px;line-height:15px;background:rgba(0,0,0,.62);
+             color:#fff;text-align:center;white-space:nowrap;overflow:hidden}
+.thumbs .blank{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:18px;color:#8a8a92}
+.thumbs button.add{border:1.5px dashed #33333c;background:#101014;color:#b4b4bd;font-size:10px;line-height:1.35}
+/* 틀 고르기 — 넷이 한 줄에 서면 폰에서 글자가 잘린다. 두 줄로 접는다. */
+.seg.wrap{flex-wrap:wrap}
+.seg.wrap button{flex:1 1 calc(50% - 3px)}
 .thumbs img,.thumbs canvas{width:100%;height:100%;object-fit:cover;display:block}
 
 /* 슬라이더 */
@@ -187,8 +196,19 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
     </div>
   </section>
 
+  <!-- 장마다 틀을 고른다 (2026-12-09). 표지 · 사진만 · 속지 · 마지막 장.
+       도메니코: 카드뉴스 앱처럼 표지 · 속지 · 마지막 장으로. 틀은 우리 PSD 에서 잰 것만 쓴다. -->
+  <section class="hide" id="secPage">
+    <p class="lbl" id="pageLbl">이 장의 틀</p>
+    <div class="seg wrap" id="segTpl"></div>
+    <div id="pageFields" style="margin-top:12px"></div>
+    <button class="btn ghost wide hide" id="btnDelPage" type="button" style="margin-top:4px">이 장 빼기</button>
+    <p class="note" id="pageNote" style="margin-top:10px"></p>
+  </section>
+
   <section class="hide" id="secCtl">
     <p class="lbl">레이아웃</p>
+    <div id="coverCtl">
     <div class="seg" style="margin-bottom:14px">
       <button type="button" id="btnLogoOn" aria-pressed="true">로고 켜짐</button>
     </div>
@@ -198,6 +218,7 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
     <div class="row hide" id="rowPadX"><label for="rPadX">왼쪽 여백</label><input type="range" id="rPadX" min="0" max="40" step="0.1"><output id="oPadX"></output></div>
     <div class="row"><label for="rScrim">그라디언트</label><input type="range" id="rScrim" min="0" max="100" step="0.5"><output id="oScrim"></output></div>
     <div class="row"><label for="rScrimA">그라디언트 세기</label><input type="range" id="rScrimA" min="0" max="100" step="1"><output id="oScrimA"></output></div>
+    </div>
     <div class="row" id="rowScale"><label for="rScale">사진 확대</label><input type="range" id="rScale" min="50" max="400" step="1"><output id="oScale"></output></div>
     <div class="row" id="rowX"><label for="rX">좌우</label><input type="range" id="rX" min="-100" max="100" step="1"><output id="oX"></output></div>
     <div class="row" id="rowY"><label for="rY">위아래</label><input type="range" id="rY" min="-100" max="100" step="1"><output id="oY"></output></div>
@@ -240,12 +261,14 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
 var CFG = null;                 // /api/studio/config
 var brandKey = 'pap', logoVar = '', aspect = '4:5';
 var media = 'image';            // 'image' | 'video'
-var picked = [];                // { file, path, kind, url(blobURL), img|null, w,h, dur }
+var picked = [];                // { file, path, kind, url(blobURL), img|null, w,h, dur,
+                                //   tpl(틀), text{틀:{칸:글}}, adj{확대·좌우·위아래}, ov(미리보기 덮개), noPhoto }
 var active = 0;                 // 미리보기에서 보고 있는 장
 var rendered = null;            // { items:[{url,mime}], media }
 var logoImg = null, logoReady = false;
 var textOn = false, textVals = {}, textAlign = 'left', textHi = '', textShadow = false;
 var textImg = null, textTimer = null, textSeq = 0;
+var pageTimer = null, pageSeq = 0;
 var opts = {};                  // 조절값
 
 var CAP_MAX = 2200;
@@ -274,6 +297,136 @@ function brand(){
   return CFG.brands[0];
 }
 
+/* ───────── 장(page) ─────────
+   한 게시물은 장의 묶음이고, 장마다 틀이 다르다.
+     cover  표지   — 로고 · 그라디언트 · 제목 (아래 '레이아웃' · '글자'가 이 틀의 설정이다)
+     photo  사진만 — 표지에서 제목만 뺀 것
+     그 밖  속지 · 마지막 장 — 서버 표(pageTemplates)가 내려 준다. 브랜드마다 다르다.
+   첫 장은 표지, 나머지는 사진만으로 시작한다. 2026-12-09 전에는 제목이 **모든 장**에 찍혔다. */
+var BASE_KINDS = [{ key:'cover', label:'표지', short:'표지' }, { key:'photo', label:'사진만', short:'사진' }];
+var ADJ_KEYS = { imgScale:1, offsetX:1, offsetY:1 };
+function pageDefs(){ return (CFG && brand().pages) || []; }
+function pageDef(key){
+  var l = pageDefs();
+  for(var i=0;i<l.length;i++) if(l[i].key===key) return l[i];
+  return null;
+}
+function cur(){ return picked[active] || null; }
+function defAdj(){ var d = brand().defaults; return { imgScale:d.imgScale, offsetX:d.offsetX, offsetY:d.offsetY }; }
+function adjOf(it){ return (it && it.adj) || defAdj(); }
+function kindsFor(it){
+  if(it.noPhoto) return pageDefs().filter(function(p){ return !p.photo; });
+  return BASE_KINDS.concat(pageDefs().filter(function(p){ return p.photo; }));
+}
+function shortOf(it){
+  var d = pageDef(it.tpl);
+  return d ? d.short : (it.tpl === 'photo' ? '사진' : '표지');
+}
+function endDef(){ return pageDefs().filter(function(p){ return !p.photo; })[0] || null; }
+function hasEnd(){ return picked.some(function(p){ return p.noPhoto; }); }
+function newPage(i){
+  return { tpl: i===0 ? 'cover' : 'photo', text:{}, adj: defAdj(), ov:null, ovSig:'', ovKey:'', noPhoto:false };
+}
+/* 브랜드를 바꾸면 그 브랜드에 없는 틀은 기본으로 되돌리고, 마지막 장이 없는 브랜드면 뺀다. */
+function normalizePages(){
+  picked = picked.filter(function(p){ return !p.noPhoto || !!pageDef(p.tpl); });
+  picked.forEach(function(p, i){
+    var d = pageDef(p.tpl);
+    if(!p.noPhoto && p.tpl !== 'cover' && p.tpl !== 'photo' && !(d && d.photo)) p.tpl = i===0 ? 'cover' : 'photo';
+    p.ov = null; p.ovSig = ''; p.ovKey = '';
+  });
+  if(active >= picked.length) active = Math.max(0, picked.length - 1);
+}
+
+function drawPage(){
+  var it = cur(), sec = $('secPage');
+  if(!it || media !== 'image'){ sec.classList.add('hide'); return; }
+  sec.classList.remove('hide');
+  $('pageLbl').textContent = (active + 1) + '번째 장의 틀';
+  seg($('segTpl'), kindsFor(it).map(function(k){ return { key:k.key, label:k.label }; }), it.tpl, function(k){
+    it.tpl = k; invalidate(); syncPage();
+  });
+  var box = $('pageFields'), def = pageDef(it.tpl);
+  box.innerHTML = '';
+  if(def){
+    if(!it.text[it.tpl]) it.text[it.tpl] = {};
+    var vals = it.text[it.tpl];
+    def.fields.forEach(function(f){
+      var wrap = document.createElement('div');
+      wrap.style.margin = '0 0 10px';
+      var lab = document.createElement('p');
+      lab.className = 'lbl'; lab.style.margin = '0 0 6px';
+      lab.textContent = f.label;
+      var ta = document.createElement('textarea');
+      ta.style.minHeight = (f.rows >= 4 ? 124 : 62) + 'px';
+      ta.placeholder = f.placeholder || '';
+      ta.value = vals[f.key] || '';
+      ta.addEventListener('input', function(){
+        vals[f.key] = ta.value;
+        invalidate(); schedulePagePreview();
+      });
+      wrap.appendChild(lab); wrap.appendChild(ta);
+      box.appendChild(wrap);
+    });
+  }
+  $('btnDelPage').classList.toggle('hide', !it.noPhoto);
+  $('pageNote').textContent = !def
+    ? (it.tpl === 'cover' ? '로고와 제목이 들어가는 장이에요. 제목은 아래 ‘글자’에서 적어요.'
+                          : '로고와 그라디언트만 얹어요. 제목은 들어가지 않아요.')
+    : (!def.photo ? '사진 없이 들어가는 마지막 장이에요.'
+                  : '줄바꿈을 직접 넣으면 그대로 지켜요. 넘치면 마지막 줄을 …로 줄여요.');
+}
+
+/* 속지 미리보기 — 사진은 화면이 그리고, 그 위의 막 · 상자 · 글자는 **서버가** 그려 준다
+   (표지 글자와 같은 이유: 줄바꿈이 결과물과 어긋나지 않게). 타자를 멈추면 한 번 부른다. */
+function previewSig(it){ return brandKey + '|' + aspect + '|' + it.tpl; }
+function previewKey(it){
+  var d = pageDef(it.tpl);
+  return JSON.stringify([previewSig(it), it.text[it.tpl] || {},
+    (d && d.needsPhoto) ? [it.adj.imgScale, it.adj.offsetX, it.adj.offsetY, it.url] : 0]);
+}
+function schedulePagePreview(){
+  if(pageTimer) clearTimeout(pageTimer);
+  pageTimer = setTimeout(fetchPagePreview, 350);
+}
+function previewPhoto(it){
+  /* 유리 상자는 그 자리의 사진을 흐려 만든다 — 미리보기 크기로 앉힌 사진을 같이 보낸다. */
+  if(!it.img) return null;
+  var hw = ASPECT_HW[aspect] || ASPECT_HW['4:5'];
+  var c = document.createElement('canvas');
+  c.width = PREVIEW_W; c.height = Math.round(PREVIEW_W * hw);
+  var g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  var L = layout(it.w, it.h, c.width, c.height, adjOf(it));
+  g.drawImage(it.img, L.dx, L.dy, L.dw, L.dh);
+  try { return c.toDataURL('image/jpeg', 0.8); } catch(e){ return null; }
+}
+async function fetchPagePreview(){
+  var it = cur();
+  if(!it || media !== 'image') return;
+  var def = pageDef(it.tpl);
+  if(!def) return;
+  var key = previewKey(it), sig = previewSig(it);
+  if(it.ov && it.ovKey === key){ paint(); return; }
+  var my = ++pageSeq;
+  try {
+    var r = await fetch('/api/admin/studio/page-preview', {
+      method:'POST', headers:headers(),
+      body: JSON.stringify({ brand: brandKey, aspect: aspect, template: it.tpl, text: it.text[it.tpl] || {},
+                             previewW: PREVIEW_W, photo: def.needsPhoto ? previewPhoto(it) : null })
+    });
+    var j = await r.json();
+    if(my !== pageSeq || !r.ok || !j.png) return;      // 늦게 온 응답이 최신 것을 덮지 않게
+    var im = new Image();
+    im.onload = function(){ it.ov = im; it.ovKey = key; it.ovSig = sig; if(picked[active] === it) paint(); };
+    im.src = j.png;
+  } catch(e){ /* 미리보기 실패는 조용히 — 결과물은 서버가 다시 그린다 */ }
+}
+
+function syncPage(){
+  drawPage(); drawThumbs(); syncRanges(); drawTextFields(); schedulePagePreview(); paint();
+}
+
 /* ───────── 세그먼트 ───────── */
 function seg(container, list, current, onPick){
   container.innerHTML = '';
@@ -298,6 +451,7 @@ function drawBrandSegs(){
        페퍼릿 현행 메인은 3:4 고 PAP 은 4:5 다. */
     logoVar = b.defaultVariant;
     if(b.defaultAspect) aspect = b.defaultAspect;
+    normalizePages();
     resetOpts(); syncAll();
   });
 
@@ -322,7 +476,9 @@ function textSpec(){ return brand().text || null; }
 function drawTextFields(){
   var spec = textSpec(), box = $('textFields');
   box.innerHTML = '';
-  if(!spec){ $('secText').classList.add('hide'); return; }
+  /* 제목은 표지의 것이다 — 다른 틀의 장을 보고 있을 때는 감춘다. */
+  var onCover = media !== 'image' || !cur() || cur().tpl === 'cover';
+  if(!spec || !onCover){ $('secText').classList.add('hide'); return; }
   $('secText').classList.remove('hide');
   spec.blocks.forEach(function(b){
     var wrap = document.createElement('div');
@@ -437,7 +593,15 @@ function applyLayout(){
 function bindRange(rangeId, outId, key, suffix){
   var r = $(rangeId), o = $(outId);
   r.addEventListener('input', function(){
-    opts[key] = Number(r.value);
+    if(ADJ_KEYS[key]){
+      /* 사진 확대 · 좌우 · 위아래는 **보고 있는 장**의 값이다. */
+      var it = cur();
+      if(it && it.adj){
+        it.adj[key] = Number(r.value);
+        var d = pageDef(it.tpl);
+        if(d && d.needsPhoto) schedulePagePreview();
+      }
+    } else opts[key] = Number(r.value);
     o.textContent = r.value + (suffix||'');
     invalidate(); paint();
   });
@@ -446,9 +610,15 @@ function syncRanges(){
   [['rLogo','oLogo','logoPct','%'],['rPad','oPad','padPct','%'],['rPadX','oPadX','padXPct','%'],
    ['rAlpha','oAlpha','logoAlpha','%'],['rScrim','oScrim','scrimPct','%'],['rScrimA','oScrimA','scrimAlpha','%'],
    ['rScale','oScale','imgScale','%'],['rX','oX','offsetX',''],['rY','oY','offsetY','']].forEach(function(t){
-    $(t[0]).value = opts[t[2]];
-    $(t[1]).textContent = opts[t[2]] + t[3];
+    var v = ADJ_KEYS[t[2]] ? adjOf(cur())[t[2]] : opts[t[2]];
+    $(t[0]).value = v;
+    $(t[1]).textContent = v + t[3];
   });
+  /* 속지는 로고 · 그라디언트 자리가 틀에 박혀 있다 — 표지 · 사진만일 때만 그 조절을 보인다.
+     마지막 장은 사진이 없어 조절할 것이 없다. */
+  var it0 = cur(), inner = media === 'image' && !!(it0 && pageDef(it0.tpl));
+  $('coverCtl').classList.toggle('hide', inner);
+  $('secCtl').classList.toggle('hide', !picked.length || !!(it0 && it0.noPhoto));
   $('btnLogoOn').setAttribute('aria-pressed', String(!!opts.logoEnabled));
   $('btnLogoOn').textContent = opts.logoEnabled ? '로고 켜짐' : '로고 꺼짐';
   /* 영상은 사진 확대·이동을 쓰지 않는다 — ffmpeg 가 판형 비율로 확대·중앙크롭
@@ -574,11 +744,22 @@ function paint(){
   cv.width = W; cv.height = H;
   g.clearRect(0,0,W,H);
   if(it.img){
-    var L = layout(it.w, it.h, W, H, opts);
+    var L = layout(it.w, it.h, W, H, adjOf(it));
     g.drawImage(it.img, L.dx, L.dy, L.dw, L.dh);
   }
+  var def = pageDef(it.tpl);
+  if(def){
+    /* 속지 · 마지막 장 — 서버가 그려 준 덮개를 얹는다. 판형이나 틀이 바뀐 뒤의 옛 덮개는
+       그리지 않는다(찌그러져 보인다). 글만 바뀐 것은 새 그림이 올 때까지 옛것을 둔다. */
+    if(it.ov && it.ovSig === previewSig(it)) g.drawImage(it.ov, 0, 0, W, H);
+    if(def.logo && opts.logoEnabled && logoReady){
+      var plw = W * def.logo.widthPct / 100;
+      g.drawImage(logoImg, W * def.logo.leftPct / 100, W * def.logo.topPct / 100, plw, plw * (logoImg.naturalHeight / logoImg.naturalWidth));
+    }
+    return;
+  }
   drawScrim(g, W, H, opts);
-  if(textOn && textImg) g.drawImage(textImg, 0, 0, W, H);
+  if(textOn && textImg && it.tpl === 'cover') g.drawImage(textImg, 0, 0, W, H);
   if(opts.logoEnabled && logoReady && opts.logoPct > 0){
     var lw = Math.max(1, Math.round(W*(opts.logoPct/100)));
     var lh = Math.max(1, Math.round(lw*(logoImg.naturalHeight/logoImg.naturalWidth)));
@@ -592,18 +773,43 @@ function paint(){
 
 function drawThumbs(){
   var box = $('thumbs');
-  box.classList.toggle('hide', picked.length < 2);
+  box.classList.toggle('hide', media !== 'image' || !picked.length);
   box.innerHTML = '';
   picked.forEach(function(it, i){
     var b = document.createElement('button');
     b.type='button';
     b.setAttribute('aria-pressed', String(i===active));
-    var im = document.createElement('img');
-    im.src = it.url; im.alt = '';
-    b.appendChild(im);
-    b.addEventListener('click', function(){ active=i; drawThumbs(); paint(); });
+    if(it.url){
+      var im = document.createElement('img');
+      im.src = it.url; im.alt = '';
+      b.appendChild(im);
+    } else {
+      var bl = document.createElement('span');
+      bl.className = 'blank'; bl.textContent = '\u2756';
+      b.appendChild(bl);
+    }
+    var tag = document.createElement('span');
+    tag.className = 'tag'; tag.textContent = (i+1) + ' \u00b7 ' + shortOf(it);
+    b.appendChild(tag);
+    b.addEventListener('click', function(){ active=i; syncPage(); });
     box.appendChild(b);
   });
+  /* 마지막 장 — 사진 없이 들어가는 장이라 고른 사진 뒤에 따로 붙인다(있는 브랜드만). */
+  var ed = endDef();
+  if(media === 'image' && ed && !hasEnd() && picked.length && picked.length < 10){
+    var add = document.createElement('button');
+    add.type = 'button'; add.className = 'add'; add.id = 'btnAddEnd';
+    add.innerHTML = '+<br>' + ed.label;
+    add.addEventListener('click', function(){
+      var pg = newPage(picked.length);
+      pg.tpl = ed.key; pg.noPhoto = true;
+      pg.file = null; pg.kind = 'image'; pg.url = ''; pg.img = null; pg.w = 0; pg.h = 0; pg.dur = 0; pg.path = '';
+      picked.push(pg);
+      active = picked.length - 1;
+      invalidate(); syncPage(); updateBar();
+    });
+    box.appendChild(add);
+  }
 }
 
 /* 설정이 바뀌면 이미 만든 결과물은 더 이상 그 설정이 아니다 — 지우고 다시
@@ -619,8 +825,8 @@ function invalidate(){
 }
 
 function syncAll(){
-  drawBrandSegs(); drawAspectSegs(); syncRanges(); drawTextFields();
-  loadLogo(); scheduleTextPreview(); paint(); updateBar();
+  drawBrandSegs(); drawAspectSegs(); drawPage(); drawThumbs(); syncRanges(); drawTextFields();
+  loadLogo(); scheduleTextPreview(); schedulePagePreview(); paint(); updateBar();
 }
 
 function updateBar(){
@@ -657,7 +863,8 @@ $('file').addEventListener('change', function(){
 
   var pending = list.length;
   list.forEach(function(f, i){
-    var it = { file:f, kind: media, url: URL.createObjectURL(f), img:null, w:0, h:0, dur:0, path:'' };
+    var it = newPage(i);
+    it.file = f; it.kind = media; it.url = URL.createObjectURL(f); it.img = null; it.w = 0; it.h = 0; it.dur = 0; it.path = '';
     picked[i] = it;
     if(media === 'image'){
       var im = new Image();
@@ -693,7 +900,7 @@ function afterPick(){
 
   /* 사진↔영상이 바뀌면 자리도 바뀔 수 있다(PAP 9:16: 커버 / 본문). */
   applyLayout(); scheduleTextPreview();
-  drawThumbs(); syncRanges(); paint(); updateBar();
+  syncPage(); updateBar();
 }
 
 /* ───────── 로고 on/off · 기본값 ───────── */
@@ -706,7 +913,18 @@ $('btnShadow').addEventListener('click', function(){
 $('btnTextOn').addEventListener('click', function(){
   textOn = !textOn; drawTextFields(); invalidate(); scheduleTextPreview(); paint();
 });
-$('btnReset').addEventListener('click', function(){ resetOpts(); syncRanges(); invalidate(); paint(); });
+$('btnReset').addEventListener('click', function(){
+  resetOpts();
+  if(cur() && cur().adj) cur().adj = defAdj();       // 사진 자리는 보고 있는 장만 되돌린다
+  syncRanges(); invalidate(); schedulePagePreview(); paint();
+});
+$('btnDelPage').addEventListener('click', function(){
+  var it = cur();
+  if(!it || !it.noPhoto) return;
+  picked.splice(active, 1);
+  active = Math.max(0, Math.min(active, picked.length - 1));
+  invalidate(); syncPage(); updateBar();
+});
 
 $('caption').addEventListener('input', function(){
   if(this.value.length > CAP_MAX) this.value = this.value.slice(0, CAP_MAX);
@@ -720,7 +938,7 @@ async function uploadAll(){
      파일(영상이면 수백 MB)을 또 올리던 것을 2026-12-08 에 고쳤다. 새 파일을
      고르면 picked 가 새로 만들어져 path 가 빈다. */
   var todo = [];
-  picked.forEach(function(p, i){ if(!p.path) todo.push(i); });
+  picked.forEach(function(p, i){ if(!p.path && p.file) todo.push(i); });   // 마지막 장은 올릴 파일이 없다
   if(!todo.length) return;
 
   var r = await fetch('/api/admin/studio/upload-url', {
@@ -755,7 +973,11 @@ async function renderOnce(){
       imgScale: opts.imgScale, offsetX: opts.offsetX, offsetY: opts.offsetY,
       logoEnabled: opts.logoEnabled,
       textEnabled: textOn, textAlign: textAlign, text: textVals, textHighlight: textHi, textShadow: textShadow,
-      items: picked.map(function(p){ return { path: p.path }; })
+      /* 장마다 틀 · 글 · 사진 자리를 따로 보낸다. 영상은 표지 틀 하나뿐이다. */
+      items: picked.map(function(p){
+        if(p.noPhoto) return { template: p.tpl };
+        return { path: p.path, template: media === 'video' ? 'cover' : p.tpl, text: p.text[p.tpl] || {}, adj: p.adj };
+      })
     })
   });
   var j = await r.json().catch(function(){ return {}; });

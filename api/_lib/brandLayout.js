@@ -393,6 +393,22 @@ function resolveStudioOpts(input) {
 }
 
 /**
+ * 한 장의 사진 자리(확대·좌우·위아래).
+ * 2026-12-09 부터 장마다 따로 잡는다 — 전에는 한 값이 모든 장에 걸렸다. 열 장을 올리면
+ * 사진마다 인물 자리가 달라 한 값으로는 맞출 수 없다. 범위는 표지와 같다(NUM_RANGES).
+ * 장이 값을 안 보내면 fallback(요청 전체의 값)을 쓴다 — 옛 화면이 보낸 요청도 그대로 통한다.
+ */
+function clampAdj(adj, fallback) {
+  const a = (adj && typeof adj === 'object') ? adj : {};
+  const f = fallback || {};
+  return {
+    imgScale: clamp(a.imgScale, NUM_RANGES.imgScale, f.imgScale),
+    offsetX:  clamp(a.offsetX,  NUM_RANGES.offsetX,  f.offsetX),
+    offsetY:  clamp(a.offsetY,  NUM_RANGES.offsetY,  f.offsetY),
+  };
+}
+
+/**
  * 글자 블록을 실제 픽셀 좌표로 편다.
  * 크기·행간·여백은 전부 **폭(W) 비율**이고 기준선만 아래에서 재므로,
  * 판형이 바뀌어도 로고와의 관계가 유지된다.
@@ -452,6 +468,6 @@ module.exports = {
   BRANDS, ASPECTS, ANCHORS, EXTRA_RANGES, BASE_W, BRAND_ASPECT,
   DEFAULT_BRAND, DEFAULT_ASPECT,
   TEXT,
-  listBrands, listAspects, getBrand, canPublish, logoUrl, pickVariant, resolveStudioOpts, resolveText,
+  listBrands, listAspects, getBrand, canPublish, logoUrl, pickVariant, resolveStudioOpts, resolveText, clampAdj,
   scrimCurve, SCRIM_CURVE_P, LAYOUTS, layoutFor, parseHighlight,
 };

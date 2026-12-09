@@ -44,6 +44,13 @@ const FONT_FILES = {
   ko: 'celeb/Pretendard-SemiBold.otf',       // PAP 국문
   en: 'celeb/Inter-LightItalic.otf',         // PAP 영문
   paperlogy: 'fonts/Paperlogy-7Bold.ttf',    // 페퍼릿 국문 (OFL)
+  /* 속지용 (2026-12-09) — PSD 글자 레이어에 적힌 글꼴 그대로. 전부 SIL OFL 1.1. */
+  interItalic: 'fonts/Inter-Italic.otf',             // PAP 속지 영문 제목
+  interBold: 'fonts/Inter-Bold.otf',                 // PAP 속지 짧은 글
+  interExtraLight: 'fonts/Inter-ExtraLight.otf',     // PAP 속지 영문 본문
+  pretendardMedium: 'fonts/Pretendard-Medium.otf',   // PAP 속지 본문
+  pretendardBold: 'fonts/Pretendard-Bold.otf',       // 짧은 글에 한글이 섞일 때
+  notoRegular: 'fonts/NotoSansKR-Regular.otf',       // 페퍼릿 속지 글상자
 };
 
 const _cache = new Map();
@@ -67,6 +74,25 @@ function loadFont(key) {
    글자 단위로는 그 경로를 타지 않는다. 그리기도 같은 이유로 글자 단위다 —
    재는 방식과 그리는 방식이 같아야 줄바꿈이 실제 결과와 어긋나지 않는다.
    커닝은 포기한다: getKerningValue 가 0 을 돌려준다(GPOS 미노출). */
+/* 글꼴 여럿을 한 벌처럼 쓴다 — 앞 글꼴에 없는 글자만 뒤 글꼴로 받는다.
+   Inter 에는 한글이 없다. 영문 칸에 한글을 적어도 네모(□)가 아니라 글자가 나와야 한다.
+   measureWith · lineToPath 가 쓰는 두 메서드만 흉내 낸다. */
+function fontStack(keys) {
+  const fonts = keys.map(loadFont);
+  const pick = (ch) => {
+    for (const f of fonts) { if (f.charToGlyphIndex(ch) > 0) return f; }
+    return fonts[0];
+  };
+  return {
+    getAdvanceWidth: (ch, size) => pick(ch).getAdvanceWidth(ch, size),
+    getPath: (ch, x, y, size) => pick(ch).getPath(ch, x, y, size),
+  };
+}
+/** 블록이 쓸 글꼴. fallback 이 있으면 한 벌로 묶는다. */
+function fontOf(b) {
+  return b.fallback ? fontStack([b.font, b.fallback]) : loadFont(b.font);
+}
+
 function measureWith(font, size, trackPx) {
   return (text) => {
     const s = String(text || '');
@@ -77,12 +103,42 @@ function measureWith(font, size, trackPx) {
   };
 }
 
+/* 글자 윤곽을 SVG path d 로 — opentype.js 의 toPathData 를 쓰지 않는다.
+   2026-12-09 실측: opentype.js 2.0 의 toPathData(2) 는 좌표의 **소수 부분만** 떼어
+   문자열로 반올림한다(roundDecimal: (v - floor(v)) + 'e+2'). 좌표가 346.00000000000006 처럼
+   정수에 아주 가까우면 소수 부분이 5.7e-14 — 지수 꼴로 찍히고, 거기에 'e+2' 를 붙이면
+   숫자가 아니라서 'NaN' 이 나온다. 글자 자리는 폭을 더해 가며 정하므로 이런 값은 드물지 않다
+   (같은 글자를 x 만 바꿔 가며 재면 Noto Sans KR 16%, Paperlogy 5%, Inter Bold 1%).
+   처음 드러난 곳은 페퍼릿 속지의 가운데 정렬이다 — '형', x=333.16 →
+   "C348.52 1038.32 NaN 1036.34".
+   d 에 NaN 이 하나라도 있으면 librsvg 는 **거기서 그리기를 멈춘다** — 첫 줄이 중간에
+   잘리고 둘째 줄이 통째로 사라졌다. 숫자를 직접 찍으면 이 길이 없다.
+   표지 제목도 같은 함수를 썼다 — 운이 나쁘면 제목이 잘려 나갈 수 있었다는 뜻이다. */
+function num(v) {
+  const r = Math.round(v * 100) / 100;
+  return Number.isFinite(r) ? String(r) : '0';
+}
+/* sy · base: 글자를 기준선(base)에 붙인 채 세로로만 늘린다 — 포토샵 '세로 비율'.
+   PAP 속지 '짧은 글'이 Inter Bold 58 에 세로 130% 다((일반) 내용.psb · VerticalScale 1.3). */
+function pathD(p, sy, base) {
+  const Y = (sy && sy !== 1) ? (y) => num(base + (y - base) * sy) : num;
+  let s = '';
+  for (const c of p.commands) {
+    if (c.type === 'M') s += 'M' + num(c.x) + ' ' + Y(c.y);
+    else if (c.type === 'L') s += 'L' + num(c.x) + ' ' + Y(c.y);
+    else if (c.type === 'C') s += 'C' + num(c.x1) + ' ' + Y(c.y1) + ' ' + num(c.x2) + ' ' + Y(c.y2) + ' ' + num(c.x) + ' ' + Y(c.y);
+    else if (c.type === 'Q') s += 'Q' + num(c.x1) + ' ' + Y(c.y1) + ' ' + num(c.x) + ' ' + Y(c.y);
+    else if (c.type === 'Z') s += 'Z';
+  }
+  return s;
+}
+
 /** 한 줄을 SVG path d 로. measureWith 와 같은 방식(글자 단위)이어야 한다. */
-function lineToPath(font, text, x, baseline, size, trackPx) {
+function lineToPath(font, text, x, baseline, size, trackPx, sy) {
   let cx = x;
   const out = [];
   for (const ch of String(text)) {
-    out.push(font.getPath(ch, cx, baseline, size).toPathData(2));
+    out.push(pathD(font.getPath(ch, cx, baseline, size), sy, baseline));
     cx += font.getAdvanceWidth(ch, size) + trackPx;
   }
   return out.join(' ');
@@ -112,11 +168,11 @@ function highlightMask(line, terms) {
   return mask;
 }
 
-function lineToPathSplit(font, text, x, baseline, size, trackPx, mask) {
+function lineToPathSplit(font, text, x, baseline, size, trackPx, mask, sy) {
   let cx = x, i = 0;
   const base = [], hi = [];
   for (const ch of String(text)) {
-    ((mask && mask[i]) ? hi : base).push(font.getPath(ch, cx, baseline, size).toPathData(2));
+    ((mask && mask[i]) ? hi : base).push(pathD(font.getPath(ch, cx, baseline, size), sy, baseline));
     cx += font.getAdvanceWidth(ch, size) + trackPx;
     i++;
   }
@@ -190,24 +246,26 @@ function wrapLines(text, maxW, measure, maxLines) {
  * @returns {{d:string, dHi:string, lines:string[]}}
  */
 function layoutBlock(b) {
-  const font = loadFont(b.font);
+  const font = fontOf(b);
   const px = Number(b.px) || 0;
   const trackPx = (Number(b.trackEm) || 0) / 1000 * px;
   if (!(px > 0)) return { d: '', dHi: '', lines: [] };
 
   const measure = measureWith(font, px, trackPx);
-  const lines = wrapLines(b.text, b.maxW, measure, b.maxLines);
+  /* caps: 포토샵 '모두 대문자'. 재기 전에 바꿔야 줄바꿈이 실제 폭을 따른다. */
+  const lines = wrapLines(b.caps ? String(b.text == null ? '' : b.text).toUpperCase() : b.text, b.maxW, measure, b.maxLines);
   if (!lines.length) return { d: '', dHi: '', lines: [] };
 
   const lead = Number(b.lead) || px * 1.2;
+  const sy = Number(b.scaleY) > 0 ? Number(b.scaleY) : 1;
   const terms = Array.isArray(b.highlight) ? b.highlight.filter((t) => String(t || '').trim()) : [];
   const ds = [], his = [];
   lines.forEach((line, i) => {
     const w = measure(line);
     const x = b.align === 'center' ? (b.x - w / 2) : b.x;
     const y = (Number(b.baseline) || 0) + i * lead;
-    if (!terms.length) { ds.push(lineToPath(font, line, x, y, px, trackPx)); return; }
-    const part = lineToPathSplit(font, line, x, y, px, trackPx, highlightMask(line, terms));
+    if (!terms.length) { ds.push(lineToPath(font, line, x, y, px, trackPx, sy)); return; }
+    const part = lineToPathSplit(font, line, x, y, px, trackPx, highlightMask(line, terms), sy);
     if (part.d) ds.push(part.d);
     if (part.hi) his.push(part.hi);
   });
@@ -269,9 +327,15 @@ async function withShadow(glyphPng, W, H, opacity, sigma) {
 
   const k = sigma >= 16 ? 8 : (sigma >= 6 ? 4 : 1);
   const sw = Math.max(1, Math.round(W / k)), shh = Math.max(1, Math.round(H / k));
-  const small = await sharp(alpha, { raw: { width: W, height: H, channels: 1 } })
+  /* ⚠️ 줄였다 → 흐렸다 → 늘렸다 를 **파이프라인 둘로** 나눈다.
+     sharp 는 한 파이프라인에 resize 를 두 번 쓰면 마지막 것만 남긴다. 2026-12-09 까지 여기가
+     한 줄이었고, 그래서 줄이기가 사라진 채 원래 크기에서 σ/k 만 흐려졌다 — 그림자가 뜻한
+     크기의 1/8 (PAP 6px, 페퍼릿 12px) 로 글자에 바싹 붙어 나갔다. 템플릿 값은 크기 100 · 200px 이다. */
+  const down = await sharp(alpha, { raw: { width: W, height: H, channels: 1 } })
     .resize(sw, shh, { fit: 'fill', kernel: 'cubic' })
     .blur(Math.max(0.3, sigma / k))
+    .raw().toBuffer({ resolveWithObject: true });
+  const small = await sharp(down.data, { raw: { width: down.info.width, height: down.info.height, channels: down.info.channels } })
     .resize(W, H, { fit: 'fill', kernel: 'cubic' })
     .raw().toBuffer({ resolveWithObject: true });
   const ch = small.info.channels;
@@ -283,4 +347,4 @@ async function withShadow(glyphPng, W, H, opacity, sigma) {
     .png().toBuffer();
 }
 
-module.exports = { FONT_FILES, loadFont, measureWith, lineToPath, wrapLines, layoutBlock, textLayerPng, highlightMask };
+module.exports = { FONT_FILES, loadFont, fontStack, fontOf, pathD, measureWith, lineToPath, wrapLines, layoutBlock, textLayerPng, highlightMask };

@@ -10,6 +10,7 @@ const { requireAdmin } = require('../../_lib/auth');
 const { handleCors } = require('../../_lib/cors');
 const { listBrands, listAspects, DEFAULT_BRAND, DEFAULT_ASPECT } = require('../../_lib/brandLayout');
 const igPublish = require('../../_lib/igPublish');
+const { listTemplates } = require('../../_lib/pageTemplates');
 
 module.exports = async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -19,7 +20,8 @@ module.exports = async function handler(req, res) {
   if (!admin) return;
 
   return res.status(200).json({
-    brands: listBrands(),
+    /* pages: 속지 · 마지막 장 틀(pageTemplates). 표지와 '사진만'은 화면이 따로 안다. */
+    brands: listBrands().map((b) => ({ ...b, pages: listTemplates(b.key) })),
     aspects: listAspects(),
     defaultBrand: DEFAULT_BRAND,
     defaultAspect: DEFAULT_ASPECT,

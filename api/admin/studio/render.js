@@ -22,7 +22,8 @@
 const { supabaseAdmin } = require('../../_lib/supabase');
 const { requireAdmin } = require('../../_lib/auth');
 const { handleCors } = require('../../_lib/cors');
-const { resolveStudioOpts } = require('../../_lib/brandLayout');
+const { resolveStudioOpts, clampAdj } = require('../../_lib/brandLayout');
+const { getTemplate, renderPageFile } = require('../../_lib/pageTemplates');
 const { getRawLogo, instaCompositeFile, logoOverlayPng } = require('../../_lib/instaComposite');
 
 const SRC_BUCKET = 'pap-temp';
@@ -78,6 +79,35 @@ module.exports = async function handler(req, res) {
 
   const opts = resolveStudioOpts({ ...body, media });
 
+  /* 장마다 틀이 다르다(2026-12-09 — 표지 · 사진만 · 속지 · 마지막 장).
+       cover  표지: 로고 · 그라디언트 · 제목      (종전 그대로. template 을 안 보내면 이것)
+       photo  사진만: 표지에서 제목만 뺀 것
+       그 밖  pageTemplates 의 틀 (브랜드마다 다르다)
+     굽기 전에 **전부** 확인한다 — 일곱 번째 장에서 틀 이름이 틀렸다고 앞의 여섯 장을 버리지 않게. */
+  const plan = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = (items[i] && typeof items[i] === 'object') ? items[i] : {};
+    const key = String(it.template || 'cover');
+    const tpl = (key === 'cover' || key === 'photo') ? null : getTemplate(opts.brand, key);
+    if (key !== 'cover' && key !== 'photo' && !tpl) {
+      return res.status(400).json({ message: (i + 1) + '번째 장의 틀을 알 수 없습니다', code: 'bad_template', index: i + 1 });
+    }
+    if (media === 'video' && key !== 'cover') {
+      return res.status(400).json({ message: '영상에는 속지 틀을 쓸 수 없습니다', code: 'bad_template', index: i + 1 });
+    }
+    const needsSource = !tpl || tpl.photo;
+    const srcPath = String(it.path || '');
+    if (needsSource && !SAFE_PATH.test(srcPath)) {
+      console.error('[studio/render] 거절된 경로:', srcPath);
+      return res.status(400).json({ message: '알 수 없는 원본 경로', code: 'bad_path', index: i + 1 });
+    }
+    plan.push({
+      key, tpl, srcPath: needsSource ? srcPath : '',
+      adj: clampAdj(it.adj, opts),
+      text: (it.text && typeof it.text === 'object') ? it.text : {},
+    });
+  }
+
   /* 글자를 켰으면 벡터 path 로 조판해 투명 레이어를 만든다(textLayer).
      서버리스에는 폰트가 없어 SVG <text> 는 글자 픽셀이 0개로 나온다 —
      celebThumb 이 2026-08-23 에 확인한 그대로다. */
@@ -103,11 +133,13 @@ module.exports = async function handler(req, res) {
 
   const out = [];
   try {
-    for (let i = 0; i < items.length; i++) {
-      const srcPath = String((items[i] && items[i].path) || '');
-      if (!SAFE_PATH.test(srcPath)) {
-        console.error('[studio/render] 거절된 경로:', srcPath);
-        return res.status(400).json({ message: '알 수 없는 원본 경로', code: 'bad_path', index: i + 1 });
+    for (let i = 0; i < plan.length; i++) {
+      const pg = plan[i], srcPath = pg.srcPath;
+      if (!srcPath) {
+        /* 사진이 없는 틀(마지막 장) — 원본을 받지 않는다. */
+        const endFile = await renderPageFile({ brand: opts.brand, template: pg.key, raw: null, logoRaw, W: opts.W, H: opts.H });
+        out.push(await putOutput(endFile.buffer, endFile.ext, endFile.mime));
+        continue;
       }
       /* 원본이 없으면 따로 알린다. 올린 원본은 7일 뒤 지워지는데
          (cron/insta-studio-purge), 화면을 오래 열어 둔 채 다시 만들면 여기서
@@ -126,7 +158,14 @@ module.exports = async function handler(req, res) {
       if (media === 'image') {
         let file;
         try {
-          file = await instaCompositeFile(raw, logoRaw, opts);
+          if (pg.tpl) {
+            file = await renderPageFile({ brand: opts.brand, template: pg.key, raw, logoRaw, W: opts.W, H: opts.H, adj: pg.adj, text: pg.text });
+          } else {
+            /* 표지 · 사진만 — 같은 엔진. '사진만'은 제목 레이어를 빼고 굽는다. */
+            const o = { ...opts, ...pg.adj };
+            if (pg.key === 'photo') o.textPng = null;
+            file = await instaCompositeFile(raw, logoRaw, o);
+          }
         } catch (e) {
           /* HEIC 를 못 읽는 sharp 빌드가 가장 흔한 원인이다 — 사람이 고칠 수
              있는 조건이므로 무엇을 하라고 알려 준다. */
