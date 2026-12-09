@@ -27,6 +27,9 @@ const { generateEditorialDescriptions } = require(P('api/_lib/editorialAi.js'));
   t('규칙: "~다."로 닫지 않는다', /"~다\."로 닫지 않는다/.test(V.EDITORIAL_CAPTION_KO));
   t('규칙: 도메니코 예시 그대로', /좋은 예: "물에서 균열을 찾는 그녀\."/.test(V.EDITORIAL_CAPTION_KO));
   t('규칙: 지어내기 금지는 유지', /없는 사실은 지어내지 않는다/.test(V.EDITORIAL_CAPTION_KO));
+  t('규칙(2차): 설명은 하나의 문장, 마침표로 끊지 않음', /설명은 하나의 문장으로 쓴다\. 마침표로 끊지 말고/.test(V.EDITORIAL_CAPTION_KO));
+  t('규칙(2차): 토막 예시는 나쁜 예, 한 문장 예시는 좋은 예', /나쁜 예\(토막\)/.test(V.EDITORIAL_CAPTION_KO) && /좋은 예\(한 문장\)/.test(V.EDITORIAL_CAPTION_KO));
+  t('규칙(2차): 짧은 구로 끊으라는 옛 지시가 없다', !/3~5개의 짧은 구로 끊는다/.test(V.EDITORIAL_CAPTION_KO));
   t('훅: 명사형 종결, "~다" 예시는 나쁜 예로만', /never with "~다"/.test(V.EDITORIAL_CAPTION_HOOK) && /Bad: "인류가 사라진 지구에, 여왕이 내려왔다\."/.test(V.EDITORIAL_CAPTION_HOOK));
 
   await generateEditorialDescriptions({ title: 'Narcise', artistStatement: 'Inspired by the myth of Narcissus.', imageUrls: [] });
