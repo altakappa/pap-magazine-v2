@@ -1031,16 +1031,17 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
 
   console.log('  · 틀 표');
   const papT = PT.listTemplates('pap'), pepT = PT.listTemplates('pepperit');
-  t('PAP: 긴 글 · 아카이브 · 카드 · 짧은 글', papT.map((x) => x.key).join(',') === 'long,archive,card,short', papT.map((x) => x.key).join(','));
-  t('페퍼릿: 아래 글상자 · 작은 글상자 · 마지막 장', pepT.map((x) => x.key).join(',') === 'box,label,end', pepT.map((x) => x.key).join(','));
+  /* 2026-12-10: 레이아웃 폴더의 나머지 틀이 뒤에 붙었다(pageSheets · [28]). 손으로 짠 틀이 앞에, 순서 그대로다. */
+  t('PAP: 긴 글 · 아카이브 · 카드 · 짧은 글 (그 뒤에 표로 옮긴 틀)', papT.map((x) => x.key).slice(0, 4).join(',') === 'long,archive,card,short' && papT.slice(4).every((x) => PT.getTemplate('pap', x.key).sheet === true), papT.map((x) => x.key).join(','));
+  t('페퍼릿: 아래 글상자 · 작은 글상자 · 마지막 장 (그 뒤에 표로 옮긴 틀)', pepT.map((x) => x.key).slice(0, 3).join(',') === 'box,label,end' && pepT.slice(3).every((x) => PT.getTemplate('pepperit', x.key).sheet === true), pepT.map((x) => x.key).join(','));
   /* 도메니코 2026-12-09: "PAP은 마지막 장 없이". */
-  t('PAP 에는 마지막 장이 없다', papT.every((x) => x.photo === true));
+  t('PAP 에는 마지막 장이 없다', papT.every((x) => x.key !== 'end' && !x.once) && papT.filter((x) => !x.photo).every((x) => PT.getTemplate('pap', x.key).sheet === true));
   t('마지막 장은 사진이 필요 없다', pepT.filter((x) => !x.photo).map((x) => x.key).join(',') === 'end');
   t('모르는 틀 · 모르는 브랜드는 없다고 답한다', PT.getTemplate('pap', 'box') === null && PT.getTemplate('nope', 'long') === null
     && PT.getTemplate('pap', 'constructor') === null && PT.getTemplate('pap', '__proto__') === null);
   t('칸마다 이름과 줄 수가 있다', papT.concat(pepT).every((x) => x.fields.every((f) => f.key && f.label && f.rows > 0)));
   t('장 띠에 적을 짧은 이름이 있다', papT.concat(pepT).every((x) => x.short && x.short.length <= 4));
-  t('사진을 흐려 쓰는 틀만 미리보기에 사진이 필요하다 (페퍼릿 글상자 · PAP 카드)', pepT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'box' && papT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'card');
+  t('사진을 흐려 쓰는 틀만 미리보기에 사진이 필요하다 (페퍼릿 글상자 · PAP 카드)', pepT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'box' && papT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'card,fwType2');
   {
     const lg = pepT.filter((x) => x.key === 'box')[0].logo;
     t('페퍼릿 속지 로고 자리: 왼쪽 103 · 위 62 · 폭 227 (1080 기준)',
@@ -1302,7 +1303,8 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
     t('첫 장은 표지, 나머지는 사진만으로 시작한다', /tpl: i===0 \? 'cover' : 'photo'/.test(UI));
     t('틀 목록은 서버 표에서 온다 (화면에 다시 적지 않는다)', /function pageDefs\(\)\{ return \(CFG && brand\(\)\.pages\) \|\| \[\]; \}/.test(UI) && !/긴 글|글상자|딱지/.test(UI.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')));
     t('장마다 틀 · 글 · 사진 자리를 보낸다', /return \{ path: p\.path, template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, adj: p\.adj \};/.test(UI));
-    t('마지막 장은 경로 없이 틀만 보낸다', /if\(p\.noPhoto\) return \{ template: p\.tpl \};/.test(UI));
+    /* 2026-12-10: 사진 없는 장에 글이 있는 틀(글 카드 · 포스트잇)이 생겨 글도 같이 보낸다. 경로는 여전히 없다. */
+    t('마지막 장은 경로 없이 틀(과 글)만 보낸다', /if\(p\.noPhoto\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\} \};/.test(UI));
     t('마지막 장은 올릴 파일이 없으니 건너뛴다', /if\(!p\.path && p\.file\) todo\.push\(i\)/.test(UI));
     t('제목은 표지에서만 그린다', /if\(textOn && textImg && it\.tpl === 'cover'\) g\.drawImage\(textImg/.test(UI));
     t('제목 칸은 표지를 볼 때만 보인다', /var onCover = media !== 'image' \|\| !cur\(\) \|\| cur\(\)\.tpl === 'cover';/.test(UI));
@@ -1312,9 +1314,10 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
     t('사진 확대 · 좌우 · 위아래는 보고 있는 장의 값이다', /if\(ADJ_KEYS\[key\]\)\{/.test(UI) && /it\.adj\[key\] = Number\(r\.value\);/.test(UI)
       && /var v = ADJ_KEYS\[t\[2\]\] \? adjOf\(cur\(\)\)\[t\[2\]\] : opts\[t\[2\]\];/.test(UI));
     t('속지를 볼 때는 로고 · 그라디언트 조절을 감춘다', /\$\('coverCtl'\)\.classList\.toggle\('hide', inner\)/.test(UI) && /<div id="coverCtl">/.test(UI));
-    t('마지막 장 단추는 그 틀이 있는 브랜드에서만, 한 번만', /if\(media === 'image' && ed && !hasEnd\(\) && picked\.length && picked\.length < 10\)/.test(UI));
+    /* 2026-12-10: 한 번만은 마지막 장(once)에만 해당한다 — 글만 있는 장은 여러 장 넣는다([28]). */
+    t('마지막 장 단추는 그 틀이 있는 브랜드에서만, 한 번만', /if\(media === 'image' && ed && \(!ed\.once \|\| !hasEnd\(\)\) && picked\.length && picked\.length < 10\)/.test(UI));
     t('브랜드를 바꾸면 없는 틀을 정리한다', /normalizePages\(\);\s*resetOpts\(\); syncAll\(\);/.test(UI));
-    t('틀을 바꾸면 만든 결과물을 버린다', /it\.tpl = k; invalidate\(\); syncPage\(\);/.test(UI));
+    t('틀을 바꾸면 만든 결과물을 버린다', /it\.tpl = k; it\.grp = ''; invalidate\(\); syncPage\(\);/.test(UI));
     /* 자동 게시는 여전히 없다 — 장을 늘렸다고 게시 경로가 생기지 않았다. */
     t('속지 코드가 게시를 부르지 않는다', !/publish|igPublish/.test(PTsrc) && !/publish|igPublish/.test(R('api/admin/studio/page-preview.js')));
   }
@@ -1465,7 +1468,7 @@ console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로�
     /* 도메니코 2026-12-09: "사진이나 영상의 순서도 앱상에서 바꿀수있게해줘". */
     const mv = UI.slice(UI.indexOf('function canMove(d)'), UI.indexOf('function syncPage()'));
     t('앞으로 · 뒤로 단추가 있다', /id="btnMoveL"/.test(UI) && /id="btnMoveR"/.test(UI) && /movePage\(-1\)/.test(UI) && /movePage\(1\)/.test(UI));
-    t('마지막 장은 옮기지 못하고, 그 뒤로도 못 간다', /return !!it && !it\.noPhoto && j >= 0 && j < picked\.length && !picked\[j\]\.noPhoto;/.test(mv));
+    t('마지막 장은 옮기지 못하고, 그 뒤로도 못 간다', /return !!it && !fixedPage\(it\) && j >= 0 && j < picked\.length && !fixedPage\(picked\[j\]\);/.test(mv));
     t('표지는 자리의 것이다 — 표지와 사진만이 자리를 바꾸면 틀은 제자리', /if\(\(a\.tpl === 'cover' && b\.tpl === 'photo'\) \|\| \(a\.tpl === 'photo' && b\.tpl === 'cover'\)\)\{ var t = a\.tpl; a\.tpl = b\.tpl; b\.tpl = t; \}/.test(mv));
     t('옮기면 만든 결과물을 버린다', /picked\[active\] = b; picked\[j\] = a; active = j;\s*invalidate\(\); syncPage\(\);/.test(mv));
     t('어느 장이든 뺄 수 있다 (한 장만 남으면 못 뺀다)', /if\(!it \|\| picked\.length < 2\) return;/.test(UI));
@@ -1590,7 +1593,7 @@ console.log('\n[26] 속지에서도 국문을 적으면 영문을 번역해 넣�
   /* 도메니코 2026-12-09: "한글로 쓰면 전부 자동으로 영어로 번역해줘". 표지 제목([24])에 이어 속지의
      국문·영문 짝 칸 전부에. 짝은 틀의 칸 표에 from 으로 적는다 — 화면에 다시 적지 않는다. */
   const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
-  const pairs = PT.listTemplates('pap').map((x) => x.fields.filter((f) => f.from).map((f) => x.key + '.' + f.key + '<' + f.from).join(',')).filter(Boolean).join(' ');
+  const pairs = PT.listTemplates('pap').filter((x) => !PT.getTemplate('pap', x.key).sheet).map((x) => x.fields.filter((f) => f.from).map((f) => x.key + '.' + f.key + '<' + f.from).join(',')).filter(Boolean).join(' ');
   t('짝: 긴 글 본문→영문 본문 · 아카이브 큰 제목→영문 한 줄 · 카드 제목→영문 부제', pairs === 'long.sub<body archive.en<ko card.en<ko', pairs);
   t('짝의 국문 칸이 실제로 있다', PT.listTemplates('pap').every((x) => x.fields.filter((f) => f.from).every((f) => x.fields.some((g) => g.key === f.from))));
   t('본문은 여러 줄로 번역한다', PT.listTemplates('pap').filter((x) => x.key === 'long')[0].fields.filter((f) => f.key === 'sub')[0].multiline === true);
@@ -1697,6 +1700,199 @@ console.log('\n[27] PAP 카드 — 테두리 상자 썸네일');
   t('미리보기: 로고를 못 받아도 그림은 나간다', /catch \(e\) \{ console\.error\('\[studio\/page-preview\] 로고 받기 실패:'/.test(PP));
   t('화면: 로고 켬/끔 · 로고 색이 바뀌면 덮개를 다시 받는다', /\(d && d\.logoInOverlay\) \? \[!!opts\.logoEnabled, logoVar\] : 0\]\);/.test(UI) && /logoEnabled: !!opts\.logoEnabled, logoVariant: logoVar \}\)/.test(UI)
     && /opts\.logoEnabled = !opts\.logoEnabled; syncRanges\(\); invalidate\(\); schedulePagePreview\(\); paint\(\);/.test(UI));
+}
+
+console.log('\n[28] 레이아웃 폴더의 나머지 틀 — 값의 표(pageSheets)');
+{
+  /* 도메니코 2026-12-09: "심볼로고는 빼도돼 그것만 빼고 전부 적용해줘".
+     남은 PSD 열다섯 개를 표로 옮겼다. 글자 값은 PSD 글자 레이어에서 읽고, 견본 글을 우리 엔진으로 그려
+     PSD 의 잉크 자리에 맞췄다. 여기서는 그 자리가 지켜지는지(±5px), 판형이 바뀌면 어디에 붙는지,
+     고르는 칸이 그림을 바꾸는지를 본다. 심볼 로고(아래 가운데 동그라미)는 어느 틀에도 없다. */
+  const sharp = require('sharp');
+  const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
+  const PS = require(path.join(ROOT, 'api/_lib/pageSheets.js'));
+  const TL = require(path.join(ROOT, 'api/_lib/textLayer.js'));
+  const SRC = R('api/_lib/pageSheets.js');
+  const papKeys = Object.keys(PS.SHEETS.pap), pepKeys = Object.keys(PS.SHEETS.pepperit);
+
+  console.log('  · 표');
+  t('PAP 서른 개 · 페퍼릿 하나', papKeys.length === 30 && pepKeys.join(',') === 'viral', papKeys.length + ' / ' + pepKeys.join(','));
+  t('PSD 열다섯 개가 다 들어 있다 (주석의 파일 이름)', ['(시사) 썸네일.psb', '(시사).psb', '(시사, 컬쳐)', 'Backstage.psd', 'Runway.psd', '(패션위크) TOP5.psb',
+    '(패션위크) 타입2.psd', '(패션위크) 전체.psd', '인터뷰.psd', '포스트잇.psd', '(스토리) 후킹.psb', '(스토리).psb', 'Street style (커버).psd', 'Street style.psd', '[Pepperit]Sub_9X16.psd']
+    .every((f) => SRC.indexOf(f) >= 0));
+  const all = [];
+  for (const b of ['pap', 'pepperit']) for (const k of Object.keys(PS.SHEETS[b])) all.push({ b, k, s: PS.SHEETS[b][k] });
+  const variantsOf = (s) => (s.by ? Object.keys(s.by).map((v) => ({ ...s, ...s.by[v] })) : [s]);
+  t('틀 목록(listTemplates)에 묶음 이름과 함께 실린다', all.every((e) => { const d = PT.listTemplates(e.b).filter((x) => x.key === e.k)[0]; return d && d.group === e.s.group && d.group && d.photo === !e.s.noPhoto; }));
+  t('글 뭉치의 칸은 전부 칸 표에 있다', all.every((e) => variantsOf(e.s).every((v) => (v.stacks || []).every((st) => st.items.every((it) => e.s.fields.some((f) => f.key === it.f && f.type !== 'choice'))))));
+  t('매달 줄(hold)은 뭉치 안의 칸이거나 $start · $end · $mid', all.every((e) => variantsOf(e.s).every((v) => (v.stacks || []).every((st) => /^\$(start|end|mid)$/.test(st.hold) || st.items.some((it) => it.f === st.hold)))));
+  t('글꼴은 전부 실려 있다', all.every((e) => variantsOf(e.s).every((v) => (v.stacks || []).every((st) => st.items.every((it) =>
+    [it.font, it.fb, it.ko && it.ko.font, it.en && it.en.font, it.mark && it.mark.font].filter(Boolean).every((f) => TL.FONT_FILES[f] && fs.existsSync(path.join(ROOT, 'api/_assets', TL.FONT_FILES[f]))))))));
+  t('그림 파일은 전부 실려 있다', all.every((e) => variantsOf(e.s).every((v) => (v.images || []).every((im) => fs.existsSync(path.join(ROOT, 'api/_assets', im.file))))));
+  t('고르는 칸의 경우마다 표가 있다', all.filter((e) => e.s.by).every((e) => {
+    const keys = Array.isArray(e.s.choice) ? e.s.choice : [e.s.choice];
+    let combos = [''];
+    keys.forEach((k) => { const f = e.s.fields.filter((x) => x.key === k)[0]; combos = [].concat(...combos.map((c) => f.options.map((o) => (c ? c + '.' : '') + o.key))); });
+    return combos.every((c) => e.s.by[c]) && Object.keys(e.s.by).length === combos.length;
+  }));
+  t('번역으로 채우는 칸의 짝이 있다', all.every((e) => e.s.fields.filter((f) => f.from).every((f) => e.s.fields.some((g) => g.key === f.from))));
+  t('심볼 로고는 어느 틀에도 없다', !/symbol|심볼 로고\(.*\)를 넣/.test(SRC.replace(/\/\*[\s\S]*?\*\//g, '')) && all.every((e) => !e.s.logo)
+    && PT.listTemplates('pap').filter((x) => PS.SHEETS.pap[x.key]).every((x) => x.logo === null && x.logoInOverlay === false));
+  t('사진 없는 틀: 글 카드 · 포스트잇 (바탕색이 있다)', all.filter((e) => e.s.noPhoto).map((e) => e.k).join(',') === 'fwQuote,postit'
+    && variantsOf(PS.SHEETS.pap.fwQuote).every((v) => /^#[0-9a-f]{6}$/.test(v.bg)) && PS.SHEETS.pap.postit.bg === '#ffffff');
+  t('시험판 글꼴(input mono · CanelaDeck)은 싣지 않았다', !Object.keys(TL.FONT_FILES).some((k) => /input|canela/i.test(TL.FONT_FILES[k])));
+
+  /* 덮개를 구워 흰 글자의 자리를 잰다. lum: 이보다 밝은 화소만 글자로 친다(분홍 글자는 180쯤). */
+  async function ink(brand, key, text, W, H, o) {
+    o = o || {};
+    const png = await PT.renderOverlay({ brand, template: key, W, H, text });
+    const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let l = W, tp = H, r = -1, bt = -1;
+    const y0 = o.y0 || 0, y1 = o.y1 || H, lum = o.lum || 200;
+    for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (data[i + 3] > 128 && (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]) > lum) { if (x < l) l = x; if (x > r) r = x; if (y < tp) tp = y; if (y > bt) bt = y; }
+    }
+    return { box: [l, tp, r + 1, bt + 1], w: info.width, h: info.height };
+  }
+  const near = (a, b, tol) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
+
+  console.log('  · 글자 자리 = PSD (1080 폭, ±5px)');
+  const CASES = [
+    ['시사 썸네일 제목', 'pap', 'news', { title: '나나 자택에 흉기 강도 침입' }, 1350, [99, 871, 758, 929]],
+    ['컬쳐 커버 국문 두 줄', 'pap', 'culture', { ko: '슈퍼히어로는 지겨운데,\n왜 스파이더맨은 살아남았을까' }, 1350, [100, 157, 849, 292]],
+    ['백스테이지 큰 글자 + 괄호', 'pap', 'backstage', { word: 'Backstage' }, 1350, [94, 597, 987, 754]],
+    ['런웨이 큰 글자', 'pap', 'runway', { word: 'MFW' }, 1350, [98, 622, 521, 826]],
+    ['TOP5 윗줄 — 낱말이 폭에 퍼진다', 'pap', 'top5', { top: "MEN'S FW 2026 DAY1" }, 1350, [103, 258, 977, 295]],
+    ['TOP5 큰 글자', 'pap', 'top5', { word: 'MFW' }, 1350, [315, 580, 771, 769]],
+    ['시사 큰 제목 세 줄', 'pap', 'issue', { title: 'The\nTension\nFencing', bg: 'red' }, 1350, [181, 244, 897, 729]],
+    ['타입2 윗글', 'pap', 'fwType2', { pre: 'Milan\nFashion\nWeek:' }, 1350, [95, 261, 375, 432]],
+    ['번호 + 아래 글의 번호', 'pap', 'fwBottom', { num: '02' }, 1350, [59, 74, 142, 128]],
+    ['장소 이름', 'pap', 'fwPlace', { title: 'atlas of shows' }, 1350, [340, 1134, 740, 1169]],
+    ['인터뷰 썸네일 두 줄', 'pap', 'ivCover', { l1: 'Interview', l2: 'Sung Si Kyung X Raisa' }, 1350, [100, 140, 503, 212], { y1: 900 }],
+    ['스토리 후킹 — 셋째 줄(낱말 하나)은 글자 사이가 벌어진다', 'pap', 'hook', { text: 'The Impact:\nRosalia’s ‘Lux’ lead\n“Berghain”', style: 'spread', pos: 'center' }, 1920, [130, 856, 950, 1049]],
+    ['스토리 제목', 'pap', 'story', { title: 'Yohji Yamamoto' }, 1920, [110, 1292, 739, 1345]],
+    ['스트릿 속지 윗줄', 'pap', 'streetIn', { top: 'PFW Men’s 2027 s/s' }, 1920, [158, 302, 923, 342]],
+    ['스트릿 커버 큰 줄', 'pap', 'street', { title: 'Street style' }, 1920, [255, 1226, 818, 1293], { lum: 230 }],
+    ['페퍼릿 검은 띠 두 줄(분홍 + 흰색)', 'pepperit', 'viral', { l1: '2 AM Where you at?', l2: '샷티 어디 있었어요?' }, 1920, [209, 335, 871, 467], { lum: 150 }],
+  ];
+  for (const c of CASES) {
+    const r = await ink(c[1], c[2], c[3], 1080, c[4], c[6]);
+    t(c[0], near(r.box, c[5], 5), JSON.stringify(r.box) + ' ≠ ' + JSON.stringify(c[5]));
+  }
+
+  console.log('  · 판형이 달라지면');
+  {
+    /* 4:5 에서 잰 틀을 9:16(1080×1920)에 구우면: 아래에 붙는 것은 570 내려가고, 위에 붙는 것은 그대로, 가운데 것은 285. */
+    const a = await ink('pap', 'news', { title: '나나 자택에 흉기 강도 침입' }, 1080, 1920);
+    t('시사 썸네일(아래에 붙는다): 570 내려간다', near(a.box, [99, 871 + 570, 758, 929 + 570], 5), JSON.stringify(a.box));
+    const b = await ink('pap', 'culture', { ko: '슈퍼히어로는 지겨운데,\n왜 스파이더맨은 살아남았을까' }, 1080, 1920);
+    t('컬쳐 커버(위에 붙는다): 그대로', near(b.box, [100, 157, 849, 292], 5), JSON.stringify(b.box));
+    const c = await ink('pap', 'runway', { word: 'MFW' }, 1080, 1920);
+    t('런웨이(가운데): 285 내려간다', near(c.box, [98, 622 + 285, 521, 826 + 285], 5), JSON.stringify(c.box));
+    const d = await ink('pap', 'news', { title: '나나 자택에 흉기 강도 침입' }, 540, 675);
+    t('반 크기로 구우면 자리도 반', near(d.box, [50, 436, 379, 465], 4), JSON.stringify(d.box));
+  }
+
+  console.log('  · 줄 수가 바뀌면');
+  {
+    const one = await ink('pap', 'news', { title: '한 줄 제목', desc: '설명' }, 1080, 1350, { y1: 950 });
+    const two = await ink('pap', 'news', { title: '첫째 줄 제목\n둘째 줄 제목', desc: '설명' }, 1080, 1350, { y1: 950 });
+    t('시사 썸네일: 제목이 두 줄이면 위로 자란다 (설명 첫 줄이 매달 줄)', Math.abs((one.box[1] - two.box[1]) - 70) <= 4 && Math.abs(one.box[3] - two.box[3]) <= 4, one.box + ' / ' + two.box);
+    const st = PS.layoutStack(PS.SHEETS.pap.issue.stacks[0], { title: 'One' }, 1080, 1350, 1350), st3 = PS.layoutStack(PS.SHEETS.pap.issue.stacks[0], { title: 'A\nB\nC' }, 1080, 1350, 1350);
+    t('시사 큰 제목: 한 줄이면 세 줄 자리의 한가운데에 선다', Math.abs(st[0].baseline - (st3[0].baseline + 179)) < 0.5, st[0].baseline + ' / ' + st3[0].baseline);
+    const q = PS.layoutStack(PS.SHEETS.pap.fwQuote.stacks[0], { big: 'A', body: '첫 문단\n\n둘째 문단' }, 1080, 1350, 1350).filter((x) => x.key === 'body');
+    t('빈 줄로 나눈 문단: 문단 사이가 한 줄 비는 만큼 벌어진다', q.length === 2 && Math.abs((q[1].baseline - q[0].baseline) - 88) < 0.5, q.map((x) => x.baseline).join(','));
+    const emp = PS.layoutStack(PS.SHEETS.pap.culture.stacks[0], { en: 'Only English' }, 1080, 1350, 1350);
+    t('매달 칸이 비고 앞 블록도 없으면 뒤따르는 블록의 첫 줄이 그 자리에 온다', emp.length === 1 && Math.abs(emp[0].baseline - 208) < 0.5, String(emp[0] && emp[0].baseline));
+    const pre = PS.layoutStack(PS.SHEETS.pap.news.stacks[0], { title: '제목만' }, 1080, 1350, 1350);
+    t('매달 칸이 비어도 앞 블록은 제자리다 (설명 없이 제목만 — 제목이 설명 자리로 내려앉지 않는다)', pre.length === 1 && Math.abs(pre[0].baseline - 923) < 0.5, String(pre[0] && pre[0].baseline));
+    const fit = PS.layoutStack(PS.SHEETS.pap.runway.stacks[0], { word: 'MILANOFASHIONWEEK' }, 1080, 1350, 1350)[0];
+    t('큰 낱말이 길면 접지 않고 글자를 줄인다', fit.px < 177 && TL.layoutBlock(fit).lines.length === 1
+      && TL.measureWith(TL.fontOf(fit), fit.px, fit.trackEm / 1000 * fit.px)('MILANOFASHIONWEEK') <= 900.5, String(fit.px));
+  }
+
+  console.log('  · 양쪽 맞춤 · 오른쪽 정렬 (글자 엔진)');
+  {
+    const base = { font: 'interMedium', x: 100, maxW: 800, maxLines: 3, px: 40, lead: 50, baseline: 100 };
+    const xs = (d) => (d.match(/M(-?[\d.]+) /g) || []).map((m) => parseFloat(m.slice(1)));
+    const j = TL.layoutBlock({ ...base, text: 'AA BB CC', align: 'justify', justifyLast: true });
+    const l = TL.layoutBlock({ ...base, text: 'AA BB CC', align: 'left' });
+    t('모두 맞춤: 마지막 글자가 상자 오른쪽 끝 가까이 간다', Math.max(...xs(j.d)) > 100 + 800 - 60 && Math.max(...xs(l.d)) < 400, Math.max(...xs(j.d)) + ' / ' + Math.max(...xs(l.d)));
+    const j3 = TL.layoutBlock({ ...base, text: 'AA BB CC', align: 'justify' });
+    t('마지막 줄은 그냥 둔다 (justifyLast 가 없으면)', Math.abs(Math.max(...xs(j3.d)) - Math.max(...xs(l.d))) < 0.01);
+    const one = TL.layoutBlock({ ...base, text: 'WORD', align: 'justify', justifyLast: true });
+    t('낱말 하나짜리 줄은 글자 사이를 벌린다', Math.max(...xs(one.d)) > 100 + 800 - 60, String(Math.max(...xs(one.d))));
+    const r = TL.layoutBlock({ ...base, text: 'AA', align: 'right', x: 900 });
+    t('오른쪽 정렬: x 가 오른쪽 끝이다', Math.max(...xs(r.d)) < 900 && Math.min(...xs(r.d)) > 900 - 80, xs(r.d).join(','));
+    const m = TL.measureWith(TL.loadFont('interMedium'), 40, 0);
+    const tight = 'AAAA BBBB CCCC DDDD', w = m(tight);
+    const cmp = TL.layoutBlock({ ...base, text: tight, align: 'justify', justifyLast: true, maxW: w - 6, maxLines: 1 });
+    t('조금 넘치는 줄은 줄임표 대신 빈칸을 좁혀 담는다 (포토샵 낱말 간격 최소 80%)', cmp.lines.length === 1 && cmp.lines[0] === tight, JSON.stringify(cmp.lines));
+    const bx = TL.layoutBlock({ ...base, text: 'A\nBB', box: { up: 30, down: 5, padX: 4 }, boxAll: true });
+    t('줄마다 상자 하나 (boxAll)', bx.rects.length === 2 && bx.rects[1].w > bx.rects[0].w);
+  }
+
+  console.log('  · 고르는 칸 · 글에 따라 바뀌는 것');
+  {
+    const corner = async (text) => { const png = await PT.renderPage({ brand: 'pap', template: 'fwQuote', raw: null, W: 216, H: 270, text }); const { data } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return [data[0], data[1], data[2]].join(','); };
+    t('글 카드: 사진 없이 굽는다 · 바탕 흰색', await corner({ big: 'A', bg: 'white' }) === '255,255,255');
+    t('글 카드: 바탕 검정', await corner({ big: 'A', bg: 'black' }) === '27,27,27');
+    t('글 카드: 안 고르면 가운데 것(빨강) — 화면의 기본과 같다', await corner({ big: 'A' }) === '151,22,22' && await corner({ big: 'A', bg: 'nope' }) === '151,22,22');
+    const hk = (txt, style) => PS.layoutStack(PS.pickVariant(PS.SHEETS.pap.hook, { style, pos: 'center' }).stacks[0], { text: txt }, 1080, 1920, 1920)[0];
+    t('후킹: 영문은 Inter 대문자, 한글이 섞이면 Pretendard (PSD 의 국문 폴더 값)', hk('The Impact', 'spread').font === 'interBold' && hk('The Impact', 'spread').caps === true
+      && hk('스위스의 기술력', 'spread').font === 'pretendardMedium' && hk('스위스의 기술력', 'spread').caps === false);
+    t('후킹: 모양을 바꾸면 정렬이 바뀐다', hk('A B', 'spread').align === 'justify' && hk('A B', 'left').align === 'left');
+    const cl = PS.layoutStack(PS.SHEETS.pap.fwQuote.stacks[0], { big: 'A\u0003B C' }, 1080, 1350, 1350)[0];
+    t('포토샵에서 붙여 넣은 줄바꿈 제어 문자는 줄바꿈으로 읽는다 (네모로 찍히지 않게)', TL.layoutBlock(cl).lines.join('|') === 'A|B|C', JSON.stringify(TL.layoutBlock(cl).lines));
+    /* 타입2 의 빨간 상자는 '어두운 색' 혼합 — 사진이 상자보다 어두우면 사진이 비친다. */
+    const solid = (v) => sharp({ create: { width: 216, height: 270, channels: 3, background: { r: v, g: v, b: v } } }).png().toBuffer();
+    const at = async (v) => { const png = await PT.renderPage({ brand: 'pap', template: 'fwType2', raw: await solid(v), W: 216, H: 270, text: { main: 'MMMM' } });
+      const { data } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true }); const i = (112 * 216 + 80) * 3; return [data[i], data[i + 1], data[i + 2]]; };   // 기준선 바로 아래 — 상자 안이고 글자(M)는 닿지 않는 자리
+    const onW = await at(255), onB = await at(0);
+    t('타입2: 밝은 사진 위에서는 빨간 상자가 깔린다', onW[0] > 120 && onW[1] < 60, onW.join(','));
+    t('타입2: 어두운 사진 위에서는 사진이 비친다', onB[0] < 40, onB.join(','));
+    t('타입2: 그래서 미리보기에 사진이 필요하다', PT.getTemplate('pap', 'fwType2').needsPhoto === true);
+  }
+
+  console.log('  · 전부 구워진다 (두 판형 · 모든 경우)');
+  {
+    let bad = '';
+    for (const e of all) {
+      const combos = [{}];
+      (e.s.by ? (Array.isArray(e.s.choice) ? e.s.choice : [e.s.choice]) : []).forEach((k) => {
+        const f = e.s.fields.filter((x) => x.key === k)[0], next = [];
+        combos.forEach((c) => f.options.forEach((o) => next.push({ ...c, [k]: o.key })));
+        combos.length = 0; next.forEach((n) => combos.push(n));
+      });
+      for (const ch of combos) {
+        const text = { ...ch };
+        e.s.fields.filter((f) => f.type !== 'choice').forEach((f) => { text[f.key] = f.rows > 1 ? 'Sample 가나다 one\ntwo 둘째 줄\n\n셋째 문단 three' : 'Sample 가나다'; });
+        for (const [W, H] of [[270, 338], [270, 480]]) {
+          try {
+            const png = await PT.renderOverlay({ brand: e.b, template: e.k, W, H, text });
+            const m = await sharp(png).metadata();
+            if (m.width !== W || m.height !== H) bad += e.k + ' 크기 ';
+            const st = await sharp(png).ensureAlpha().stats();
+            if (!(st.channels[3].max > 0)) bad += e.k + ' 빈그림 ';
+          } catch (err) { bad += e.k + ':' + err.message + ' '; }
+        }
+      }
+    }
+    t('틀 서른한 개 × 경우 × 4:5 · 9:16', bad === '', bad);
+  }
+
+  console.log('  · 화면');
+  t('틀이 여덟 개를 넘으면 묶음부터 고른다', /id="segGrp"/.test(UI) && /var many = kinds\.length > 8 && groups\.length > 1;/.test(UI)
+    && /seg\(\$\('segGrp'\), groups\.map\(function\(g\)\{ return \{ key:g, label:g \}; \}\), grp, function\(g\)\{ it\.grp = g; drawPage\(\); \}\);/.test(UI));
+  t('묶음을 눌러도 틀은 바뀌지 않는다 · 틀을 고르면 묶음 기억을 지운다', /it\.tpl = k; it\.grp = ''; invalidate\(\); syncPage\(\);/.test(UI));
+  t('묶음 이름은 서버 표에서 온다 (화면에 다시 적지 않는다)', !/패션위크|인터뷰|스토리|시사/.test(UI.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')));
+  t('사진 없는 장: 마지막 장은 하나만, 글만 있는 장은 여러 장', /\(!ed\.once \|\| !hasEnd\(\)\)/.test(UI) && /\(ed\.once \? ed\.label : '글만 있는 장'\)/.test(UI)
+    && PT.listTemplates('pepperit').filter((x) => x.once).map((x) => x.key).join(',') === 'end' && PT.listTemplates('pap').every((x) => !x.once));
+  t('글만 있는 장은 자리를 옮길 수 있다 (마지막 장만 못 옮긴다)', /function fixedPage\(p\)\{ var d = p && p\.noPhoto \? pageDef\(p\.tpl\) : null; return !!\(d && d\.once\); \}/.test(UI)
+    && /return !!it && !fixedPage\(it\) && j >= 0 && j < picked\.length && !fixedPage\(picked\[j\]\);/.test(UI));
+  t('사진 없는 장도 글을 실어 보낸다', /if\(p\.noPhoto\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\} \};/.test(UI));
+  t('서버: 사진 없는 표 틀은 바탕색 위에 굽는다 (마지막 장 그림이 아니다)', /if \(!tpl\.photo\) return tpl\.sheet \? sheetPage\(p\.brand, p\.template, W, H, text\) : endPage\(W, H\)\.png\(\)\.toBuffer\(\);/.test(R('api/_lib/pageTemplates.js')));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

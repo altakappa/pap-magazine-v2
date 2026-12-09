@@ -114,6 +114,8 @@ section{margin:0 0 22px}
 /* 틀 고르기 — 넷이 한 줄에 서면 폰에서 글자가 잘린다. 두 줄로 접는다. */
 .seg.wrap{flex-wrap:wrap}
 .seg.wrap button{flex:1 1 calc(50% - 3px)}
+.seg.wrap.grp{margin-bottom:8px}
+.seg.wrap.grp button{flex:1 1 calc(33.3% - 4px);min-height:38px;font-size:13px;padding:0 4px}
 .thumbs img,.thumbs canvas,.thumbs video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 
 /* 슬라이더 */
@@ -207,6 +209,8 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
        도메니코: 카드뉴스 앱처럼 표지 · 속지 · 마지막 장으로. 틀은 우리 PSD 에서 잰 것만 쓴다. -->
   <section class="hide" id="secPage">
     <p class="lbl" id="pageLbl">이 장의 틀</p>
+    <!-- 틀이 많은 브랜드는 묶음(시사 · 패션위크 · 인터뷰 …)을 먼저 고른다 (2026-12-10). -->
+    <div class="seg wrap grp hide" id="segGrp"></div>
     <div class="seg wrap" id="segTpl"></div>
     <div id="pageFields" style="margin-top:12px"></div>
     <!-- 순서 바꾸기 · 빼기 (2026-12-09). 도메니코: "사진이나 영상의 순서도 앱상에서 바꿀수있게해줘" -->
@@ -360,6 +364,8 @@ function titleOn(it){
 function scrimOn(it){ return !!opts.logoEnabled || titleOn(it); }
 function endDef(){ return pageDefs().filter(function(p){ return !p.photo; })[0] || null; }
 function hasEnd(){ return picked.some(function(p){ return p.noPhoto; }); }
+/* 마지막 장(once)은 하나만, 맨 뒤에 붙는다. 사진 없는 다른 틀(글 카드 · 포스트잇)은 몇 장이든 넣고 자리도 옮긴다. */
+function fixedPage(p){ var d = p && p.noPhoto ? pageDef(p.tpl) : null; return !!(d && d.once); }
 function newPage(i){
   return { tpl: i===0 ? 'cover' : 'photo', text:{}, adj: defAdj(), ov:null, ovSig:'', ovKey:'', noPhoto:false,
            auto:{}, trT:{}, trLast:{}, trSeq:{} };       // 속지 칸의 자동 번역 상태
@@ -380,8 +386,21 @@ function drawPage(){
   if(!it || media !== 'image'){ sec.classList.add('hide'); return; }
   sec.classList.remove('hide');
   $('pageLbl').textContent = (active + 1) + '번째 장의 틀';
-  seg($('segTpl'), kindsFor(it).map(function(k){ return { key:k.key, label:k.label }; }), it.tpl, function(k){
-    it.tpl = k; invalidate(); syncPage();
+  /* 틀이 여덟 개를 넘으면 묶음부터 고른다. 묶음 이름은 서버의 틀 표(group)에서 온다 — 이름 없는 틀은 '기본'.
+     묶음을 눌러도 틀은 그대로다(it.grp 는 화면이 어느 묶음을 펼쳐 보이는지만 기억한다). */
+  var kinds = kindsFor(it), groups = [];
+  kinds.forEach(function(k){ var g = k.group || '기본'; if(groups.indexOf(g) < 0) groups.push(g); });
+  var many = kinds.length > 8 && groups.length > 1;
+  $('segGrp').classList.toggle('hide', !many);
+  if(many){
+    var mine = kinds.filter(function(k){ return k.key === it.tpl; })[0];
+    var grp = (it.grp && groups.indexOf(it.grp) >= 0) ? it.grp : ((mine && mine.group) || '기본');
+    if(groups.indexOf(grp) < 0) grp = groups[0];
+    seg($('segGrp'), groups.map(function(g){ return { key:g, label:g }; }), grp, function(g){ it.grp = g; drawPage(); });
+    kinds = kinds.filter(function(k){ return (k.group || '기본') === grp; });
+  }
+  seg($('segTpl'), kinds.map(function(k){ return { key:k.key, label:k.label }; }), it.tpl, function(k){
+    it.tpl = k; it.grp = ''; invalidate(); syncPage();
   });
   var box = $('pageFields'), def = pageDef(it.tpl);
   box.innerHTML = '';
@@ -525,7 +544,7 @@ async function fetchPagePreview(){
 
 function canMove(d){
   var it = cur(), j = active + d;
-  return !!it && !it.noPhoto && j >= 0 && j < picked.length && !picked[j].noPhoto;
+  return !!it && !fixedPage(it) && j >= 0 && j < picked.length && !fixedPage(picked[j]);
 }
 function movePage(d){
   if(!canMove(d)) return;
@@ -1027,10 +1046,10 @@ function drawThumbs(){
   });
   /* 마지막 장 — 사진 없이 들어가는 장이라 고른 사진 뒤에 따로 붙인다(있는 브랜드만). */
   var ed = endDef();
-  if(media === 'image' && ed && !hasEnd() && picked.length && picked.length < 10){
+  if(media === 'image' && ed && (!ed.once || !hasEnd()) && picked.length && picked.length < 10){
     var add = document.createElement('button');
     add.type = 'button'; add.className = 'add'; add.id = 'btnAddEnd';
-    add.innerHTML = '+<br>' + ed.label;
+    add.innerHTML = '+<br>' + (ed.once ? ed.label : '글만 있는 장');
     add.addEventListener('click', function(){
       var pg = newPage(picked.length);
       pg.tpl = ed.key; pg.noPhoto = true;
@@ -1221,7 +1240,7 @@ function renderBody(kind, idxs){
     /* 장마다 틀 · 글 · 사진 자리를 따로 보낸다. */
     items: idxs.map(function(i){
       var p = picked[i];
-      if(p.noPhoto) return { template: p.tpl };
+      if(p.noPhoto) return { template: p.tpl, text: p.text[p.tpl] || {} };
       return { path: p.path, template: p.tpl, text: p.text[p.tpl] || {}, adj: p.adj };
     })
   };

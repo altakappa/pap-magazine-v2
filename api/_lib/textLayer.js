@@ -52,6 +52,21 @@ const FONT_FILES = {
   pretendardBold: 'fonts/Pretendard-Bold.otf',       // 짧은 글에 한글이 섞일 때
   notoRegular: 'fonts/NotoSansKR-Regular.otf',       // 페퍼릿 속지 글상자
   interRegular: 'fonts/Inter_28pt-Regular.ttf',      // PAP 아카이브 표지의 영문 한 줄
+  /* 나머지 틀(시사 · 패션위크 · 스토리 · 인터뷰 · 포스트잇)이 쓰는 글꼴 — 역시 PSD 에 적힌 그대로, 전부 SIL OFL 1.1.
+     IBM Plex Mono 는 레이아웃 폴더의 '추가 폰트'에 있다. 같은 폴더의 'input mono' 는 시험판이라 싣지 않는다. */
+  interLight: 'fonts/Inter-Light.otf',
+  interMedium: 'fonts/Inter-Medium.otf',
+  interSemiBold: 'fonts/Inter-SemiBold.otf',
+  interExtraBold: 'fonts/Inter-ExtraBold.otf',
+  interBlack: 'fonts/Inter-Black.otf',
+  pretendardExtraLight: 'fonts/Pretendard-ExtraLight.otf',
+  pretendardRegular: 'fonts/Pretendard-Regular.otf',
+  pretendardExtraBold: 'fonts/Pretendard-ExtraBold.otf',
+  plexLight: 'fonts/IBMPlexMono-Light.ttf',
+  plexRegular: 'fonts/IBMPlexMono-Regular.ttf',
+  plexMedium: 'fonts/IBMPlexMono-Medium.ttf',
+  plexSemiBold: 'fonts/IBMPlexMono-SemiBold.ttf',
+  plexBold: 'fonts/IBMPlexMono-Bold.ttf',
 };
 
 const _cache = new Map();
@@ -92,6 +107,15 @@ function fontStack(keys) {
 /** 블록이 쓸 글꼴. fallback 이 있으면 한 벌로 묶는다. */
 function fontOf(b) {
   return b.fallback ? fontStack([b.font, b.fallback]) : loadFont(b.font);
+}
+/* 양쪽 맞춤용 — 빈칸의 폭만 extra 만큼 넓힌 글꼴. 재기 · 그리기 · 상자가 전부 이 두 메서드만 쓰므로
+   글꼴을 감싸면 세 군데가 한꺼번에 같은 자리를 본다. */
+function spaced(font, extra) {
+  if (!extra) return font;
+  return {
+    getAdvanceWidth: (ch, size) => font.getAdvanceWidth(ch, size) + (ch === ' ' ? extra : 0),
+    getPath: (ch, x, y, size) => font.getPath(ch, x, y, size),
+  };
 }
 
 function measureWith(font, size, trackPx) {
@@ -264,19 +288,48 @@ function wrapLines(text, maxW, measure, maxLines) {
 /**
  * 블록 하나를 path 로 앉힌다.
  * @param {object} b { font, text, x, baseline, px, lead, trackEm, maxW, maxLines, align, highlight? }
- *   trackEm 은 PSD 와 같은 1/1000 em 단위. align 은 'left' | 'center'.
+ *   trackEm 은 PSD 와 같은 1/1000 em 단위. align 은 'left' | 'center' | 'right' | 'justify'.
+ *   x 는 왼쪽 정렬 · 양쪽 맞춤이면 왼쪽 끝, 가운데면 가운데, 오른쪽이면 오른쪽 끝.
  *   highlight 는 강조색으로 칠할 말의 배열 — 그 글자들은 d 가 아니라 dHi 로 간다.
  * @returns {{d:string, dHi:string, lines:string[]}}
  */
 function layoutBlock(b) {
-  const font = fontOf(b);
+  const baseFont = fontOf(b), font = baseFont;
   const px = Number(b.px) || 0;
-  const trackPx = (Number(b.trackEm) || 0) / 1000 * px;
+  const baseTrack = (Number(b.trackEm) || 0) / 1000 * px, trackPx = baseTrack;
   if (!(px > 0)) return { d: '', dHi: '', lines: [] };
 
   const measure = measureWith(font, px, trackPx);
   /* caps: 포토샵 '모두 대문자'. 재기 전에 바꿔야 줄바꿈이 실제 폭을 따른다. */
-  const lines = wrapLines(b.caps ? String(b.text == null ? '' : b.text).toUpperCase() : b.text, b.maxW, measure, b.maxLines);
+  const src = b.caps ? String(b.text == null ? '' : b.text).toUpperCase() : b.text;
+  const justify = b.align === 'justify';
+  let lines, paraEnd = null;
+  if (justify) {
+    /* 양쪽 맞춤 (포토샵 Justification 3 · 6) — 빈칸을 벌려 줄을 상자 폭(maxW)에 채운다.
+       문단의 마지막 줄은 justifyLast 일 때만 채운다(6 = 모두 맞춤). 손으로 끊은 줄은 저마다 문단이다.
+       그래서 문단을 따로 접어 가며 '문단 끝 줄'을 적어 둔다. */
+    const limit = Math.max(1, b.maxLines || 2);
+    const segs = String(src == null ? '' : src).replace(/\r\n?/g, '\n').split(/\n+/);
+    const fold = (m) => {
+      lines = []; paraEnd = [];
+      for (const seg of segs) {
+        if (lines.length >= limit) break;
+        const piece = wrapLines(seg, b.maxW, m, limit - lines.length);
+        piece.forEach((l, i) => { lines.push(l); paraEnd.push(i === piece.length - 1); });
+      }
+    };
+    fold(measure);
+    /* 다 못 담아 줄임표가 붙었으면, 빈칸을 20% 까지 좁혀도 되는 것으로 치고 다시 접는다 —
+       포토샵 양쪽 맞춤의 낱말 간격 최소가 80% 다. 템플릿 견본 '서울에 상륙한 On을 경험해 볼 것' 이
+       우리 재기로는 4px 넘쳐 '볼…' 로 잘렸다. 넘친 줄은 아래에서 빈칸을 좁혀 폭에 맞춘다. */
+    const cut = lines.length && /…$/.test(lines[lines.length - 1]) && !/…\s*$/.test(String(src || ''));
+    if (cut) {
+      const sp = font.getAdvanceWidth(' ', px) * 0.2;
+      fold((t) => measure(t) - sp * ((String(t).match(/ /g) || []).length));
+    }
+  } else {
+    lines = wrapLines(src, b.maxW, measure, b.maxLines);
+  }
   if (!lines.length) return { d: '', dHi: '', lines: [] };
 
   const lead = Number(b.lead) || px * 1.2;
@@ -285,10 +338,29 @@ function layoutBlock(b) {
   if (b.caps) terms = terms.map((t) => String(t).toUpperCase());     // 대문자로 바뀐 줄에서 찾는다
   const box = (b.box && b.box.up > 0) ? b.box : null;
   const ds = [], his = [], rects = [];
-  lines.forEach((line, i) => {
-    const w = measure(line);
-    const x = b.align === 'center' ? (b.x - w / 2) : b.x;
+  lines.forEach((line0, i) => {
+    let line = line0, font = baseFont, trackPx = baseTrack;
+    if (justify) {
+      line = line0.trim();
+      const gaps = (line.match(/ /g) || []).length, n = Array.from(line).length;
+      const slack = (Number(b.maxW) || 0) - measure(line);
+      if (slack < 0 && gaps > 0) font = spaced(baseFont, slack / gaps);          // 넘친 줄 — 빈칸을 좁힌다
+      else if (slack > 0 && (b.justifyLast || !paraEnd[i])) {
+        if (gaps > 0) font = spaced(baseFont, slack / gaps);
+        /* 빈칸이 없는 줄(낱말 하나)은 글자 사이를 벌린다 — 포토샵 '모두 맞춤'이 그렇게 한다
+           ((스토리) 후킹.psb 의 셋째 줄 “BERGHAIN” 이 폭 전체에 퍼져 있다). */
+        else if (n > 1) trackPx = baseTrack + slack / (n - 1);
+      }
+    }
+    const w = justify ? 0 : measure(line);
+    const x = b.align === 'center' ? (b.x - w / 2) : (b.align === 'right' ? (b.x - w) : b.x);
     const y = (Number(b.baseline) || 0) + i * lead;
+    if (box && b.boxAll) {
+      /* 줄마다 통째로 상자를 깐다 — PAP '(패션위크) 타입2' 썸네일의 빨간 줄. */
+      lineRects(font, line, x, y, px, trackPx, Array.from(line).map(() => true), box).forEach((r) => rects.push(r));
+      ds.push(lineToPath(font, line, x, y, px, trackPx, sy));
+      return;
+    }
     if (!terms.length) { ds.push(lineToPath(font, line, x, y, px, trackPx, sy)); return; }
     if (box) {
       /* 상자 방식: 글자 색은 그대로 두고 뒤에 네모를 깐다. */

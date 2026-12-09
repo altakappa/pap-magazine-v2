@@ -83,9 +83,21 @@ const TEMPLATES = {
       label: '작은 글상자', short: '딱지', photo: true, logo: 'pep',
       fields: [{ key: 'body', label: '글 · 3줄까지', rows: 2, placeholder: '짧은 한두 줄' }],
     },
-    end: { label: '마지막 장', short: '끝', photo: false, fields: [] },
+    /* once: 게시물에 하나만, 맨 뒤에 붙는 장. (사진 없는 다른 틀 — 글 카드 · 포스트잇 — 은 몇 장이든 아무 자리에나 둔다.) */
+    end: { label: '마지막 장', short: '끝', photo: false, once: true, fields: [] },
   },
 };
+
+/* 레이아웃 폴더의 나머지 틀 — 값의 표로 적어 둔 것(pageSheets)을 같은 목록에 얹는다.
+   sheet: 그리는 손이 pageSheets.layersSheet 라는 표시. group: 화면이 틀을 묶어 보여 주는 이름. */
+const PS = require('./pageSheets');
+for (const brand of Object.keys(PS.SHEETS)) {
+  for (const k of Object.keys(PS.SHEETS[brand])) {
+    const s = PS.SHEETS[brand][k];
+    if (Object.prototype.hasOwnProperty.call(TEMPLATES[brand], k)) throw new Error('틀 이름이 겹칩니다: ' + brand + '/' + k);
+    TEMPLATES[brand][k] = { label: s.label, short: s.short, group: s.group, photo: !s.noPhoto, needsPhoto: !!s.needsPhoto, sheet: true, fields: s.fields };
+  }
+}
 
 function getTemplate(brand, key) {
   const b = TEMPLATES[String(brand || '').toLowerCase()];
@@ -96,7 +108,7 @@ function getTemplate(brand, key) {
 function listTemplates(brand) {
   const b = TEMPLATES[String(brand || '').toLowerCase()] || {};
   return Object.keys(b).map((k) => ({
-    key: k, label: b[k].label, short: b[k].short, photo: b[k].photo, needsPhoto: !!b[k].needsPhoto,
+    key: k, label: b[k].label, short: b[k].short, group: b[k].group || '', photo: b[k].photo, once: !!b[k].once, needsPhoto: !!b[k].needsPhoto,
     /* 로고를 서버가 덮개에 그려 주는 틀 — 화면은 로고 켬/끔과 로고 색을 미리보기 요청에 실어 보낸다. */
     logoInOverlay: b[k].logo === 'overlay',
     /* 로고는 화면이 직접 그린다(고른 로고 파일을 이미 들고 있다). 자리만 내려 준다 — 폭 비율(%). */
@@ -498,12 +510,21 @@ async function buildLayers(brand, template, base, W, H, text, logoRaw) {
   if (brand === 'pap' && template === 'card') return layersCard(base, W, H, text, logoRaw);
   if (brand === 'pepperit' && template === 'box') return layersBox(base, W, H, text, logoRaw);
   if (brand === 'pepperit' && template === 'label') return layersLabel(W, H, text, logoRaw);
+  const sheet = PS.getSheet(brand, template);
+  if (sheet) return PS.layersSheet(sheet, base, W, H, text);
   throw new Error('구현되지 않은 틀: ' + brand + '/' + template);
 }
 
 function endPage(W, H) {
   /* 마지막 장 — 완성된 그림을 판형에 맞춰 채운다(가운데 기준). */
   return sharp(path.join(ASSETS, 'pepperit', 'end.png')).resize(W, H, { fit: 'cover', position: 'centre' }).flatten({ background: '#faf6f0' });
+}
+
+/* 사진 없이 들어가는 표 틀(글 카드 · 포스트잇) — 바탕색 위에 겹을 얹은 불투명 장. 미리보기도 같은 그림을 쓴다. */
+async function sheetPage(brand, template, W, H, text) {
+  const spec = PS.getSheet(String(brand).toLowerCase(), template);
+  const layers = await PS.layersSheet(spec, null, W, H, text);
+  return sharp({ create: { width: W, height: H, channels: 3, background: PS.sheetBg(spec, text) || '#000000' } }).composite(layers).png().toBuffer();
 }
 
 /**
@@ -516,7 +537,7 @@ async function renderPage(p) {
   const tpl = getTemplate(p.brand, p.template);
   if (!tpl) throw new Error('알 수 없는 틀: ' + p.brand + '/' + p.template);
   const W = Math.round(p.W), H = Math.round(p.H), text = (p.text && typeof p.text === 'object') ? p.text : {};
-  if (!tpl.photo) return endPage(W, H).png().toBuffer();
+  if (!tpl.photo) return tpl.sheet ? sheetPage(p.brand, p.template, W, H, text) : endPage(W, H).png().toBuffer();
   if (!p.raw || !p.raw.length) throw new Error('이 틀은 사진이 필요합니다');
 
   const base = await photoCanvas(p.raw, W, H, p.adj);
@@ -545,7 +566,7 @@ async function renderOverlay(p) {
   const tpl = getTemplate(p.brand, p.template);
   if (!tpl) throw new Error('알 수 없는 틀: ' + p.brand + '/' + p.template);
   const W = Math.round(p.W), H = Math.round(p.H), text = (p.text && typeof p.text === 'object') ? p.text : {};
-  if (!tpl.photo) return endPage(W, H).png().toBuffer();
+  if (!tpl.photo) return tpl.sheet ? sheetPage(p.brand, p.template, W, H, text) : endPage(W, H).png().toBuffer();
   let base = null;
   if (tpl.needsPhoto) {
     base = (p.base && p.base.length)
