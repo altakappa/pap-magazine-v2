@@ -38,6 +38,7 @@ layout-probe — 포토샵 레이아웃(PSD/PSB)에서 조판 규격을 읽어 �
 ── 쓰는 법 ──────────────────────────────────────────────────
     python3 scripts/layout-probe.py <PSD 경로> [--layers]
     python3 scripts/layout-probe.py <PSD 경로> --scrim            # 아래 그라디언트의 세기·모양
+    python3 scripts/layout-probe.py <PSD 경로> --effects          # 글자 그림자(드롭 섀도) 값
     python3 scripts/layout-probe.py <PSD 경로> --text x0,y0,x1,y1 --lines "첫 줄" "둘째 줄" \
             --fonts 이름=경로.otf [이름=경로.otf ...]
 
@@ -142,6 +143,7 @@ def read_psd_layers(psd_path):
         o += 4 + struct.unpack('>I', b[o:o + 4])[0]      # 레이어 마스크
         o += 4 + struct.unpack('>I', b[o:o + 4])[0]      # 블렌딩 범위
         nlen = b[o]; name = b[o + 1:o + 1 + nlen].decode('latin1'); o += ((nlen + 1 + 3) // 4) * 4
+        fx = None
         while o + 12 <= end:                             # 추가 정보 — 유니코드 이름만 쓴다
             key = b[o + 4:o + 8].decode('latin1'); o += 8
             big = psb and key in PSB_BIG_KEYS
@@ -149,10 +151,12 @@ def read_psd_layers(psd_path):
             if key == 'luni':
                 k = struct.unpack('>I', b[o:o + 4])[0]
                 name = b[o + 4:o + 4 + 2 * k].decode('utf-16-be', 'replace').rstrip('\x00')
+            elif key in ('lfx2', 'lmfx'):                # lmfx = 같은 효과를 여러 번 건 최신 형식
+                fx = b[o:o + dl]                         # 레이어 효과(그림자 등) — probe_effects 가 읽는다
             o += dl + (0 if psb else dl & 1)
         o = end
         layers.append({'name': name, 'rect': (l, t, r, bt), 'opacity': opacity / 255.0,
-                       'visible': not (flags & 2), 'blend': blend.strip(), 'chans': chans})
+                       'visible': not (flags & 2), 'blend': blend.strip(), 'chans': chans, 'fx': fx})
     for L in layers:                                     # 채널 데이터는 레이어 기록 뒤에 순서대로
         L['choff'] = []
         for cid, clen in L['chans']:
@@ -188,6 +192,68 @@ def layer_channel(L, raw, psb, cid):
             out[y, :min(cols, len(row))] = np.frombuffer(bytes(row[:cols]), np.uint8)
         return out
     return None
+
+
+# ── ①-3 레이어 효과(그림자) ──────────────────────────────────────────
+# 글자 레이어의 '드롭 섀도' 값을 읽는다. 효과는 lfx2 블록에 포토샵 디스크립터로
+# 들어 있다. 디스크립터를 통째로 풀지 않고, DrSh(드롭 섀도) 구역에서 필요한 키만
+# 찾는다 — 키 뒤에 타입 표지(UntF/bool/doub)와 값이 바로 온다.
+def _fx_num(blob, key, start, end):
+    i = blob.find(key, start, end)
+    if i < 0:
+        return None
+    i += len(key) - 4                                    # 긴 키(masterFXSwitch)도 타입 표지는 키 바로 뒤다
+    t = blob[i + 4:i + 8]
+    if t == b'UntF':
+        return struct.unpack('>d', blob[i + 12:i + 20])[0]
+    if t == b'doub':
+        return struct.unpack('>d', blob[i + 8:i + 16])[0]
+    if t == b'bool':
+        return bool(blob[i + 8])
+    if t == b'long':
+        return struct.unpack('>i', blob[i + 8:i + 12])[0]
+    return None
+
+
+def probe_effects(psd_path):
+    """글자 레이어의 드롭 섀도를 brandLayout 의 shadow 값(폭 대비 %)으로 옮긴다."""
+    W, H, layers, _raw, _psb = read_psd_layers(psd_path)
+    print('캔버스 %d × %d' % (W, H))
+    found = 0
+    for L in layers:
+        fx = L.get('fx')
+        if not fx:
+            continue
+        kinds = [k.decode() for k in (b'DrSh', b'IrSh', b'OrGl', b'IrGl', b'ebbl', b'SoFi', b'GrFl', b'FrFX', b'ChFX') if fx.find(k) >= 0]
+        scale = _fx_num(fx, b'Scl ', 0, len(fx))
+        master = _fx_num(fx, b'masterFXSwitch', 0, len(fx))
+        i = fx.find(b'DrSh')
+        print('레이어 "%s"  보임=%s  효과=%s  배율=%s%%  효과전체=%s' % (
+            L['name'][:30], '예' if L['visible'] else '-', ','.join(kinds) or '없음',
+            ('%.0f' % scale) if scale is not None else '?', {True: '켬', False: '끔', None: '?'}[master]))
+        if i < 0:
+            continue
+        # 다음 효과가 시작하는 곳까지가 DrSh 구역이다
+        nxt = [fx.find(k, i + 4) for k in (b'IrSh', b'OrGl', b'IrGl', b'ebbl', b'SoFi', b'GrFl', b'FrFX', b'ChFX')]
+        end = min([n for n in nxt if n > 0] or [len(fx)])
+        g = lambda k: _fx_num(fx, k, i, end)
+        enab, opct, ang, dist, choke, blur, uglg = g(b'enab'), g(b'Opct'), g(b'lagl'), g(b'Dstn'), g(b'Ckmt'), g(b'blur'), g(b'uglg')
+        mode_i = fx.find(b'BlnM', i, end)
+        mode = fx[mode_i + 8:mode_i + 12].decode('latin1') if mode_i > 0 else '?'
+        rgb = [g(b'Rd  '), g(b'Grn '), g(b'Bl  ')]
+        print('  드롭 섀도: 켜짐=%s  블렌드=%s  색=%s  불투명도 %s%%  각도 %s°(전체 조명 %s)  거리 %spx  스프레드 %s%%  크기 %spx' % (
+            enab, mode, [None if c is None else round(c) for c in rgb], opct, ang, uglg, dist, choke, blur))
+        if master is False:
+            # 2026-12-09 에 여기서 틀렸다: 값이 있고 '켜짐=True' 라서 템플릿에 그림자가 있다고
+            # 말했는데, 레이어의 효과 전체 스위치가 꺼져 있어 합성본에는 그림자가 없었다.
+            print('  ※ 이 레이어는 **효과 전체가 꺼져 있습니다** — 값은 저장돼 있지만 템플릿에는 안 보입니다.')
+        if None not in (opct, dist, blur) and enab:
+            found += 1
+            k = (scale or 100) / 100.0
+            print('  → brandLayout shadow:  { opacity: %d, angle: %d, distPct: %.3f, sizePct: %.3f, spread: %d }' % (
+                round(opct), round(ang or 0), dist * k / W * 100, blur * k / W * 100, round(choke or 0)))
+    if not found:
+        print('드롭 섀도가 걸린 레이어를 못 찾았습니다.')
 
 
 def _smooth(u):
@@ -404,6 +470,7 @@ def main():
     ap.add_argument('--layers', action='store_true', help='레이어 bbox 만 출력')
     ap.add_argument('--scrim', nargs='?', const='Gradient', metavar='레이어이름',
                     help='아래 그라디언트 레이어의 세기·모양을 잰다 (기본 이름: Gradient)')
+    ap.add_argument('--effects', action='store_true', help='글자 레이어의 드롭 섀도(그림자) 값을 읽는다')
     ap.add_argument('--text', help='글자 레이어 bbox: x0,y0,x1,y1')
     ap.add_argument('--lines', nargs='+', help='그 레이어에 적힌 문구를 줄 단위로')
     ap.add_argument('--fonts', nargs='+', help='후보 폰트: 이름=경로.otf')
@@ -411,6 +478,9 @@ def main():
 
     if a.scrim:
         probe_scrim(a.psd, a.scrim)
+        return
+    if a.effects:
+        probe_effects(a.psd)
         return
 
     if a.layers or not a.text:

@@ -439,7 +439,7 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
   t('재는 법·그리는 법이 한 벌이다 (celebThumb 과 공유)',
     /require\('\.\/textLayer'\)/.test(R('api/_lib/celebThumb.js'))
     && !/function measureWith/.test(R('api/_lib/celebThumb.js')));
-  t('렌더가 글자 레이어를 만든다', /textLayerPng\(\{ W: opts\.W, H: opts\.H, blocks: opts\.text\.blocks \}\)/.test(RENDER));
+  t('렌더가 글자 레이어를 만든다', /textLayerPng\(\{ W: opts\.W, H: opts\.H, blocks: opts\.text\.blocks[,}]/.test(RENDER));
   t('순서는 사진 → 스크림 → 글자 → 로고',
     COMP.indexOf('o.textPng') > COMP.indexOf('const scrim = await _scrimLayer')
     && COMP.indexOf('o.textPng') < COMP.indexOf('const logoLayer = await _logoLayer'));
@@ -805,12 +805,12 @@ console.log('\n[19] 아이폰 홈 화면 앱');
     t('아이콘 ' + ic.sizes + ' 이 실제로 그 크기다', !!meta && (meta.width + 'x' + meta.height) === ic.sizes, meta ? meta.width + 'x' + meta.height : '파일 없음');
   }
   {
-    const meta = await sharp(path.join(ROOT, 'frontend/edit-icon-180.png')).metadata();
+    const meta = await sharp(path.join(ROOT, 'frontend/edit-icon-v2-180.png')).metadata();
     /* 아이폰은 투명한 아이콘의 빈 곳을 검게 칠한다 — 처음부터 불투명하게 둔다. */
     t('아이폰용 아이콘이 180×180 이고 불투명하다', meta.width === 180 && meta.height === 180 && !meta.hasAlpha);
   }
   t('화면이 매니페스트와 아이폰용 아이콘을 건다',
-    /<link rel="manifest" href="\/insta-studio-manifest\.json">/.test(UI) && /<link rel="apple-touch-icon" href="\/edit-icon-180\.png">/.test(UI));
+    /<link rel="manifest" href="\/insta-studio-manifest\.json">/.test(UI) && /<link rel="apple-touch-icon" href="\/edit-icon-v2-180\.png">/.test(UI));
   t('아이폰에서 앱처럼 열리게 한다',
     /<meta name="apple-mobile-web-app-capable" content="yes">/.test(UI) && /<meta name="apple-mobile-web-app-title" content="[^"]{1,12}">/.test(UI));
   t('노치·홈 바를 피한다', /viewport-fit=cover/.test(UI) && /safe-area-inset-top/.test(UI) && /safe-area-inset-bottom/.test(UI));
@@ -894,6 +894,57 @@ console.log('\n[20] 페퍼릿 제목의 분홍 강조');
   t('화면: 입력칸 글자가 16px 이상이다 (아이폰 확대 방지)',
     /textarea\{[^}]*font-size:16px/.test(UI) && /input\.txt\{[^}]*font-size:16px/.test(UI)
     && !/font:\d+px\/[\d.]+ inherit/.test(UI));
+}
+
+console.log('\n[21] 글자 그림자 — 템플릿에 있지만 꺼져 있는 장치');
+{
+  const sharp = require('sharp');
+  const TLs = require(path.join(ROOT, 'api/_lib/textLayer.js'));
+  /* 값은 `scripts/layout-probe.py <PSD> --effects` 가 읽은 드롭 섀도(1080 폭 기준 크기 100 · 200px). */
+  t('PAP 값: 검정 60% · 크기 100/1080', BL.TEXT.pap.shadow.opacity === 60 && Math.abs(BL.TEXT.pap.shadow.sizePct - 100 / 1080 * 100) < 0.01);
+  t('페퍼릿 값: 검정 50% · 크기 200/1080', BL.TEXT.pepperit.shadow.opacity === 50 && Math.abs(BL.TEXT.pepperit.shadow.sizePct - 200 / 1080 * 100) < 0.01);
+
+  const base = { brand: 'pap', aspect: '4:5', media: 'video', textEnabled: true, text: { ko: '이번 주,\n파리에서 주목해야 할 것들' } };
+  const off = BL.resolveStudioOpts(base), on = BL.resolveStudioOpts({ ...base, textShadow: true });
+  /* 템플릿에서 효과 전체 스위치가 꺼져 있다 — 합성본을 재도 글자 둘레가 어둡지 않다.
+     그래서 기본은 끔이고, 사람이 켰을 때만 깐다. */
+  t('기본은 끔이다 (템플릿과 같다)', off.text.shadow === null);
+  t('참(true)을 보냈을 때만 켜진다', on.text.shadow && on.text.shadow.opacity === 60
+    && BL.resolveStudioOpts({ ...base, textShadow: 'yes' }).text.shadow === null);
+  t('크기 100px → σ 50px (폭 1080 기준)', Math.abs(on.text.shadow.sigma - 50) < 0.1, String(on.text.shadow && on.text.shadow.sigma));
+  t('판형이 커지면 그림자도 같이 커진다',
+    Math.abs(BL.resolveStudioOpts({ ...base, media: 'image', textShadow: true }).text.shadow.sigma - 100) < 0.2);
+
+  const stat = async (png) => {
+    const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let glyph = 0, shade = 0, maxShade = 0, nonBlackShade = 0, far = 0;
+    for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+      const i = (y * info.width + x) * 4, a = data[i + 3];
+      if (a === 255 && data[i] === 255) { glyph++; continue; }
+      if (a > 0 && a < 250 && data[i] < 40) { shade++; if (a > maxShade) maxShade = a; if (data[i] + data[i + 1] + data[i + 2] > 0) nonBlackShade++; }
+      if (y < info.height * 0.25 && a > 2) far++;
+    }
+    return { glyph, shade, maxShade, nonBlackShade, far };
+  };
+  const pOff = await TLs.textLayerPng({ W: off.W, H: off.H, blocks: off.text.blocks, shadow: off.text.shadow });
+  const pOn = await TLs.textLayerPng({ W: on.W, H: on.H, blocks: on.text.blocks, shadow: on.text.shadow });
+  const plain = await TLs.textLayerPng({ W: off.W, H: off.H, blocks: off.text.blocks });
+  t('끄면 종전 결과와 한 바이트도 다르지 않다', Buffer.compare(pOff, plain) === 0);
+  const a = await stat(pOff), b = await stat(pOn);
+  t('켜면 글자 둘레에 그림자가 깔린다', b.shade > a.shade * 5 && b.shade > 50000, 'off=' + a.shade + ' on=' + b.shade);
+  /* 글자 가장자리의 반투명 흰 픽셀이 그림자 위에 얹히면 회색이 몇 점 나온다 — 비율로 본다. */
+  t('그림자는 검정이다', b.nonBlackShade <= b.shade * 0.001, b.nonBlackShade + ' / ' + b.shade);
+  t('그림자가 불투명도(60%)를 넘지 않는다', b.maxShade > 10 && b.maxShade <= Math.round(255 * 0.6) + 1, String(b.maxShade));
+  t('글자는 그대로 흰색이다 (그림자가 글자를 덮지 않는다)', Math.abs(b.glyph - a.glyph) <= a.glyph * 0.01, a.glyph + ' vs ' + b.glyph);
+  t('글자에서 먼 곳(캔버스 위쪽 1/4)은 비어 있다', b.far === 0, String(b.far));
+
+  t('굽기와 미리보기 둘 다 그림자를 넘긴다',
+    /textLayerPng\(\{ W: opts\.W, H: opts\.H, blocks: opts\.text\.blocks, shadow: opts\.text\.shadow \}\)/.test(RENDER)
+    && /sigma: full\.text\.shadow\.sigma \* k/.test(R('api/admin/studio/text-preview.js')));
+  t('화면: 그림자 단추가 있고 두 요청에 실어 보낸다',
+    /id="btnShadow"/.test(UI) && (UI.match(/textShadow: textShadow/g) || []).length === 2);
+  t('화면: 그림자 단추는 처음에 꺼져 있다', /textShadow = false;/.test(UI) && /id="btnShadow" aria-pressed="false"/.test(UI));
+  t('재는 도구가 "효과 전체가 꺼져 있다"를 알려 준다', /masterFXSwitch/.test(R('scripts/layout-probe.py')) && /효과 전체가 꺼져 있습니다/.test(R('scripts/layout-probe.py')));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

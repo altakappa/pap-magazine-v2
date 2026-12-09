@@ -51,7 +51,8 @@ module.exports = async function handler(req, res) {
       x: b.x * k, px: b.px * k, lead: b.lead * k, maxW: b.maxW * k, baseline: b.baseline * k,
     }));
 
-    const png = await textLayerPng({ W, H, blocks });
+    const shadow = full.text.shadow ? { opacity: full.text.shadow.opacity, sigma: full.text.shadow.sigma * k } : null;
+    const png = await textLayerPng({ W, H, blocks, shadow });
     return res.status(200).json({
       png: png ? 'data:image/png;base64,' + png.toString('base64') : null,
       w: W, h: H,

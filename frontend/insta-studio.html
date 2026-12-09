@@ -15,7 +15,7 @@
      거치지 않으므로 고치면 바로 반영된다. scope 가 "/" 인 이유: 로그인 화면(/auth)이
      이 범위 밖이면 아이폰이 앱 안에 브라우저 띠를 따로 띄운다. -->
 <link rel="manifest" href="/insta-studio-manifest.json">
-<link rel="apple-touch-icon" href="/edit-icon-180.png">
+<link rel="apple-touch-icon" href="/edit-icon-v2-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -209,6 +209,9 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
     </div>
     <div id="textFields"></div>
     <div class="seg hide" id="segAlign" style="margin-top:4px"></div>
+    <div class="seg hide" id="segShadow" style="margin-top:6px">
+      <button type="button" id="btnShadow" aria-pressed="false">글자 그림자 꺼짐</button>
+    </div>
     <p class="note" id="textNote" style="margin-top:10px"></p>
   </section>
 
@@ -239,7 +242,7 @@ var picked = [];                // { file, path, kind, url(blobURL), img|null, w
 var active = 0;                 // 미리보기에서 보고 있는 장
 var rendered = null;            // { items:[{url,mime}], media }
 var logoImg = null, logoReady = false;
-var textOn = false, textVals = {}, textAlign = 'left', textHi = '';
+var textOn = false, textVals = {}, textAlign = 'left', textHi = '', textShadow = false;
 var textImg = null, textTimer = null, textSeq = 0;
 var opts = {};                  // 조절값
 
@@ -361,12 +364,17 @@ function drawTextFields(){
   seg($('segAlign'), [{key:'left',label:'왼쪽 정렬'},{key:'center',label:'가운데 정렬'}], textAlign,
       function(a){ textAlign=a; drawTextFields(); invalidate(); scheduleTextPreview(); });
   $('segAlign').classList.toggle('hide', !textOn);
+  /* 글자 그림자 — 템플릿에도 있지만 꺼져 있는 장치다. 사진이 밝아 글자가 묻힐 때 켠다. */
+  $('segShadow').classList.toggle('hide', !textOn || !spec.shadow);
+  $('btnShadow').setAttribute('aria-pressed', String(textShadow));
+  $('btnShadow').textContent = textShadow ? '글자 그림자 켜짐' : '글자 그림자 꺼짐';
   $('textFields').classList.toggle('hide', !textOn);
   $('btnTextOn').setAttribute('aria-pressed', String(textOn));
   $('btnTextOn').textContent = textOn ? '글자 켜짐' : '글자 꺼짐';
   $('textNote').textContent = textOn
     ? '줄바꿈을 직접 넣으면 그대로 지켜요. 넘치면 마지막 줄을 …로 줄여요.'
       + (spec.highlight ? ' 강조할 말은 쉼표로 여러 개 적을 수 있고, 한 줄 안에 있는 말만 칠해져요.' : '')
+      + (spec.shadow ? ' 사진이 밝아 글자가 잘 안 보이면 글자 그림자를 켜 보세요.' : '')
     : '원본 템플릿의 조판(크기·행간·자간·자리)을 그대로 씁니다.';
 }
 
@@ -383,7 +391,7 @@ async function fetchTextPreview(){
     var r = await fetch('/api/admin/studio/text-preview', {
       method:'POST', headers:headers(),
       body: JSON.stringify({ brand: brandKey, aspect: aspect, media: media, textEnabled: true,
-                             textAlign: textAlign, text: textVals, textHighlight: textHi, previewW: PREVIEW_W })
+                             textAlign: textAlign, text: textVals, textHighlight: textHi, textShadow: textShadow, previewW: PREVIEW_W })
     });
     var j = await r.json();
     if(my !== textSeq) return;           // 늦게 온 응답이 최신 것을 덮지 않게
@@ -690,6 +698,9 @@ function afterPick(){
 $('btnLogoOn').addEventListener('click', function(){
   opts.logoEnabled = !opts.logoEnabled; syncRanges(); invalidate(); paint();
 });
+$('btnShadow').addEventListener('click', function(){
+  textShadow = !textShadow; drawTextFields(); invalidate(); scheduleTextPreview();
+});
 $('btnTextOn').addEventListener('click', function(){
   textOn = !textOn; drawTextFields(); invalidate(); scheduleTextPreview(); paint();
 });
@@ -741,7 +752,7 @@ async function renderOnce(){
       logoAlpha: opts.logoAlpha, scrimPct: opts.scrimPct, scrimAlpha: opts.scrimAlpha,
       imgScale: opts.imgScale, offsetX: opts.offsetX, offsetY: opts.offsetY,
       logoEnabled: opts.logoEnabled,
-      textEnabled: textOn, textAlign: textAlign, text: textVals, textHighlight: textHi,
+      textEnabled: textOn, textAlign: textAlign, text: textVals, textHighlight: textHi, textShadow: textShadow,
       items: picked.map(function(p){ return { path: p.path }; })
     })
   });

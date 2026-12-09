@@ -84,7 +84,7 @@ module.exports = async function handler(req, res) {
   if (opts.text && opts.text.enabled) {
     try {
       const { textLayerPng } = require('../../_lib/textLayer');
-      opts.textPng = await textLayerPng({ W: opts.W, H: opts.H, blocks: opts.text.blocks });
+      opts.textPng = await textLayerPng({ W: opts.W, H: opts.H, blocks: opts.text.blocks, shadow: opts.text.shadow });
     } catch (e) {
       console.error('[studio/render] 글자 조판 실패:', e.message);
       return res.status(422).json({ message: '글자를 앉히지 못했습니다', code: 'text_layout_failed' });

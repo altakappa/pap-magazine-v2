@@ -185,6 +185,9 @@ const TEXT = {
     xPct: 8.241,          // 펜 자리 89/1080 — 첫 글자 옆 여백 1px 을 더해 ink 가 PSD 의 x=90 에 온다
     maxWPct: 80,          // 글상자 폭 (celebThumb 의 860/1080 과 같은 자리)
     align: 'left',
+    /* 글자 그림자 — 템플릿 글자 레이어의 드롭 섀도 값(검정 60% · 크기 100/1080).
+       템플릿에서는 꺼져 있고(textLayer.withShadow 주석), 앱에서도 켤 때만 쓴다. */
+    shadow: { opacity: 60, sizePct: 9.259 },
     blocks: [
       { key: 'ko', font: 'ko', pxPct: 7.407, leadPct: 7.963, trackEm: 0,
         fromBottomPct: 46.97, maxLines: 2, label: '국문' },
@@ -199,6 +202,8 @@ const TEXT = {
     /* 제목의 일부를 분홍으로 칠한다. 색은 템플릿의 '텍스트 하이라이트 컬러' 폴더에
        든 레이어 이름(ff98b9)이고, 합성본의 "제니" 글자를 재도 RGB(255,152,185) 로 같다. */
     highlight: { color: '#ff98b9', label: '분홍 강조' },
+    /* 글자 그림자 — 페퍼릿 템플릿 값(검정 50% · 크기 200/1080). 템플릿에서는 꺼져 있다. */
+    shadow: { opacity: 50, sizePct: 18.519 },
     /* 2026-12-08 — 글꼴을 두 번 고쳤다.
        ① 처음엔 레포에 있던 Pretendard-SemiBold 로 폭만 맞춰 뒀다. 도메니코가
           "페퍼릿은 글자가 다르지 않아?" 라고 짚었고, 맞았다.
@@ -412,7 +417,7 @@ function resolveText(brandKey, i, W, H, ovText) {
   };
   const on = !!(i && i.textEnabled) && !!spec;
   const align = (i && i.textAlign === 'center') ? 'center' : ((spec && spec.align) || 'left');
-  if (!spec) return { enabled: false, align, blocks: [] };
+  if (!spec) return { enabled: false, align, blocks: [], shadow: null };
 
   const values = (i && typeof i.text === 'object' && i.text) ? i.text : {};
   /* 강조할 말 — 쉼표나 줄바꿈으로 여러 개. 강조색이 없는 브랜드(PAP)는 무시한다. */
@@ -436,7 +441,11 @@ function resolveText(brandKey, i, W, H, ovText) {
     highlight: hl,
     highlightColor: spec.highlight ? spec.highlight.color : undefined,
   }));
-  return { enabled: on, align, blocks };
+  /* 글자 그림자는 켰을 때만. 포토샵의 '크기' 를 가우시안 σ = 크기/2 로 옮긴다. */
+  const shadow = (i && i.textShadow === true && spec.shadow)
+    ? { opacity: spec.shadow.opacity, sigma: W * (spec.shadow.sizePct / 100) / 2 }
+    : null;
+  return { enabled: on, align, blocks, shadow };
 }
 
 module.exports = {

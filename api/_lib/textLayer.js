@@ -220,7 +220,8 @@ function esc(s) {
 
 /**
  * 블록 여럿 → 투명 배경 PNG 레이어.
- * @param {{W:number,H:number,blocks:Array,color?:string,opacity?:number}} spec
+ * @param {{W:number,H:number,blocks:Array,color?:string,opacity?:number,shadow?:{opacity:number,sigma:number}}} spec
+ *   shadow 를 주면 글자 뒤에 검은 그림자를 깐다(opacity 0~100, sigma 는 px). 안 주면 종전과 같다.
  * @returns {Promise<Buffer|null>} 그릴 글자가 없으면 null
  */
 async function textLayerPng(spec) {
@@ -242,7 +243,44 @@ async function textLayerPng(spec) {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">'
     + parts.join('') + '</svg>';
   const sharp = require('sharp');
-  return sharp(Buffer.from(svg)).png().toBuffer();
+  const glyphs = await sharp(Buffer.from(svg)).png().toBuffer();
+  const sh = spec.shadow;
+  if (!sh || !(Number(sh.opacity) > 0) || !(Number(sh.sigma) > 0)) return glyphs;
+  return withShadow(glyphs, W, H, Math.min(100, Number(sh.opacity)) / 100, Number(sh.sigma));
+}
+
+/* ── 글자 그림자 (2026-12-09) ─────────────────────────────────────────
+   템플릿 글자 레이어에는 드롭 섀도가 걸려 있다(검정 · 곱하기 · 거리 0):
+     PAP    불투명도 60% · 크기 100px      페퍼릿  불투명도 50% · 크기 200px  (1080 폭 기준)
+   ⚠️ 그런데 템플릿에서는 **꺼져 있다**(효과 전체 스위치 masterFXSwitch=false).
+      합성본을 재도 글자 둘레가 어두워져 있지 않다. 페퍼릿 PSD 의 안내 폴더
+      "텍스트가 안 보일 땐 → 그림자 효과의 불투명도와 크기 조정" 이 쓰임새를 말해
+      준다 — 사진이 밝아 글자가 묻힐 때만 켜는 장치다. 그래서 앱에서도 기본은 끔.
+
+   거리가 0 이라 방향이 없다: 글자 모양을 흐려서 글자 뒤에 까는 것뿐이다.
+   크기가 큰 흐림은 느리므로 1/8 로 줄여 흐린 뒤 다시 늘린다(어차피 뭉개진 그림이다).
+   ⚠️ 포토샵의 '크기 N px' 를 가우시안 σ = N/2 로 옮겼다. 템플릿이 꺼져 있어
+      합성본과 대조해 맞추지는 못했다 — 근사다. */
+async function withShadow(glyphPng, W, H, opacity, sigma) {
+  const sharp = require('sharp');
+  const { data } = await sharp(glyphPng).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const alpha = Buffer.alloc(W * H);
+  for (let i = 0; i < W * H; i++) alpha[i] = data[i * 4 + 3];
+
+  const k = sigma >= 16 ? 8 : (sigma >= 6 ? 4 : 1);
+  const sw = Math.max(1, Math.round(W / k)), shh = Math.max(1, Math.round(H / k));
+  const small = await sharp(alpha, { raw: { width: W, height: H, channels: 1 } })
+    .resize(sw, shh, { fit: 'fill', kernel: 'cubic' })
+    .blur(Math.max(0.3, sigma / k))
+    .resize(W, H, { fit: 'fill', kernel: 'cubic' })
+    .raw().toBuffer({ resolveWithObject: true });
+  const ch = small.info.channels;
+
+  const rgba = Buffer.alloc(W * H * 4);                 // 검정, 알파만 채운다
+  for (let i = 0; i < W * H; i++) rgba[i * 4 + 3] = Math.round(small.data[i * ch] * opacity);
+  return sharp(rgba, { raw: { width: W, height: H, channels: 4 } })
+    .composite([{ input: glyphPng, left: 0, top: 0 }])
+    .png().toBuffer();
 }
 
 module.exports = { FONT_FILES, loadFont, measureWith, lineToPath, wrapLines, layoutBlock, textLayerPng, highlightMask };
