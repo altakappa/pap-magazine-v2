@@ -34,6 +34,15 @@ const MAX_ITEMS = 10;
    읽어 재가공해 공개 URL 로 내보내는 길이 열린다. */
 const SAFE_PATH = /^studio\/[A-Za-z0-9_-]+\/[0-9]+_[a-z0-9]+\.[a-z0-9]{1,8}$/;
 
+/* 로고를 끄면 아래 그라디언트도 같이 끈다 (2026-12-09).
+   도메니코: "로고꺼짐을 누를경우 로고그림자도 같이 꺼져서 로고가 전혀 보이지 않아야해".
+   그 띠는 로고와 제목을 받치려고 깐 것이다. 로고도 제목도 없는 장에 띠만 남으면 사진 아래가
+   이유 없이 어둡다. 제목이 그려지는 장만 예외로 둔다 — 빼면 밝은 사진에서 흰 제목이 안 보인다.
+   화면(insta-studio.html scrimOn)과 같은 규칙이다. */
+function scrimFor(o, hasTitle) {
+  return (o.logoEnabled === false && !hasTitle) ? { ...o, scrimAlpha: 0 } : o;
+}
+
 async function downloadSource(path) {
   const { data, error } = await supabaseAdmin.storage.from(SRC_BUCKET).download(path);
   if (error || !data) throw new Error('원본 읽기 실패: ' + ((error && error.message) || 'no data'));
@@ -92,7 +101,8 @@ module.exports = async function handler(req, res) {
     if (key !== 'cover' && key !== 'photo' && !tpl) {
       return res.status(400).json({ message: (i + 1) + '번째 장의 틀을 알 수 없습니다', code: 'bad_template', index: i + 1 });
     }
-    if (media === 'video' && key !== 'cover') {
+    /* 영상은 표지(제목 있음)와 '영상만'(제목 없음) 둘뿐이다 — 속지 틀은 사진 위에 얹는 것이다. */
+    if (media === 'video' && tpl) {
       return res.status(400).json({ message: '영상에는 속지 틀을 쓸 수 없습니다', code: 'bad_template', index: i + 1 });
     }
     const needsSource = !tpl || tpl.photo;
@@ -164,7 +174,7 @@ module.exports = async function handler(req, res) {
             /* 표지 · 사진만 — 같은 엔진. '사진만'은 제목 레이어를 빼고 굽는다. */
             const o = { ...opts, ...pg.adj };
             if (pg.key === 'photo') o.textPng = null;
-            file = await instaCompositeFile(raw, logoRaw, o);
+            file = await instaCompositeFile(raw, logoRaw, scrimFor(o, pg.key === 'cover' && !!o.textPng));
           }
         } catch (e) {
           /* HEIC 를 못 읽는 sharp 빌드가 가장 흔한 원인이다 — 사람이 고칠 수
@@ -177,7 +187,8 @@ module.exports = async function handler(req, res) {
         }
         out.push(await putOutput(file.buffer, file.ext, file.mime));
       } else {
-        const overlay = await logoOverlayPng(logoRaw, opts);
+        const ov = pg.key === 'photo' ? { ...opts, textPng: null } : opts;
+        const overlay = await logoOverlayPng(logoRaw, scrimFor(ov, !!ov.textPng));
         const { burnIntro, ffmpegPath } = require('../../_lib/videoOverlay');
         if (!ffmpegPath()) {
           return res.status(500).json({ message: '영상 인코더를 찾지 못했습니다', code: 'no_ffmpeg' });

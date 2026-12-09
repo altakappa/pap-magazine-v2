@@ -114,7 +114,7 @@ section{margin:0 0 22px}
 /* 틀 고르기 — 넷이 한 줄에 서면 폰에서 글자가 잘린다. 두 줄로 접는다. */
 .seg.wrap{flex-wrap:wrap}
 .seg.wrap button{flex:1 1 calc(50% - 3px)}
-.thumbs img,.thumbs canvas{width:100%;height:100%;object-fit:cover;display:block}
+.thumbs img,.thumbs canvas,.thumbs video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 
 /* 슬라이더 */
 .row{display:flex;align-items:center;gap:12px;margin:0 0 14px}
@@ -181,7 +181,7 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
   <section>
     <p class="lbl">원본</p>
     <div class="drop" id="drop">
-      <p id="dropMsg">사진은 10장까지, 영상은 한 편</p>
+      <p id="dropMsg">사진 · 영상을 합쳐 10개까지</p>
       <button class="btn" id="btnPick" type="button">파일 고르기</button>
       <input type="file" id="file" accept="image/*,video/mp4,video/quicktime" multiple hidden>
     </div>
@@ -209,7 +209,12 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
     <p class="lbl" id="pageLbl">이 장의 틀</p>
     <div class="seg wrap" id="segTpl"></div>
     <div id="pageFields" style="margin-top:12px"></div>
-    <button class="btn ghost wide hide" id="btnDelPage" type="button" style="margin-top:4px">이 장 빼기</button>
+    <!-- 순서 바꾸기 · 빼기 (2026-12-09). 도메니코: "사진이나 영상의 순서도 앱상에서 바꿀수있게해줘" -->
+    <div class="seg hide" id="segMove" style="margin-top:4px">
+      <button type="button" id="btnMoveL">&#9664; 앞으로</button>
+      <button type="button" id="btnMoveR">뒤로 &#9654;</button>
+      <button type="button" id="btnDelPage">이 장 빼기</button>
+    </div>
     <p class="note" id="pageNote" style="margin-top:10px"></p>
   </section>
 
@@ -277,6 +282,7 @@ var textOn = false, textVals = {}, textAlign = 'left', textHi = '', textShadow =
 var textImg = null, textTimer = null, textSeq = 0;
 var pageTimer = null, pageSeq = 0;
 var handOn = false, ptrs = {}, gest = null;     // 손으로 옮기기
+var enAuto = true, trTimer = null, trSeq = 0, trLast = '';   // 영문 제목 자동 번역
 var opts = {};                  // 조절값
 
 var CAP_MAX = 2200;
@@ -324,12 +330,34 @@ function defAdj(){ var d = brand().defaults; return { imgScale:d.imgScale, offse
 function adjOf(it){ return (it && it.adj) || defAdj(); }
 function kindsFor(it){
   if(it.noPhoto) return pageDefs().filter(function(p){ return !p.photo; });
+  /* 영상 장은 표지(제목 있음)와 영상만(제목 없음) 둘뿐이다 — 속지 틀은 사진 위에 얹는 것이다. */
+  if(it.kind === 'video') return [BASE_KINDS[0], { key:'photo', label:'영상만', short:'영상' }];
   return BASE_KINDS.concat(pageDefs().filter(function(p){ return p.photo; }));
 }
 function shortOf(it){
   var d = pageDef(it.tpl);
-  return d ? d.short : (it.tpl === 'photo' ? '사진' : '표지');
+  return d ? d.short : (it.tpl === 'photo' ? (it.kind === 'video' ? '영상' : '사진') : '표지');
 }
+/* 영상 한 편만 고르면 릴스다(종전 그대로). 그 밖은 전부 한 게시물로 넘겨 보는 묶음이고,
+   묶음 안에서는 사진과 영상을 섞을 수 있다(도메니코 2026-12-09: "한 게시물로 묶기").
+   media 는 **게시물 전체의 종류**다 — 장의 종류는 it.kind 를 본다. */
+function isReel(){ return picked.length === 1 && picked[0].kind === 'video'; }
+function hasVideo(){ return picked.some(function(p){ return p.kind === 'video'; }); }
+function syncMedia(){
+  var m = isReel() ? 'video' : 'image';
+  if(m === media) return;
+  media = m; applyLayout(); scheduleTextPreview();
+}
+/* 제목이 실제로 그려지는 장인가 — 표지이고, 글자를 켰고, 적은 것이 있을 때. */
+function titleOn(it){
+  if(!textOn || !it || it.tpl !== 'cover') return false;
+  for(var k in textVals) if(String(textVals[k] || '').trim()) return true;
+  return false;
+}
+/* 로고를 끄면 아래 그라디언트(로고 그림자)도 같이 끈다 — 도메니코 2026-12-09: "로고꺼짐을 누를경우
+   로고그림자도 같이 꺼져서". 제목이 그려지는 장만 예외다: 그 띠는 흰 글자를 받치는 것이라
+   빼면 밝은 사진에서 제목이 안 보인다. 서버(render.js scrimFor)와 같은 규칙이다. */
+function scrimOn(it){ return !!opts.logoEnabled || titleOn(it); }
 function endDef(){ return pageDefs().filter(function(p){ return !p.photo; })[0] || null; }
 function hasEnd(){ return picked.some(function(p){ return p.noPhoto; }); }
 function newPage(i){
@@ -377,10 +405,13 @@ function drawPage(){
       box.appendChild(wrap);
     });
   }
-  $('btnDelPage').classList.toggle('hide', !it.noPhoto);
+  /* 순서 · 빼기. 마지막 장(사진 없는 장)은 늘 맨 끝이라 옮기지 못하고, 그 뒤로도 못 간다. */
+  $('segMove').classList.toggle('hide', picked.length < 2);
+  $('btnMoveL').disabled = !canMove(-1);
+  $('btnMoveR').disabled = !canMove(1);
   $('pageNote').textContent = !def
     ? (it.tpl === 'cover' ? '로고와 제목이 들어가는 장이에요. 제목은 아래 ‘글자’에서 적어요.'
-                          : '로고와 그라디언트만 얹어요. 제목은 들어가지 않아요.')
+                          : '로고와 그라디언트만 얹어요. 제목은 들어가지 않아요. 로고를 끄면 아무것도 얹지 않아요.')
     : (!def.photo ? '사진 없이 들어가는 마지막 장이에요.'
                   : '줄바꿈을 직접 넣으면 그대로 지켜요. 넘치면 마지막 줄을 …로 줄여요.');
 }
@@ -429,6 +460,20 @@ async function fetchPagePreview(){
     im.onload = function(){ it.ov = im; it.ovKey = key; it.ovSig = sig; if(picked[active] === it) paint(); };
     im.src = j.png;
   } catch(e){ /* 미리보기 실패는 조용히 — 결과물은 서버가 다시 그린다 */ }
+}
+
+function canMove(d){
+  var it = cur(), j = active + d;
+  return !!it && !it.noPhoto && j >= 0 && j < picked.length && !picked[j].noPhoto;
+}
+function movePage(d){
+  if(!canMove(d)) return;
+  var j = active + d, a = picked[active], b = picked[j];
+  /* 표지는 장이 아니라 **자리**의 것이다 — 표지와 사진만이 자리를 바꾸면 틀은 제자리에 둔다.
+     (둘째 사진을 맨 앞으로 보내면 그 사진이 표지가 된다.) 속지의 틀과 글은 사진을 따라간다. */
+  if((a.tpl === 'cover' && b.tpl === 'photo') || (a.tpl === 'photo' && b.tpl === 'cover')){ var t = a.tpl; a.tpl = b.tpl; b.tpl = t; }
+  picked[active] = b; picked[j] = a; active = j;
+  invalidate(); syncPage();
 }
 
 function syncPage(){
@@ -498,8 +543,12 @@ function drawTextFields(){
     ta.style.minHeight = '62px';
     ta.placeholder = b.key === 'en' ? 'English line' : '제목';
     ta.value = textVals[b.key] || '';
+    ta.id = 'textIn_' + b.key;
     ta.addEventListener('input', function(){
       textVals[b.key] = ta.value;
+      /* 영문 칸을 사람이 고치면 번역이 덮어쓰지 않는다. 칸을 비우면 다시 번역해 넣는다. */
+      if(b.key === 'en') enAuto = !ta.value.trim();
+      if(b.key === 'ko') scheduleTranslate();
       invalidate(); scheduleTextPreview();
     });
     wrap.appendChild(lab); wrap.appendChild(ta);
@@ -539,9 +588,45 @@ function drawTextFields(){
   $('btnTextOn').textContent = textOn ? '글자 켜짐' : '글자 꺼짐';
   $('textNote').textContent = textOn
     ? '줄바꿈을 직접 넣으면 그대로 지켜요. 넘치면 마지막 줄을 …로 줄여요.'
+      + (canTranslate() ? ' 국문을 적으면 영문은 번역해 넣어요 — 고치면 고친 대로 둬요.' : '')
       + (spec.highlight ? ' 강조할 말은 쉼표로 여러 개 적을 수 있고, 한 줄 안에 있는 말만 칠해져요.' : '')
       + (spec.shadow ? ' 사진이 밝아 글자가 잘 안 보이면 글자 그림자를 켜 보세요.' : '')
     : '원본 템플릿의 조판(크기·행간·자간·자리)을 그대로 씁니다.';
+}
+
+/* 국문 제목 → 영문 자동 번역 (2026-12-09). 도메니코: "한글로 타이틀을 쓰면 영어로 자동으로 번역해서 써줘".
+   국문 · 영문 칸이 둘 다 있는 브랜드(PAP)에서만. 타자를 멈추면 한 번 부른다.
+   번역은 초안이다 — 영문 칸을 사람이 고친 뒤에는 건드리지 않는다(enAuto). */
+function canTranslate(){
+  var sp = textSpec(), ko = false, en = false;
+  if(!sp) return false;
+  sp.blocks.forEach(function(b){ if(b.key === 'ko') ko = true; if(b.key === 'en') en = true; });
+  return ko && en;
+}
+function scheduleTranslate(){
+  if(trTimer) clearTimeout(trTimer);
+  if(!canTranslate() || !enAuto) return;
+  trTimer = setTimeout(fetchTranslate, 900);
+}
+async function fetchTranslate(){
+  var src = String(textVals.ko || '').replace(/\s+/g, ' ').trim();
+  if(!enAuto || !canTranslate()) return;
+  if(!src){ if(textVals.en){ setEn(''); } trLast = ''; return; }
+  if(src === trLast) return;
+  var my = ++trSeq;
+  try {
+    var r = await fetch('/api/admin/studio/translate', { method:'POST', headers:headers(), body: JSON.stringify({ text: src }) });
+    var j = await r.json();
+    if(my !== trSeq || !enAuto || !r.ok || !j.en) return;     // 늦게 온 답 · 그새 사람이 고친 경우
+    trLast = src;
+    setEn(j.en);
+  } catch(e){ /* 번역 실패는 조용히 — 영문 칸은 직접 적을 수 있다 */ }
+}
+function setEn(v){
+  textVals.en = v;
+  var el = $('textIn_en');
+  if(el) el.value = v;
+  invalidate(); scheduleTextPreview();
 }
 
 /* 글자는 **서버가** 그린다 — 브라우저가 따로 그리면 줄바꿈이 결과물과 어긋난다.
@@ -631,7 +716,7 @@ function syncRanges(){
   $('btnLogoOn').textContent = opts.logoEnabled ? '로고 켜짐' : '로고 꺼짐';
   /* 영상은 사진 확대·이동을 쓰지 않는다 — ffmpeg 가 판형 비율로 확대·중앙크롭
      한다(videoOverlay). 슬라이더를 남겨 두면 "움직였는데 결과가 그대로" 가 된다. */
-  var vidOnly = (media === 'video');
+  var vidOnly = !!(it0 && it0.kind === 'video');
   ['rowScale','rowX','rowY'].forEach(function(id){ $(id).classList.toggle('hide', vidOnly); });
   /* 왼쪽 여백은 왼쪽에 붙인 앵커에서만 뜻이 있다 — 가운데 정렬이면 쓰이지 않는다. */
   $('rowPadX').classList.toggle('hide', !/-left$/.test(String(opts.logoAnchor||'')));
@@ -643,7 +728,7 @@ function syncRanges(){
    새 값을 만들지 않는다 — 슬라이더(사진 확대 · 좌우 · 위아래)가 쓰는 **같은 값**을 바꾼다.
    그래서 서버로 가는 것도, 범위도 슬라이더와 같다.
    손가락은 단추를 켰을 때만 받는다(위 CSS 주석). 마우스는 화면 내리기와 겹치지 않아 늘 받는다. */
-function canHand(){ var it = cur(); return media === 'image' && !!it && !it.noPhoto && !!it.img; }
+function canHand(){ var it = cur(); return !!it && it.kind === 'image' && !it.noPhoto && !!it.img; }
 function syncHand(){
   var ok = canHand();
   if(!ok) handOn = false;
@@ -774,7 +859,7 @@ function paint(){
   var W = PREVIEW_W, H = Math.round(W*hw);
   var it = picked[active];
 
-  if(media === 'video'){
+  if(it.kind === 'video'){
     $('cv').classList.add('hide'); $('vid').classList.remove('hide');
     var v = $('vid');
     if(v.getAttribute('src') !== it.url){ v.src = it.url; v.play().catch(function(){}); }
@@ -783,14 +868,14 @@ function paint(){
     v.style.aspectRatio = '1 / ' + hw;
     v.style.objectFit = 'cover';
     var sc = $('vscrim');
-    if(opts.scrimPct > 0 && opts.scrimAlpha > 0){
+    if(opts.scrimPct > 0 && opts.scrimAlpha > 0 && scrimOn(it)){
       sc.classList.remove('hide');
       sc.style.height = opts.scrimPct + '%';
       sc.style.background = scrimCss(opts);
     } else { sc.classList.add('hide'); }
 
     var tx = $('vtext');
-    if(textOn && textImg){ tx.classList.remove('hide'); tx.src = textImg.src; }
+    if(textOn && textImg && it.tpl === 'cover'){ tx.classList.remove('hide'); tx.src = textImg.src; }
     else tx.classList.add('hide');
 
     var lg = $('vlogo');
@@ -809,6 +894,7 @@ function paint(){
     return;
   }
 
+  try { $('vid').pause(); } catch(_){}
   $('vid').classList.add('hide'); $('vlogo').classList.add('hide');
   $('vscrim').classList.add('hide'); $('vtext').classList.add('hide');
   $('cv').classList.remove('hide');
@@ -830,7 +916,7 @@ function paint(){
     }
     return;
   }
-  drawScrim(g, W, H, opts);
+  if(scrimOn(it)) drawScrim(g, W, H, opts);
   if(textOn && textImg && it.tpl === 'cover') g.drawImage(textImg, 0, 0, W, H);
   if(opts.logoEnabled && logoReady && opts.logoPct > 0){
     var lw = Math.max(1, Math.round(W*(opts.logoPct/100)));
@@ -851,7 +937,12 @@ function drawThumbs(){
     var b = document.createElement('button');
     b.type='button';
     b.setAttribute('aria-pressed', String(i===active));
-    if(it.url){
+    if(it.url && it.kind === 'video'){
+      /* #t=0.1 — 아이폰은 재생 전에는 첫 장면을 안 그린다. 0.1초 지점을 가리키면 그린다. */
+      var vv = document.createElement('video');
+      vv.src = it.url + '#t=0.1'; vv.muted = true; vv.playsInline = true; vv.preload = 'metadata';
+      b.appendChild(vv);
+    } else if(it.url){
       var im = document.createElement('img');
       im.src = it.url; im.alt = '';
       b.appendChild(im);
@@ -878,7 +969,7 @@ function drawThumbs(){
       pg.file = null; pg.kind = 'image'; pg.url = ''; pg.img = null; pg.w = 0; pg.h = 0; pg.dur = 0; pg.path = '';
       picked.push(pg);
       active = picked.length - 1;
-      invalidate(); syncPage(); updateBar();
+      syncMedia(); invalidate(); syncPage(); updateBar();
     });
     box.appendChild(add);
   }
@@ -920,25 +1011,20 @@ $('file').addEventListener('change', function(){
   var files = Array.prototype.slice.call(this.files || []);
   if(!files.length) return;
   say('');
-  var vids = files.filter(function(f){ return /^video\//.test(f.type); });
-  var imgs = files.filter(function(f){ return /^image\//.test(f.type); });
+  /* 사진과 영상을 섞어 고를 수 있다(2026-12-09). 영상 한 편만이면 릴스, 그 밖은 한 게시물의 묶음. */
+  var list = files.filter(function(f){ return /^(image|video)\//.test(f.type); });
+  if(!list.length){ say('사진이나 영상을 골라 주세요.', 'bad'); return; }
+  if(list.length > 10){ say('한 번에 10개까지입니다.', 'bad'); return; }
 
-  if(vids.length && imgs.length){
-    say('사진과 영상을 섞을 수 없어요. 한 종류만 골라 주세요.', 'bad'); return;
-  }
-  if(vids.length > 1){ say('영상은 한 번에 한 편만 올립니다.', 'bad'); return; }
-  if(imgs.length > 10){ say('사진은 10장까지입니다.', 'bad'); return; }
-
-  media = vids.length ? 'video' : 'image';
   picked = []; active = 0; rendered = null;
-  var list = vids.length ? vids : imgs;
+  media = (list.length === 1 && /^video\//.test(list[0].type)) ? 'video' : 'image';
 
   var pending = list.length;
   list.forEach(function(f, i){
     var it = newPage(i);
-    it.file = f; it.kind = media; it.url = URL.createObjectURL(f); it.img = null; it.w = 0; it.h = 0; it.dur = 0; it.path = '';
+    it.file = f; it.kind = /^video\//.test(f.type) ? 'video' : 'image'; it.url = URL.createObjectURL(f); it.img = null; it.w = 0; it.h = 0; it.dur = 0; it.path = '';
     picked[i] = it;
-    if(media === 'image'){
+    if(it.kind === 'image'){
       var im = new Image();
       im.onload = function(){ it.img=im; it.w=im.naturalWidth; it.h=im.naturalHeight; if(--pending===0) afterPick(); };
       im.onerror = function(){ if(--pending===0) afterPick(); };
@@ -958,15 +1044,24 @@ function afterPick(){
   $('secCtl').classList.remove('hide');
   $('secCaption').classList.remove('hide');
   drawTextFields();
-  $('dropMsg').textContent = media==='video'
+  var nImg = picked.filter(function(p){ return p.kind === 'image' && !p.noPhoto; }).length;
+  var vidsNow = picked.filter(function(p){ return p.kind === 'video'; });
+  $('dropMsg').textContent = isReel()
     ? '영상 1편 · ' + (picked[0].dur ? Math.round(picked[0].dur)+'초' : '길이 확인 중')
-    : picked.length + '장 선택';
+    : [nImg ? '사진 ' + nImg + '장' : '', vidsNow.length ? '영상 ' + vidsNow.length + '편' : ''].filter(Boolean).join(' · ') + ' 선택';
 
   /* 긴 영상은 함수 시간(300초)을 넘긴다. 업로드까지 다 하고 실패하면 데이터만
-     버리는 셈이라, 고른 직후에 알려 준다. */
-  var nv = $('noteVideo');
-  if(media==='video' && picked[0].dur > 90){
-    nv.textContent = '영상이 ' + Math.round(picked[0].dur) + '초예요. 90초를 넘기면 굽는 데 실패할 수 있어요 — 짧게 잘라 올리는 쪽이 안전해요.';
+     버리는 셈이라, 고른 직후에 알려 준다. 묶음 안의 영상은 인스타가 60초까지만 받는다. */
+  var nv = $('noteVideo'), longest = 0;
+  vidsNow.forEach(function(p){ if(p.dur > longest) longest = p.dur; });
+  if(isReel() && longest > 90){
+    nv.textContent = '영상이 ' + Math.round(longest) + '초예요. 90초를 넘기면 굽는 데 실패할 수 있어요 — 짧게 잘라 올리는 쪽이 안전해요.';
+    nv.classList.remove('hide');
+  } else if(!isReel() && longest > 60){
+    nv.textContent = '가장 긴 영상이 ' + Math.round(longest) + '초예요. 한 게시물로 묶을 때 인스타는 영상을 60초까지만 받아요 — 잘라서 올려 주세요.';
+    nv.classList.remove('hide');
+  } else if(vidsNow.length > 1){
+    nv.textContent = '영상은 한 편씩 차례로 구워요. 편마다 1~2분 걸릴 수 있어요.';
     nv.classList.remove('hide');
   } else { nv.classList.add('hide'); }
 
@@ -995,12 +1090,19 @@ $('cv').addEventListener('pointerdown', handDown);
 $('cv').addEventListener('pointermove', handMove);
 $('cv').addEventListener('pointerup', handUp);
 $('cv').addEventListener('pointercancel', handUp);
+$('btnMoveL').addEventListener('click', function(){ movePage(-1); });
+$('btnMoveR').addEventListener('click', function(){ movePage(1); });
 $('btnDelPage').addEventListener('click', function(){
   var it = cur();
-  if(!it || !it.noPhoto) return;
+  if(!it || picked.length < 2) return;
+  if(it.url){ try { URL.revokeObjectURL(it.url); } catch(_){} }
   picked.splice(active, 1);
   active = Math.max(0, Math.min(active, picked.length - 1));
-  invalidate(); syncPage(); updateBar();
+  /* 표지를 뺐으면 맨 앞 장이 표지를 물려받는다 — 표지 없는 게시물이 되지 않게. */
+  if(!picked.some(function(p){ return p.tpl === 'cover'; }) && picked[0] && picked[0].tpl === 'photo') picked[0].tpl = 'cover';
+  /* 사진 장이 하나도 안 남으면 마지막 장만 남는다 — 그것도 뺀다. */
+  if(picked.length && picked.every(function(p){ return p.noPhoto; })){ picked = []; active = 0; }
+  syncMedia(); invalidate(); syncPage(); updateBar();
 });
 
 $('caption').addEventListener('input', function(){
@@ -1039,32 +1141,55 @@ async function uploadAll(){
   }
 }
 
-async function renderOnce(){
-  var r = await fetch('/api/admin/studio/render', {
-    method:'POST', headers:headers(),
-    body: JSON.stringify({
-      brand: brandKey, aspect: aspect, media: media, logoVariant: logoVar,
-      logoAnchor: opts.logoAnchor,
-      logoPct: opts.logoPct, padPct: opts.padPct, padXPct: opts.padXPct,
-      logoAlpha: opts.logoAlpha, scrimPct: opts.scrimPct, scrimAlpha: opts.scrimAlpha,
-      imgScale: opts.imgScale, offsetX: opts.offsetX, offsetY: opts.offsetY,
-      logoEnabled: opts.logoEnabled,
-      textEnabled: textOn, textAlign: textAlign, text: textVals, textHighlight: textHi, textShadow: textShadow,
-      /* 장마다 틀 · 글 · 사진 자리를 따로 보낸다. 영상은 표지 틀 하나뿐이다. */
-      items: picked.map(function(p){
-        if(p.noPhoto) return { template: p.tpl };
-        return { path: p.path, template: media === 'video' ? 'cover' : p.tpl, text: p.text[p.tpl] || {}, adj: p.adj };
-      })
+function renderBody(kind, idxs){
+  var body = {
+    brand: brandKey, aspect: aspect, media: kind, logoVariant: logoVar,
+    logoAnchor: opts.logoAnchor,
+    logoPct: opts.logoPct, padPct: opts.padPct, padXPct: opts.padXPct,
+    logoAlpha: opts.logoAlpha, scrimPct: opts.scrimPct, scrimAlpha: opts.scrimAlpha,
+    imgScale: opts.imgScale, offsetX: opts.offsetX, offsetY: opts.offsetY,
+    logoEnabled: opts.logoEnabled,
+    textEnabled: textOn, textAlign: textAlign, text: textVals, textHighlight: textHi, textShadow: textShadow,
+    /* 장마다 틀 · 글 · 사진 자리를 따로 보낸다. */
+    items: idxs.map(function(i){
+      var p = picked[i];
+      if(p.noPhoto) return { template: p.tpl };
+      return { path: p.path, template: p.tpl, text: p.text[p.tpl] || {}, adj: p.adj };
     })
-  });
+  };
+  /* 묶음 안의 영상은 사진 장과 같은 자리에 로고 · 제목을 둔다(넘겨 볼 때 튀지 않게). */
+  if(kind === 'video' && !isReel()) body.layoutMedia = 'image';
+  return body;
+}
+async function renderReq(kind, idxs){
+  var r = await fetch('/api/admin/studio/render', { method:'POST', headers:headers(), body: JSON.stringify(renderBody(kind, idxs)) });
   var j = await r.json().catch(function(){ return {}; });
   return { ok: r.ok, j: j };
+}
+/* 사진 장은 한 번에 굽고, 영상은 **한 편씩** 따로 굽는다 — 한 요청에 영상 여럿을 실으면
+   함수 시간(300초)을 넘긴다. 돌아온 결과물은 장 순서대로 다시 맞춘다. */
+async function renderOnce(){
+  if(isReel()) return renderReq('video', [0]);
+  var out = new Array(picked.length), img = [], vid = [];
+  picked.forEach(function(p, i){ (p.kind === 'video' ? vid : img).push(i); });
+  if(img.length){
+    var ri = await renderReq('image', img);
+    if(!ri.ok) return ri;
+    img.forEach(function(i, k){ out[i] = ri.j.items[k]; });
+  }
+  for(var k=0;k<vid.length;k++){
+    say('영상 ' + (k+1) + ' / ' + vid.length + ' 굽는 중이에요. 편마다 1~2분 걸릴 수 있어요.', '');
+    var rv = await renderReq('video', [vid[k]]);
+    if(!rv.ok) return rv;
+    out[vid[k]] = rv.j.items[0];
+  }
+  return { ok: true, j: { items: out } };
 }
 
 $('btnMake').addEventListener('click', async function(){
   var btn = this;
-  busy(btn, true, media==='video' ? '영상 굽는 중' : '만드는 중');
-  say(media==='video' ? '영상은 다시 인코딩해서 1~2분 걸릴 수 있어요.' : '', '');
+  busy(btn, true, hasVideo() ? '영상 굽는 중' : '만드는 중');
+  say(hasVideo() ? '영상은 다시 인코딩해서 1~2분 걸릴 수 있어요.' : '', '');
   try {
     await uploadAll();
     var res = await renderOnce();
@@ -1076,7 +1201,8 @@ $('btnMake').addEventListener('click', async function(){
       res = await renderOnce();
     }
     if(!res.ok) throw new Error(res.j.message || '만들기에 실패했어요');
-    rendered = { items: res.j.items, media: media, files: null, fetching: null };
+    /* media: 'video' 릴스 한 편 · 'mixed' 영상이 섞인 묶음 · 'image' 사진만 */
+    rendered = { items: res.j.items, media: isReel() ? 'video' : (hasVideo() ? 'mixed' : 'image'), files: null, fetching: null };
     say('준비됐어요 — 내려받거나 바로 게시할 수 있어요.', 'good');
     /* 결과물을 미리 받아 둔다 — 아이폰의 공유 창은 **누른 바로 그 순간**에만
        열 수 있어서, 누른 뒤에 받기 시작하면 사파리가 막는다. */
@@ -1140,7 +1266,7 @@ $('btnDown').addEventListener('click', async function(){
     var files = r.files || await prefetchOutputs();
     if(isIOS() && canShareFiles(files)){
       try {
-        say('공유 창에서 "' + (r.media==='video' ? '비디오 저장' : '이미지 저장') + '"을 누르면 사진 앱에 들어가요.', '');
+        say('공유 창에서 "' + (r.media==='video' ? '비디오 저장' : (r.media==='mixed' ? '항목 저장' : '이미지 저장')) + '"을 누르면 사진 앱에 들어가요.', '');
         await navigator.share({ files: files });
         say('끝났어요.', 'good');
         return;
@@ -1167,7 +1293,8 @@ $('btnDown').addEventListener('click', async function(){
 $('btnPub').addEventListener('click', async function(){
   if(!rendered) return;
   var n = rendered.items.length;
-  var what = rendered.media==='video' ? '릴스 1편' : n + '장';
+  var nVid = rendered.items.filter(function(it){ return String(it.mime || '').indexOf('video') >= 0; }).length;
+  var what = rendered.media==='video' ? '릴스 1편' : (nVid ? '묶음 ' + n + '개(영상 ' + nVid + '편)' : n + '장');
   if(!window.confirm(brand().igAccount + ' 에 ' + what + '을 게시합니다. 게시 후에는 인스타 앱에서만 삭제할 수 있어요.\n\n올릴까요?')) return;
 
   var btn = this;

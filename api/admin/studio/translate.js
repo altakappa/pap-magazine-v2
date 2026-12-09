@@ -1,0 +1,47 @@
+/**
+ * POST /api/admin/studio/translate — 국문 제목을 영문으로 (2026-12-09 신설)
+ *
+ * 도메니코: "한글로 타이틀을 쓰면 영어로 자동으로 번역해서 써줘"
+ *
+ * 화면이 국문 제목 타자를 멈추면 여기에 맡기고, 돌아온 영문을 영문 칸에 넣는다.
+ * 사람이 영문 칸을 직접 고치면 화면은 더 이상 덮어쓰지 않는다 — 번역은 초안이다.
+ * 사이트가 이미 쓰는 번역기(translate.translateInline)를 그대로 쓴다.
+ *
+ * 아무것도 저장하지 않는다. 번역기가 실패하면 원문을 돌려주는데, 그걸 영문 칸에 넣으면
+ * 영문 자리에 한글이 찍힌다 — 한글이 남아 있으면 실패로 보고 빈 값을 준다.
+ */
+'use strict';
+
+const { requireAdmin } = require('../../_lib/auth');
+const { handleCors } = require('../../_lib/cors');
+const { translateInline } = require('../../_lib/translate');
+
+const MAX_CHARS = 300;          // 제목 칸 상한(brandLayout.resolveText)과 같다
+const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+
+module.exports = async function handler(req, res) {
+  if (handleCors(req, res)) return;
+  if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed' });
+
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+
+  let body = req.body;
+  if (!body || typeof body === 'string') {
+    try { body = body ? JSON.parse(body) : {}; } catch (_) { body = {}; }
+  }
+
+  /* 줄바꿈은 국문의 것이다 — 영문은 서버가 제 폭에 맞춰 다시 나눈다. 한 줄로 이어 보낸다. */
+  const text = String(body.text == null ? '' : body.text).replace(/\s+/g, ' ').trim().slice(0, MAX_CHARS);
+  if (!text) return res.status(200).json({ en: '' });
+  if (!HANGUL.test(text)) return res.status(200).json({ en: text });      // 이미 영문이면 그대로
+
+  try {
+    const out = String(await translateInline(text, 'en') || '').replace(/\s+/g, ' ').trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '');
+    if (!out || HANGUL.test(out)) return res.status(200).json({ en: '', failed: true });
+    return res.status(200).json({ en: out.slice(0, MAX_CHARS) });
+  } catch (err) {
+    console.error('[studio/translate] error:', err && err.message);
+    return res.status(200).json({ en: '', failed: true });
+  }
+};

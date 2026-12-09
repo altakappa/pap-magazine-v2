@@ -376,7 +376,8 @@ console.log('\n[12] 글자 얹기 — 원본 조판을 역산해 재현한다');
 
   console.log('  · 조판 수치 (1080 기준으로 되돌려 PSD 와 대조)');
   const o = BL.resolveStudioOpts({ brand: 'pap', aspect: '4:5', media: 'video', textEnabled: true,
-    text: { ko: '이번 주,\n파리에서 주목해야 할 것들', en: 'Up close it is pixels.' } });
+    /* 영문도 템플릿처럼 두 줄로 — 한 줄이면 뭉치가 아래로 내려온다([24]). */
+    text: { ko: '이번 주,\n파리에서 주목해야 할 것들', en: 'Up close it is pixels. A few paces back\nit is a photograph.' } });
   t('글자를 켜야 켜진다', o.text.enabled === true
     && BL.resolveStudioOpts({ brand: 'pap' }).text.enabled === false);
   const blk = {}; o.text.blocks.forEach((b) => { blk[b.key] = b; });
@@ -1204,7 +1205,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
     t("'사진만'은 제목 레이어를 빼고 굽는다", /if \(pg\.key === 'photo'\) o\.textPng = null;/.test(RENDER));
     t('사진 자리는 장마다 따로 받는다', /adj: clampAdj\(it\.adj, opts\)/.test(RENDER) && /const o = \{ \.\.\.opts, \.\.\.pg\.adj \};/.test(RENDER));
     t('마지막 장은 원본 경로를 요구하지 않는다', /const needsSource = !tpl \|\| tpl\.photo;/.test(RENDER) && /if \(needsSource && !SAFE_PATH\.test\(srcPath\)\)/.test(RENDER));
-    t('영상에는 속지 틀을 못 쓴다', /media === 'video' && key !== 'cover'/.test(RENDER));
+    t('영상에는 속지 틀을 못 쓴다', /if \(media === 'video' && tpl\) \{/.test(RENDER));
     const adj = BL.clampAdj({ imgScale: 99999, offsetX: 'x', offsetY: -99999 }, { imgScale: 100, offsetX: 7, offsetY: 0 });
     t('사진 자리 값은 표지와 같은 범위로 자른다', adj.imgScale === NUM_RANGES.imgScale.max && adj.offsetX === 7 && adj.offsetY === NUM_RANGES.offsetY.min, JSON.stringify(adj));
     t('값을 안 보낸 장은 요청 전체의 값을 쓴다', JSON.stringify(BL.clampAdj(undefined, { imgScale: 120, offsetX: 3, offsetY: -4 })) === '{"imgScale":120,"offsetX":3,"offsetY":-4}');
@@ -1284,7 +1285,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
   {
     t('첫 장은 표지, 나머지는 사진만으로 시작한다', /tpl: i===0 \? 'cover' : 'photo'/.test(UI));
     t('틀 목록은 서버 표에서 온다 (화면에 다시 적지 않는다)', /function pageDefs\(\)\{ return \(CFG && brand\(\)\.pages\) \|\| \[\]; \}/.test(UI) && !/긴 글|글상자|딱지/.test(UI.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')));
-    t('장마다 틀 · 글 · 사진 자리를 보낸다', /return \{ path: p\.path, template: media === 'video' \? 'cover' : p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, adj: p\.adj \};/.test(UI));
+    t('장마다 틀 · 글 · 사진 자리를 보낸다', /return \{ path: p\.path, template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, adj: p\.adj \};/.test(UI));
     t('마지막 장은 경로 없이 틀만 보낸다', /if\(p\.noPhoto\) return \{ template: p\.tpl \};/.test(UI));
     t('마지막 장은 올릴 파일이 없으니 건너뛴다', /if\(!p\.path && p\.file\) todo\.push\(i\)/.test(UI));
     t('제목은 표지에서만 그린다', /if\(textOn && textImg && it\.tpl === 'cover'\) g\.drawImage\(textImg/.test(UI));
@@ -1317,10 +1318,180 @@ console.log('\n[23] 손으로 옮기기 — 슬라이더와 같은 값을 손가
   t('범위는 슬라이더의 것을 그대로 쓴다', /function lim\(id, v\)\{ var r = \$\(id\); return Math\.max\(Number\(r\.min\), Math\.min\(Number\(r\.max\), v\)\); \}/.test(hand));
   t('손가락 수가 바뀌면 기준을 다시 잡는다 (사진이 튀지 않게)', /if\(Object\.keys\(ptrs\)\.length\) gestStart\(\);/.test(hand));
   t('움직이면 만든 결과물을 버린다', /invalidate\(\); paint\(\);/.test(hand));
-  t('사진이 없는 장 · 영상에서는 쓸 수 없다', /function canHand\(\)\{ var it = cur\(\); return media === 'image' && !!it && !it\.noPhoto && !!it\.img; \}/.test(hand)
+  t('사진이 없는 장 · 영상에서는 쓸 수 없다', /function canHand\(\)\{ var it = cur\(\); return !!it && it\.kind === 'image' && !it\.noPhoto && !!it\.img; \}/.test(hand)
     && /if\(!ok\) handOn = false;/.test(hand));
   t('유리 상자는 손을 떼면 다시 그려 받는다', /if\(d && d\.needsPhoto\) schedulePagePreview\(\);/.test(hand));
   t('끊긴 손가락(pointercancel)도 정리한다', /addEventListener\('pointercancel', handUp\)/.test(UI));
+}
+
+console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로고 끄기');
+{
+  const sharp = require(path.join(ROOT, 'node_modules/sharp'));
+  const TL4 = require(path.join(ROOT, 'api/_lib/textLayer.js'));
+  const old = {}, stub = (rel, ex) => {
+    const p = require.resolve(path.join(ROOT, rel)); if (!(p in old)) old[p] = require.cache[p];
+    require.cache[p] = { id: p, filename: p, loaded: true, exports: ex };
+  };
+  const fresh = (rel) => { const p = require.resolve(path.join(ROOT, rel)); if (!(p in old)) old[p] = require.cache[p]; delete require.cache[p]; return require(p); };
+  const mkRes = () => ({ code: 0, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } });
+
+  console.log('  · 제목 뭉치는 아래에 붙는다 — @pap_magazine 실제 표지 33장을 잰 규칙');
+  {
+    /* 도메니코 2026-12-09: "한글 제목이 한줄일때와 두줄일때에 따라서 영어와의 간격이 달라져야",
+       "psd … 그게어렵다면 인스타 들어가서 여러가지 게시물을 보고". PSD 에는 두 줄 · 두 줄 견본뿐이었다.
+       실측(1080×1350, 글자 띠 위–아래): 2·2 국문 780–850/866–936 영문 960–990/1010–1040 ·
+       2·1 국문 830–898/916–984 영문 1008–1040 · 1·1 국문 916–986 영문 1010–1038 · 2·0 국문 781–848/866–935. */
+    const KO2 = '이번 주,\n파리에서 주목해야 할 것들', KO1 = '파리에서 주목할 것들';
+    const EN2 = 'Up close it is pixels. A few paces back\nit is a photograph.', EN1 = 'Things to watch in Paris';
+    const base = (ko, en) => { const o = BL.resolveStudioOpts({ brand: 'pap', aspect: '4:5', media: 'video', textEnabled: true, text: { ko, en } }); const m = {}; o.text.blocks.forEach((b) => { m[b.key] = b; }); return m; };
+    const eq = (a, b) => Math.abs(a - b) < 0.6;
+    const b22 = base(KO2, EN2), b21 = base(KO2, EN1), b11 = base(KO1, EN1), b12 = base(KO1, EN2), b20 = base(KO2, ''), b10 = base(KO1, '');
+    t('국문 2 · 영문 2 — 템플릿 자리 그대로 (842.7 / 989)', eq(b22.ko.baseline, 842.7) && eq(b22.en.baseline, 989), b22.ko.baseline.toFixed(1) + ' / ' + b22.en.baseline.toFixed(1));
+    t('국문 2 · 영문 1 — 둘 다 영문 한 줄(50)만큼 내려온다', eq(b21.ko.baseline, 892.7) && eq(b21.en.baseline, 1039), b21.ko.baseline.toFixed(1) + ' / ' + b21.en.baseline.toFixed(1));
+    t('국문 1 · 영문 1 — 국문은 거기서 한 줄(86) 더', eq(b11.ko.baseline, 978.7) && eq(b11.en.baseline, 1039), b11.ko.baseline.toFixed(1) + ' / ' + b11.en.baseline.toFixed(1));
+    t('국문 1 · 영문 2 — 국문만 한 줄 내려온다', eq(b12.ko.baseline, 928.7) && eq(b12.en.baseline, 989), b12.ko.baseline.toFixed(1));
+    t('국문 2 · 영문 없음 — 템플릿 자리 그대로', eq(b20.ko.baseline, 842.7), b20.ko.baseline.toFixed(1));
+    t('국문 1 · 영문 없음 — 둘째 줄 자리', eq(b10.ko.baseline, 928.7), b10.ko.baseline.toFixed(1));
+    const gap = (m, n) => m.en.baseline - (m.ko.baseline + (n - 1) * m.ko.lead);
+    t('국문 마지막 줄과 영문 첫 줄 사이가 늘 같다', [gap(b22, 2), gap(b21, 2), gap(b11, 1), gap(b12, 1)].every((g) => Math.abs(g - gap(b22, 2)) < 0.01), [gap(b22, 2), gap(b21, 2), gap(b11, 1), gap(b12, 1)].map((g) => g.toFixed(1)).join(','));
+    const auto = base('이번 주 파리에서 주목해야 할 것들을 모두 모았습니다', EN2);
+    t('자동 줄바꿈으로 두 줄이 된 제목은 두 줄로 센다', eq(auto.ko.baseline, 842.7), auto.ko.baseline.toFixed(1));
+    /* 실제로 그려, 잰 표지의 띠와 대조한다(±5px — 사람이 손으로 앉힌 표지라 장마다 몇 px 다르다). */
+    const bands = async (blk) => {
+      const { data, info } = await sharp(await TL4.textLayerPng({ W: 1080, H: 1350, blocks: [blk] })).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      let y0 = -1, y1 = -1; for (let y = 0; y < info.height; y++) { let n = 0; for (let x = 0; x < info.width; x++) if (data[(y * info.width + x) * 4 + 3] > 120) n++; if (n >= 4) { if (y0 < 0) y0 = y; y1 = y + 1; } }
+      return [y0, y1];
+    };
+    /* 영문 띠는 아래로 내려오는 글자(g·p·y)가 없는 줄로 잰다 — 잰 표지의 줄이 그랬다. */
+    const k11 = await bands(b11.ko), e11 = await bands(base(KO1, 'New line in Seoul').en), k21 = await bands(b21.ko);
+    t('1 · 1 을 그리면 국문 916–986 · 영문 1010–1038 자리다 (±5)', Math.abs(k11[0] - 916) <= 5 && Math.abs(k11[1] - 986) <= 5 && Math.abs(e11[0] - 1010) <= 5 && Math.abs(e11[1] - 1038) <= 5, JSON.stringify([k11, e11]));
+    t('2 · 1 을 그리면 국문 830–984 자리다 (±5)', Math.abs(k21[0] - 830) <= 5 && Math.abs(k21[1] - 984) <= 5, JSON.stringify(k21));
+    const pep = BL.resolveStudioOpts({ brand: 'pepperit', textEnabled: true, text: { ko: '한 줄' } });
+    t('페퍼릿은 그대로다 (재지 않은 것을 바꾸지 않는다)', eq(pep.text.blocks[0].baseline, pep.H - pep.W * 27.817 / 100));
+    t('글자를 껐을 때는 줄을 세지 않는다 (글꼴을 읽지 않는다)', BL.resolveStudioOpts({ brand: 'pap' }).text.blocks.every((b) => b.text === ''));
+  }
+
+  console.log('  · 국문 제목 → 영문 번역');
+  {
+    const TR = R('api/admin/studio/translate.js');
+    t('관리자만', /requireAdmin\(req, res\)/.test(TR) && /if \(!admin\) return;/.test(TR));
+    t('사이트의 번역기를 그대로 쓴다', /translateInline\(text, 'en'\)/.test(TR));
+    t('아무것도 저장하지 않는다', !/supabase|storage|insert\(|update\(/i.test(TR.replace(/\/\*[\s\S]*?\*\//g, '')));
+    let reply = 'What to Watch in Paris This Week', got = '';
+    stub('api/_lib/translate.js', { translateInline: async (s) => { got = s; return reply; } });
+    stub('api/_lib/auth.js', { requireAdmin: async () => ({ id: 'a' }) });
+    stub('api/_lib/cors.js', { handleCors: () => false });
+    const h = fresh('api/admin/studio/translate.js');
+    const call = async (body) => { const res = mkRes(); await h({ method: 'POST', headers: {}, body }, res); return res; };
+    let r = await call({ text: '이번 주,\n파리에서 주목해야 할 것들' });
+    t('번역을 돌려준다', r.code === 200 && r.body.en === reply, JSON.stringify(r.body));
+    t('줄바꿈은 풀어서 보낸다 (영문은 제 폭에 맞춰 다시 나눈다)', got === '이번 주, 파리에서 주목해야 할 것들', got);
+    reply = '"Paris, This Week"'; r = await call({ text: '파리' });
+    t('따옴표로 싸서 돌아오면 벗긴다', r.body.en === 'Paris, This Week', r.body.en);
+    /* 번역기는 실패하면 원문을 돌려준다. 그걸 영문 칸에 넣으면 영문 자리에 한글이 찍힌다. */
+    reply = '이번 주 파리'; r = await call({ text: '이번 주 파리' });
+    t('한글이 남아 있으면 실패로 본다 (영문 칸에 한글을 넣지 않는다)', r.code === 200 && r.body.en === '' && r.body.failed === true, JSON.stringify(r.body));
+    got = ''; r = await call({ text: 'Already English' });
+    t('이미 영문이면 번역기를 부르지 않는다', r.body.en === 'Already English' && got === '');
+    r = await call({ text: '   ' });
+    t('빈 글은 빈 값', r.code === 200 && r.body.en === '');
+    t('화면: 국문을 적으면 번역을 청한다', /if\(b\.key === 'ko'\) scheduleTranslate\(\);/.test(UI) && /\/api\/admin\/studio\/translate/.test(UI));
+    t('화면: 영문 칸을 사람이 고치면 덮어쓰지 않는다', /if\(b\.key === 'en'\) enAuto = !ta\.value\.trim\(\);/.test(UI) && /if\(my !== trSeq \|\| !enAuto \|\| !r\.ok \|\| !j\.en\) return;/.test(UI));
+    t('화면: 국문 · 영문 칸이 둘 다 있는 브랜드에서만', /return ko && en;/.test(UI) && /if\(!canTranslate\(\) \|\| !enAuto\) return;/.test(UI));
+  }
+
+  console.log('  · 영상 여러 편 — 한 게시물로 묶는다');
+  {
+    /* 도메니코 2026-12-09: "영상도 여러편 고를수있게 해줘" → 한 게시물로 묶기(사진과 섞을 수 있다). */
+    t('화면: 사진과 영상을 섞어 10개까지', /var list = files\.filter\(function\(f\)\{ return \/\^\(image\|video\)\\\/\/\.test\(f\.type\); \}\);/.test(UI) && /if\(list\.length > 10\)/.test(UI)
+      && !/섞을 수 없어요|한 번에 한 편만 올립니다\./.test(UI));
+    t('화면: 영상 한 편만이면 릴스, 그 밖은 묶음', /function isReel\(\)\{ return picked\.length === 1 && picked\[0\]\.kind === 'video'; \}/.test(UI));
+    t('화면: 영상은 한 편씩 따로 굽는다 (함수 시간)', /var rv = await renderReq\('video', \[vid\[k\]\]\);/.test(UI) && /out\[vid\[k\]\] = rv\.j\.items\[0\];/.test(UI));
+    t('화면: 결과물을 장 순서대로 다시 맞춘다', /img\.forEach\(function\(i, k\)\{ out\[i\] = ri\.j\.items\[k\]; \}\);/.test(UI));
+    t('화면: 묶음 안의 영상은 사진 장과 같은 자리를 쓴다', /if\(kind === 'video' && !isReel\(\)\) body\.layoutMedia = 'image';/.test(UI));
+    t('화면: 영상 장의 틀은 표지 · 영상만', /if\(it\.kind === 'video'\) return \[BASE_KINDS\[0\], \{ key:'photo', label:'영상만', short:'영상' \}\];/.test(UI));
+    t('화면: 미리보기는 장의 종류를 본다', /if\(it\.kind === 'video'\)\{\s*\$\('cv'\)\.classList\.add\('hide'\)/.test(UI));
+    t('서버: 한 요청에 영상은 여전히 한 편', /code: 'video_single_only'/.test(RENDER));
+    const a = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', layoutMedia: 'image' });
+    const i = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image' }), v = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video' });
+    t('layoutMedia: 영상 크기(1080)로 굽되 자리는 사진 장의 것', a.W === 1080 && a.media === 'video' && a.logoPct === i.logoPct && a.padPct === i.padPct && a.logoPct !== v.logoPct, JSON.stringify([a.W, a.logoPct, i.logoPct, v.logoPct]));
+    t('layoutMedia 를 안 보내면 종전과 같다', JSON.stringify(BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', layoutMedia: 'nope' })) === JSON.stringify(v));
+
+    /* 게시 — 가짜 Graph 로 호출 순서를 본다. 실제 게시는 사람이 누른다. */
+    const PUB = R('api/admin/studio/publish.js');
+    t('게시: 무엇이 영상인지는 주소의 확장자로 본다', /const kinds = urls\.map\(\(u\) => \(\/\\\.mp4\$\/i\.test\(u\) \? 'video' : 'image'\)\);/.test(PUB) && /igPublish\.publishCarousel\(/.test(PUB));
+    const IG = fresh('api/_lib/igPublish.js');
+    const keep = { f: global.fetch, u: process.env.IG_USER_ID, k: process.env.IG_ACCESS_TOKEN };
+    process.env.IG_USER_ID = '111'; process.env.IG_ACCESS_TOKEN = 'tok';
+    const calls = []; let seq = 0;
+    global.fetch = async (url, init) => {
+      const u = String(url);
+      if (init && init.method === 'POST') { const p = Object.fromEntries(new URLSearchParams(String(init.body))); delete p.access_token; calls.push(['POST', u.replace(/^.*v[\d.]+\//, ''), p]); return { ok: true, status: 200, json: async () => ({ id: 'c' + (++seq) }) }; }
+      calls.push(['GET', u.replace(/^.*v[\d.]+\//, '').split('?')[0]]); return { ok: true, status: 200, json: async () => ({ status_code: 'FINISHED' }) };
+    };
+    let id = '', err = '';
+    try { id = await IG.publishCarousel([{ type: 'image', url: 'https://x/1.jpg' }, { type: 'video', url: 'https://x/2.mp4' }, { type: 'image', url: 'https://x/3.jpg' }], '캡션'); } catch (e) { err = e.message; }
+    const posts = calls.filter((c) => c[0] === 'POST');
+    t('묶음: 칸 셋 → 묶음 → 게시 순서로 부른다', !err && posts.length === 5 && posts[4][1] === '111/media_publish' && posts[4][2].creation_id === 'c4' && id === 'c5', err || JSON.stringify(posts.map((p) => p[1])));
+    t('묶음: 영상 칸은 VIDEO 로, 묶음의 한 칸으로 만든다', posts[1] && posts[1][2].media_type === 'VIDEO' && posts[1][2].video_url === 'https://x/2.mp4' && posts[1][2].is_carousel_item === 'true' && posts[0][2].image_url === 'https://x/1.jpg');
+    t('묶음: 고른 순서대로 묶는다', posts[3] && posts[3][2].media_type === 'CAROUSEL' && posts[3][2].children === 'c1,c2,c3' && posts[3][2].caption === '캡션');
+    const firstGet = calls.findIndex((c) => c[0] === 'GET'), carIdx = calls.findIndex((c) => c[0] === 'POST' && c[2].media_type === 'CAROUSEL');
+    t('묶음: 영상 칸의 처리가 끝난 뒤에 묶는다', firstGet > 0 && calls[firstGet][1] === 'c2' && firstGet < carIdx, JSON.stringify(calls.map((c) => c[0] + ' ' + c[1])));
+    let one = ''; try { await IG.publishCarousel([{ type: 'video', url: 'https://x/2.mp4' }], ''); } catch (e) { one = e.message; }
+    t('묶음: 한 개로는 묶지 않는다', /두 장 이상/.test(one), one);
+    global.fetch = keep.f;
+    if (keep.u === undefined) delete process.env.IG_USER_ID; else process.env.IG_USER_ID = keep.u;
+    if (keep.k === undefined) delete process.env.IG_ACCESS_TOKEN; else process.env.IG_ACCESS_TOKEN = keep.k;
+  }
+
+  console.log('  · 순서 바꾸기 · 빼기');
+  {
+    /* 도메니코 2026-12-09: "사진이나 영상의 순서도 앱상에서 바꿀수있게해줘". */
+    const mv = UI.slice(UI.indexOf('function canMove(d)'), UI.indexOf('function syncPage()'));
+    t('앞으로 · 뒤로 단추가 있다', /id="btnMoveL"/.test(UI) && /id="btnMoveR"/.test(UI) && /movePage\(-1\)/.test(UI) && /movePage\(1\)/.test(UI));
+    t('마지막 장은 옮기지 못하고, 그 뒤로도 못 간다', /return !!it && !it\.noPhoto && j >= 0 && j < picked\.length && !picked\[j\]\.noPhoto;/.test(mv));
+    t('표지는 자리의 것이다 — 표지와 사진만이 자리를 바꾸면 틀은 제자리', /if\(\(a\.tpl === 'cover' && b\.tpl === 'photo'\) \|\| \(a\.tpl === 'photo' && b\.tpl === 'cover'\)\)\{ var t = a\.tpl; a\.tpl = b\.tpl; b\.tpl = t; \}/.test(mv));
+    t('옮기면 만든 결과물을 버린다', /picked\[active\] = b; picked\[j\] = a; active = j;\s*invalidate\(\); syncPage\(\);/.test(mv));
+    t('어느 장이든 뺄 수 있다 (한 장만 남으면 못 뺀다)', /if\(!it \|\| picked\.length < 2\) return;/.test(UI));
+    t('표지를 빼면 맨 앞 장이 표지를 물려받는다', /picked\[0\]\.tpl === 'photo'\) picked\[0\]\.tpl = 'cover';/.test(UI));
+    t('빼고 나서 영상 한 편만 남으면 릴스로 돌아간다', /syncMedia\(\); invalidate\(\); syncPage\(\); updateBar\(\);\s*\}\);/.test(UI));
+  }
+
+  console.log('  · 로고를 끄면 그라디언트도 꺼진다');
+  {
+    /* 도메니코 2026-12-09: "로고꺼짐을 누를경우 로고그림자도 같이 꺼져서 로고가 전혀 보이지 않아야해". */
+    const photo = await sharp({ create: { width: 1200, height: 1500, channels: 3, background: '#808080' } }).jpeg().toBuffer();
+    const ups = [];
+    stub('api/_lib/supabase.js', { supabaseAdmin: { storage: { from: () => ({
+      download: async () => ({ data: { arrayBuffer: async () => photo.buffer.slice(photo.byteOffset, photo.byteOffset + photo.byteLength) }, error: null }),
+      upload: async (p, buf) => { ups.push(buf); return { error: null }; },
+      getPublicUrl: (p) => ({ data: { publicUrl: 'https://x.test/' + p } }),
+    }) } } });
+    stub('api/_lib/auth.js', { requireAdmin: async () => ({ id: 'a' }) });
+    stub('api/_lib/cors.js', { handleCors: () => false });
+    /* 로고를 켠 경우도 재려면 로고 파일이 있어야 한다 — 저장소의 파일을 그대로 준다. */
+    const IC = require(path.join(ROOT, 'api/_lib/instaComposite.js'));
+    const realLogo = IC.getRawLogo; IC.getRawLogo = async () => fs.readFileSync(path.join(ROOT, 'frontend/pap-logo-white.png'));
+    const h = fresh('api/admin/studio/render.js');
+    const P1 = 'studio/a/1765000000000_aaaa1111.jpg';
+    const bottom = async (body) => {
+      ups.length = 0; const res = mkRes(); await h({ method: 'POST', headers: {}, body: { brand: 'pap', aspect: '4:5', media: 'image', ...body } }, res);
+      if (res.code !== 200) return ['err ' + res.code];
+      return Promise.all(ups.map(async (buf) => { const { data, info } = await sharp(buf).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return data[((info.height - 20) * info.width + 40) * 3]; }));
+    };
+    /* 회색(128) 사진의 왼쪽 아래 구석: 그라디언트가 있으면 64 쯤, 없으면 128. */
+    const on = await bottom({ logoEnabled: true, items: [{ path: P1, template: 'photo' }] });
+    const off = await bottom({ logoEnabled: false, items: [{ path: P1, template: 'photo' }, { path: P1, template: 'cover' }] });
+    const offTitle = await bottom({ logoEnabled: false, textEnabled: true, text: { ko: '제목' }, items: [{ path: P1, template: 'cover' }, { path: P1, template: 'photo' }] });
+    t('로고가 켜져 있으면 그라디언트가 있다', on[0] < 90, String(on));
+    t('로고를 끄면 사진 그대로다 (사진만 · 제목 없는 표지)', off.length === 2 && off.every((v) => Math.abs(v - 128) <= 3), String(off));
+    t('제목이 그려지는 장만 그라디언트를 남긴다 (흰 제목을 받친다)', offTitle.length === 2 && offTitle[0] < 90 && Math.abs(offTitle[1] - 128) <= 3, String(offTitle));
+    IC.getRawLogo = realLogo;
+    t('영상에도 같은 규칙', /logoOverlayPng\(logoRaw, scrimFor\(ov, !!ov\.textPng\)\)/.test(RENDER));
+    t("영상도 '영상만'(제목 없음)으로 구울 수 있다", /if \(media === 'video' && tpl\) \{/.test(RENDER) && /const ov = pg\.key === 'photo' \? \{ \.\.\.opts, textPng: null \} : opts;/.test(RENDER));
+    t('화면도 같은 규칙으로 그린다', /function scrimOn\(it\)\{ return !!opts\.logoEnabled \|\| titleOn\(it\); \}/.test(UI) && /if\(scrimOn\(it\)\) drawScrim\(g, W, H, opts\);/.test(UI) && /opts\.scrimAlpha > 0 && scrimOn\(it\)/.test(UI));
+  }
+  Object.keys(old).forEach((p) => { if (old[p]) require.cache[p] = old[p]; else delete require.cache[p]; });
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

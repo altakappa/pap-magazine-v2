@@ -126,6 +126,35 @@ async function publishPhotos(imageUrls, caption) {
   return publishContainer(creationId);
 }
 
+/**
+ * 사진과 영상이 섞인 묶음(캐러셀). items = [{ type:'image'|'video', url }] — 순서대로 올라간다.
+ * 2026-12-09 신설(도메니코: "영상도 여러편 고를수있게" → 한 게시물로 묶기).
+ * 영상 칸은 인스타가 처리를 끝내야 묶을 수 있다. 칸을 먼저 다 만들고 **한꺼번에** 기다린다 —
+ * 하나씩 기다리면 영상 서너 편에서 함수 시간(300초)을 넘긴다.
+ * ⚠️ 실제 게시로는 아직 한 번도 돌려 보지 않았다(게시는 사람이 누른다). 실패하면 아무것도
+ *    올라가지 않는다 — 묶음 칸은 media_publish 를 부르기 전까지 게시물이 아니다.
+ */
+async function publishCarousel(items, caption) {
+  const { userId } = creds();
+  const list = (items || []).filter((it) => it && it.url).slice(0, 10);
+  if (list.length < 2) throw new Error('묶음은 두 장 이상이어야 한다');
+  const children = [], videos = [];
+  for (const it of list) {
+    if (it.type === 'video') {
+      const id = (await post(userId + '/media', { media_type: 'VIDEO', video_url: it.url, is_carousel_item: 'true' })).id;
+      children.push(id); videos.push(id);
+    } else {
+      children.push((await post(userId + '/media', { image_url: it.url, is_carousel_item: 'true' })).id);
+    }
+  }
+  await Promise.all(videos.map((id) => waitReady(id, { timeoutMs: 200000 })));
+  const creationId = (await post(userId + '/media', {
+    media_type: 'CAROUSEL', children: children.join(','), caption: caption || '',
+  })).id;
+  await waitReady(creationId, { timeoutMs: 60000 });
+  return publishContainer(creationId);
+}
+
 /** 릴스. videoUrl·coverUrl 은 공개 HTTPS. */
 async function publishReel(videoUrl, caption, coverUrl) {
   const { userId } = creds();
@@ -169,7 +198,7 @@ function isConfigured() {
 
 module.exports = {
   isConfigured, uploadPublic,
-  publishPhotos, publishReel, publishContainer, waitReady,
+  publishPhotos, publishCarousel, publishReel, publishContainer, waitReady,
   addComment, replyToComment, permalinkOf,
   _internals: { post, get, graphError, sanitize },
 };

@@ -189,10 +189,26 @@ const TEXT = {
        템플릿에서는 꺼져 있고(textLayer.withShadow 주석), 앱에서도 켤 때만 쓴다. */
     shadow: { opacity: 60, sizePct: 9.259 },
     blocks: [
+      /* tail — 줄 수에 따라 자리가 달라진다 (2026-12-09).
+         도메니코: "한글 제목이 한줄일때와 두줄일때에 따라서 영어와의 간격이 달라져야",
+         "psd 파일을 열어서 일일히 확인해야하고 그게어렵다면 인스타 들어가서 여러가지 게시물을 보고".
+         PSD 세 개에는 국문 두 줄 · 영문 두 줄 견본뿐이라 답이 없었다. 그래서 @pap_magazine 의
+         실제 표지 33장을 재었다(1080×1350 기준, 글자 띠의 위–아래):
+           국문 2 · 영문 2 (13장)  국문 780–850 · 866–936   영문 960–990 · 1010–1040   ← 템플릿
+           국문 2 · 영문 1 ( 4장)  국문 830–898 · 916–984   영문 1008–1040
+           국문 1 · 영문 1 ( 3장)  국문 916–986             영문 1010–1038
+           국문 2 · 영문 없음 (2장) 국문 781–848 · 866–935   (템플릿 자리 그대로)
+         읽으면: 글 뭉치는 **아래에 붙는다.** 영문의 마지막 줄이 늘 같은 자리(1010–1040)고,
+         국문의 마지막 줄은 영문 첫 줄 바로 위다 — 국문 아래와 영문 위 사이가 늘 24px.
+         그래서 영문이 한 줄이면 전부 영문 한 줄(50)만큼, 국문이 한 줄이면 국문이 한 줄(86)만큼
+         더 내려온다. 종전에는 첫 줄 자리가 고정이라 한 줄짜리 제목에서 사이가 110px 까지 벌어졌다.
+         국문 1 · 영문 2 는 33장 안에 없었다 — 같은 규칙을 적용한다(국문이 866–936 자리).
+         9:16(릴스)은 재지 못했다. 같은 규칙을 쓴다.
+         celebThumb 은 같은 문제를 제목을 억지로 두 줄로 쪼개 피했다(MIN_LINES=2). */
       { key: 'ko', font: 'ko', pxPct: 7.407, leadPct: 7.963, trackEm: 0,
-        fromBottomPct: 46.97, maxLines: 2, label: '국문' },
+        fromBottomPct: 46.97, maxLines: 2, label: '국문', tail: true },
       { key: 'en', font: 'en', pxPct: 3.889, leadPct: 4.630, trackEm: -40,
-        fromBottomPct: 33.43, maxLines: 2, label: '영문' },
+        fromBottomPct: 33.43, maxLines: 2, label: '영문', tail: true },
     ],
   },
   pepperit: {
@@ -363,7 +379,12 @@ function resolveStudioOpts(input) {
   const A = ASPECTS[aspect];
   const d = b.defaults;
   const variant = pickVariant(brandKey, i.logoVariant);
-  const ov = layoutFor(brandKey, aspect, media);
+  /* layoutMedia: 자리를 어느 매체의 것으로 잡을지. 보통은 매체와 같다.
+     한 게시물에 사진과 영상을 섞으면(2026-12-09) 영상 장도 **사진 장과 같은 자리**여야 넘겨 볼 때
+     로고와 제목이 튀지 않는다 — 그때 화면이 media:'video', layoutMedia:'image' 로 보낸다.
+     (PAP 9:16 만 사진과 영상의 자리가 다르다: 커버용 / 본문용.) */
+  const layoutMedia = (i.layoutMedia === 'image' || i.layoutMedia === 'video') ? i.layoutMedia : media;
+  const ov = layoutFor(brandKey, aspect, layoutMedia);
   const dflt = (key, fallback) => (typeof ov[key] === 'number' ? ov[key] : fallback);
 
   return {
@@ -457,6 +478,17 @@ function resolveText(brandKey, i, W, H, ovText) {
     highlight: hl,
     highlightColor: spec.highlight ? spec.highlight.color : undefined,
   }));
+  /* 아래에 붙는 뭉치(tail): 아래 블록부터 올라가며, 줄이 모자란 만큼 내린다. 아래 블록이 내려간
+     만큼 위 블록도 같이 내려간다(사이를 지킨다). 줄 수는 실제 조판으로 센다 — 자동 줄바꿈으로
+     두 줄이 되는 제목을 한 줄로 잘못 세면 안 된다. 글이 없는 블록은 건너뛴다. */
+  let drop = 0;
+  for (let k = spec.blocks.length - 1; k >= 0; k--) {
+    const b = spec.blocks[k], blk = blocks[k];
+    if (!b.tail || !blk.text.trim()) continue;
+    const n = require('./textLayer').layoutBlock({ ...blk, baseline: 0 }).lines.length;
+    if (n > 0 && n < b.maxLines) drop += (b.maxLines - n) * blk.lead;
+    blk.baseline += drop;
+  }
   /* 글자 그림자는 켰을 때만. 포토샵의 '크기' 를 가우시안 σ = 크기/2 로 옮긴다. */
   const shadow = (i && i.textShadow === true && spec.shadow)
     ? { opacity: spec.shadow.opacity, sigma: W * (spec.shadow.sizePct / 100) / 2 }

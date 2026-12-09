@@ -78,16 +78,23 @@ module.exports = async function handler(req, res) {
   const caption = String(body.caption || '').slice(0, MAX_CAPTION);
 
   try {
-    const mediaId = media === 'video'
-      ? await igPublish.publishReel(urls[0], caption, coverUrl)
-      : await igPublish.publishPhotos(urls, caption);
+    /* 영상이 하나라도 섞인 묶음은 따로 올린다. 무엇이 영상인지는 화면의 말이 아니라
+       **주소의 확장자**로 본다 — 우리 결과물은 영상이면 .mp4 다(render.js putOutput). */
+    const kinds = urls.map((u) => (/\.mp4$/i.test(u) ? 'video' : 'image'));
+    const hasVideo = kinds.indexOf('video') >= 0;
+    let mediaId;
+    if (media === 'video' && urls.length === 1) mediaId = await igPublish.publishReel(urls[0], caption, coverUrl);
+    else if (hasVideo && urls.length === 1) mediaId = await igPublish.publishReel(urls[0], caption, coverUrl);
+    else if (hasVideo) mediaId = await igPublish.publishCarousel(urls.map((u, k) => ({ type: kinds[k], url: u })), caption);
+    else mediaId = await igPublish.publishPhotos(urls, caption);
+    const what = hasVideo ? (urls.length === 1 ? '릴스' : '묶음 ' + urls.length + '개(영상 ' + kinds.filter((k) => k === 'video').length + ')') : urls.length + '장';
 
     const permalink = await igPublish.permalinkOf(mediaId);
 
     /* 게시는 되돌릴 수 없는 일이다 — 누가 언제 무엇을 올렸는지 기록을 남긴다. */
     await sendTextToTelegramSafe(
       '📤 스튜디오에서 인스타 게시\n'
-      + brand.label + ' ' + brand.igAccount + ' · ' + (media === 'video' ? '릴스' : urls.length + '장')
+      + brand.label + ' ' + brand.igAccount + ' · ' + what
       + '\n' + (permalink || 'media_id=' + mediaId)
       + '\nby ' + (admin.email || admin.id)
     );
