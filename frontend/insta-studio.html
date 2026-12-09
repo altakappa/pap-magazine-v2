@@ -10,7 +10,9 @@
 
 <!-- 홈 화면 앱 (2026-12-09). 도메니코: "아이폰에서 쓰는 앱으로 만들고싶어요" → 홈 화면 앱.
      이름은 도메니코가 지었다: PAP EDIT. 처음에 내가 'PAP 스튜디오'로 지었는데, 사이트의
-     브랜드 콘텐츠 페이지 PAP STUDIO(/studio)와 겹쳤다. 주소(/insta-studio)는 그대로다.
+     브랜드 콘텐츠 페이지 PAP STUDIO(/studio)와 겹쳤다.
+     주소도 도메니코가 바꿨다: /insta-studio → /pap-edit. 옛 주소는 새 주소로 넘어간다(vercel.json redirects).
+     파일 이름(insta-studio.html)과 API 경로(/api/admin/studio/*)는 안에서만 쓰는 이름이라 그대로 둔다.
      아이폰 사파리에서 공유 → "홈 화면에 추가" 하면 주소창 없이 열린다. 앱스토어를
      거치지 않으므로 고치면 바로 반영된다. scope 가 "/" 인 이유: 로그인 화면(/auth)이
      이 범위 밖이면 아이폰이 앱 안에 브라우저 띠를 따로 띄운다. -->
@@ -28,7 +30,7 @@
 (function(){
   try {
     var token=null; try{token=localStorage.getItem('pap-token');}catch(_){}
-    function bounce(){ window.location.replace('/auth?mode=login&return='+encodeURIComponent('/insta-studio')); }
+    function bounce(){ window.location.replace('/auth?mode=login&return='+encodeURIComponent('/pap-edit')); }
     if(!token){ bounce(); return; }
     fetch('/api/auth/me',{headers:{'Authorization':'Bearer '+token,'X-Requested-With':'XMLHttpRequest'},credentials:'same-origin'})
       .then(function(r){

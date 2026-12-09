@@ -3,7 +3,7 @@
   "name": "PAP EDIT",
   "short_name": "PAP EDIT",
   "description": "PAP · Pepperit 레이아웃을 사진과 영상에 얹어 인스타그램에 올리는 편집자용 도구",
-  "start_url": "/insta-studio",
+  "start_url": "/pap-edit",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

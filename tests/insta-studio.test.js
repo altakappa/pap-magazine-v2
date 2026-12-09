@@ -250,7 +250,7 @@ async function main() {
   console.log('\n[10] 화면 배선');
   {
     t('관리자 게이트가 있다', /\/api\/auth\/me/.test(UI) && /role!=='admin'&&role!=='staff'/.test(UI));
-    t('로그인 복귀 주소가 /insta-studio', /encodeURIComponent\('\/insta-studio'\)/.test(UI));
+    t('로그인 복귀 주소가 /pap-edit', /encodeURIComponent\('\/pap-edit'\)/.test(UI));
     t('CSP 가 있다', /Content-Security-Policy/.test(UI));
     t('검색 제외', /noindex, nofollow/.test(UI));
     t('폰 우선 — safe-area 를 쓴다', /env\(safe-area-inset-bottom\)/.test(UI));
@@ -259,7 +259,20 @@ async function main() {
 
     const v = JSON.parse(R('vercel.json'));
     const srcs = v.rewrites.map((r) => r.source);
-    t('vercel 라우팅 /insta-studio', srcs.indexOf('/insta-studio') >= 0);
+    /* 2026-12-09 도메니코: "주소 insta-studio 가 아니라 pap-edit 으로 바꿔줄래?" */
+    t('vercel 라우팅 /pap-edit', srcs.indexOf('/pap-edit') >= 0 && srcs.indexOf('/insta-studio') < 0);
+    {
+      const vjr = JSON.parse(R('vercel.json'));
+      const rw = vjr.rewrites, idx = (s) => rw.findIndex((r) => r.source === s);
+      /* 맨 끝의 /:slug 잡이가 먼저 걸리면 화보 페이지로 가 버린다. */
+      t('/pap-edit 가 화보 슬러그 잡이(/:slug)보다 먼저 걸린다',
+        idx('/pap-edit') >= 0 && idx('/pap-edit') < rw.findIndex((r) => /^\/:slug/.test(r.source)));
+      const old = (vjr.redirects || []).filter((r) => r.source === '/insta-studio' || r.source === '/insta-studio/');
+      /* 이미 홈 화면에 추가한 아이폰은 옛 주소로 연다 — 끊기면 안 된다. 주소를 또 바꿀 수
+         있으니 브라우저가 영구히 외워 버리는 301 이 아니라 302 로 둔다. */
+      t('옛 주소 /insta-studio 는 /pap-edit 로 넘어간다 (302)',
+        old.length === 2 && old.every((r) => r.destination === '/pap-edit' && r.statusCode === 302), JSON.stringify(old));
+    }
     /* 공개 페이지 /studio(브랜드 콘텐츠 스튜디오)를 덮지 않는다. */
     t('기존 /studio 는 그대로', v.rewrites.some((r) => r.source === '/studio' && r.destination === '/studio.html'));
     t('렌더 함수 시간 300초', v.functions['api/admin/studio/render.js'].maxDuration === 300);
@@ -793,7 +806,9 @@ console.log('\n[19] 아이폰 홈 화면 앱');
 {
   const sharp = require('sharp');
   const MF = JSON.parse(R('frontend/insta-studio-manifest.json'));
-  t('앱으로 열면 스튜디오가 뜬다 (start_url)', MF.start_url === '/insta-studio', MF.start_url);
+  t('앱으로 열면 스튜디오가 뜬다 (start_url)', MF.start_url === '/pap-edit', MF.start_url);
+  /* id 는 그대로 둔다 — 주소가 바뀌어도 같은 앱이다. */
+  t('앱의 id 는 주소를 바꿔도 그대로다', MF.id === '/insta-studio', MF.id);
   t('주소창 없이 연다 (standalone)', MF.display === 'standalone');
   /* 범위가 /insta-studio 뿐이면 로그인 화면(/auth)이 범위 밖이라 아이폰이 앱 안에
      브라우저 띠를 따로 띄운다. */

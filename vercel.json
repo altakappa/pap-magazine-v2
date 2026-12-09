@@ -632,11 +632,11 @@
       "destination": "/studio.html"
     },
     {
-      "source": "/insta-studio",
+      "source": "/pap-edit",
       "destination": "/insta-studio.html"
     },
     {
-      "source": "/insta-studio/",
+      "source": "/pap-edit/",
       "destination": "/insta-studio.html"
     },
     {
@@ -913,6 +913,16 @@
     "minimumCacheTTL": 2678400
   },
   "redirects": [
+    {
+      "source": "/insta-studio",
+      "destination": "/pap-edit",
+      "statusCode": 302
+    },
+    {
+      "source": "/insta-studio/",
+      "destination": "/pap-edit",
+      "statusCode": 302
+    },
     {
       "source": "/about.html",
       "destination": "/about",
