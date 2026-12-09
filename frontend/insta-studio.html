@@ -110,8 +110,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 input[type=range]::-moz-range-track{height:3px;background:#2e2e36;border-radius:2px}
 input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#f2f2f4;border:none}
 
+/* 글자 크기 16px — 아이폰 사파리는 16px 보다 작은 입력칸을 누르면 화면을 확대해 버린다.
+   font 줄임 속성 하나로 쓰면서 글꼴 자리에 inherit 를 넣으면 안 된다 — 그 조합은 무효라
+   선언이 통째로 버려지고 브라우저 기본 글꼴(13px)이 된다. 종전 14px 도 그렇게 죽어 있었다. */
 textarea{width:100%;min-height:92px;background:#101014;color:#f2f2f4;border:1px solid #2a2a30;
-         border-radius:12px;padding:12px;font:14px/1.55 inherit;resize:vertical}
+         border-radius:12px;padding:12px;font-family:inherit;font-size:16px;line-height:1.5;resize:vertical}
+input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px solid #2a2a30;
+          border-radius:12px;padding:0 12px;font-family:inherit;font-size:16px;line-height:1.5;-webkit-appearance:none;appearance:none}
 .count{text-align:right;font-size:11px;color:#6e6e77;margin-top:5px;font-variant-numeric:tabular-nums}
 
 /* 하단 고정 바 */
@@ -232,7 +237,7 @@ var picked = [];                // { file, path, kind, url(blobURL), img|null, w
 var active = 0;                 // 미리보기에서 보고 있는 장
 var rendered = null;            // { items:[{url,mime}], media }
 var logoImg = null, logoReady = false;
-var textOn = false, textVals = {}, textAlign = 'left';
+var textOn = false, textVals = {}, textAlign = 'left', textHi = '';
 var textImg = null, textTimer = null, textSeq = 0;
 var opts = {};                  // 조절값
 
@@ -329,6 +334,27 @@ function drawTextFields(){
     wrap.appendChild(lab); wrap.appendChild(ta);
     box.appendChild(wrap);
   });
+  /* 강조색이 있는 브랜드(페퍼릿)만 — 제목에서 색을 바꿀 말을 적는다. */
+  if(spec.highlight){
+    var hw = document.createElement('div');
+    hw.style.margin = '0 0 10px';
+    var hl = document.createElement('p');
+    hl.className = 'lbl'; hl.style.margin = '0 0 6px';
+    hl.textContent = spec.highlight.label + ' · 제목에서 색을 바꿀 말';
+    var hi = document.createElement('input');
+    hi.type = 'text'; hi.className = 'txt'; hi.id = 'textHi';
+    hi.placeholder = '예: 제니';
+    hi.autocapitalize = 'off'; hi.autocomplete = 'off';
+    hi.value = textHi;
+    hi.style.borderColor = textHi ? spec.highlight.color : '';
+    hi.addEventListener('input', function(){
+      textHi = hi.value;
+      hi.style.borderColor = textHi ? spec.highlight.color : '';
+      invalidate(); scheduleTextPreview();
+    });
+    hw.appendChild(hl); hw.appendChild(hi);
+    box.appendChild(hw);
+  }
   /* 가운데 정렬은 페퍼릿 원본에 있는 변형이다. */
   seg($('segAlign'), [{key:'left',label:'왼쪽 정렬'},{key:'center',label:'가운데 정렬'}], textAlign,
       function(a){ textAlign=a; drawTextFields(); invalidate(); scheduleTextPreview(); });
@@ -338,6 +364,7 @@ function drawTextFields(){
   $('btnTextOn').textContent = textOn ? '글자 켜짐' : '글자 꺼짐';
   $('textNote').textContent = textOn
     ? '줄바꿈을 직접 넣으면 그대로 지켜요. 넘치면 마지막 줄을 …로 줄여요.'
+      + (spec.highlight ? ' 강조할 말은 쉼표로 여러 개 적을 수 있고, 한 줄 안에 있는 말만 칠해져요.' : '')
     : '원본 템플릿의 조판(크기·행간·자간·자리)을 그대로 씁니다.';
 }
 
@@ -354,7 +381,7 @@ async function fetchTextPreview(){
     var r = await fetch('/api/admin/studio/text-preview', {
       method:'POST', headers:headers(),
       body: JSON.stringify({ brand: brandKey, aspect: aspect, media: media, textEnabled: true,
-                             textAlign: textAlign, text: textVals, previewW: PREVIEW_W })
+                             textAlign: textAlign, text: textVals, textHighlight: textHi, previewW: PREVIEW_W })
     });
     var j = await r.json();
     if(my !== textSeq) return;           // 늦게 온 응답이 최신 것을 덮지 않게
@@ -712,7 +739,7 @@ async function renderOnce(){
       logoAlpha: opts.logoAlpha, scrimPct: opts.scrimPct, scrimAlpha: opts.scrimAlpha,
       imgScale: opts.imgScale, offsetX: opts.offsetX, offsetY: opts.offsetY,
       logoEnabled: opts.logoEnabled,
-      textEnabled: textOn, textAlign: textAlign, text: textVals,
+      textEnabled: textOn, textAlign: textAlign, text: textVals, textHighlight: textHi,
       items: picked.map(function(p){ return { path: p.path }; })
     })
   });

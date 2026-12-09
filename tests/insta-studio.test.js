@@ -828,6 +828,64 @@ console.log('\n[19] 아이폰 홈 화면 앱');
   t('오프라인 캐시를 두지 않는다 (서버가 굽는 도구다)', !/serviceWorker\.register/.test(UI));
 }
 
+console.log('\n[20] 페퍼릿 제목의 분홍 강조');
+{
+  const sharp = require('sharp');
+  const TLh = require(path.join(ROOT, 'api/_lib/textLayer.js'));
+  const m = (line, terms) => TLh.highlightMask(line, terms).map((b) => (b ? '1' : '0')).join('');
+  t('칠할 말이 놓인 글자만 표시한다', m('제니가 수키면', ['제니']) === '1100000');
+  t('여러 번 나오면 전부 칠한다', m('제니 제니', ['제니']) === '11011');
+  t('여러 말을 한꺼번에', m('제니가 수키면', ['제니', '수키']) === '1100110');
+  t('없는 말·빈 말은 아무것도 안 칠한다', m('제니가 수키면', ['로제', '', '  ']) === '0000000');
+  t('이모지 한 글자를 반쪽으로 세지 않는다', m('반짝✨끝', ['끝']) === '0001' && TLh.highlightMask('😀a', ['a']).length === 2);
+
+  t('강조색은 템플릿의 ff98b9 다', BL.TEXT.pepperit.highlight.color === '#ff98b9');
+  t('PAP 에는 강조색이 없다', !BL.TEXT.pap.highlight);
+  t('쉼표·줄바꿈으로 여러 말을 받는다',
+    JSON.stringify(BL.parseHighlight(' 제니 , 수키\n로제，지수')) === JSON.stringify(['제니', '수키', '로제', '지수']));
+  t('말이 너무 많거나 길면 자른다',
+    BL.parseHighlight('a,b,c,d,e,f,g,h').length === 6 && BL.parseHighlight('x'.repeat(100))[0].length === 40);
+
+  /* 실제로 그려서: 템플릿 합성본([Pepperit]Main_9X16_2026, 가운데 정렬 변형)에서
+     분홍 픽셀(255,152,185)은 x 296~443 에 있다 — "제니" 두 글자다. */
+  const base = { brand: 'pepperit', aspect: '9:16', media: 'video', textEnabled: true, textAlign: 'center', text: { ko: '제니가 수키면\n무조건 탑승이지' } };
+  async function scan(input) {
+    const o = BL.resolveStudioOpts(input);
+    const { data, info } = await sharp(await TLh.textLayerPng({ W: o.W, H: o.H, blocks: o.text.blocks })).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const pink = [1e9, 1e9, -1, -1], ink = [1e9, 1e9, -1, -1]; let nPink = 0, nWhite = 0, nOther = 0;
+    const grow = (b, x, y) => { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; };
+    for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+      const i = (y * info.width + x) * 4;
+      if (data[i + 3] < 250) { if (data[i + 3] > 128) grow(ink, x, y); continue; }
+      grow(ink, x, y);
+      if (data[i] === 255 && data[i + 1] === 152 && data[i + 2] === 185) { nPink++; grow(pink, x, y); }
+      else if (data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255) nWhite++;
+      else nOther++;
+    }
+    return { pink, ink, nPink, nWhite, nOther };
+  }
+  const plain = await scan(base);
+  const hi = await scan({ ...base, textHighlight: '제니' });
+  t('강조를 안 적으면 분홍이 한 점도 없다', plain.nPink === 0 && plain.nWhite > 1000, JSON.stringify(plain));
+  t('"제니" 가 템플릿과 같은 자리(x 296~443)에 분홍으로 나온다',
+    hi.nPink > 1000 && Math.abs(hi.pink[0] - 296) <= 3 && Math.abs(hi.pink[2] - 443) <= 3, JSON.stringify(hi.pink) + ' n=' + hi.nPink);
+  t('분홍은 첫 줄에만 있다 (템플릿 제목 1304~1480 의 윗줄)', hi.pink[1] >= 1300 && hi.pink[3] <= 1400, JSON.stringify(hi.pink));
+  t('나머지 글자는 흰색 그대로다', hi.nWhite > 1000 && hi.nOther === 0, 'white=' + hi.nWhite + ' other=' + hi.nOther);
+  t('색만 바뀌고 글자 자리는 그대로다', JSON.stringify(hi.ink) === JSON.stringify(plain.ink), JSON.stringify(hi.ink) + ' vs ' + JSON.stringify(plain.ink));
+  t('칠한 넓이 + 안 칠한 넓이 = 원래 넓이', Math.abs((hi.nPink + hi.nWhite) - plain.nWhite) <= plain.nWhite * 0.002,
+    (hi.nPink + hi.nWhite) + ' vs ' + plain.nWhite);
+  const papHi = BL.resolveStudioOpts({ brand: 'pap', textEnabled: true, text: { ko: '제니' }, textHighlight: '제니' });
+  t('PAP 은 강조를 보내도 무시한다', papHi.text.blocks.every((b) => !b.highlight.length && !b.highlightColor));
+  /* celebThumb 등 기존 호출은 highlight 를 안 넘긴다 — 결과가 한 글자도 달라지면 안 된다. */
+  t('강조를 안 쓰는 호출은 종전 경로 그대로다', /if \(!terms\.length\) \{ ds\.push\(lineToPath\(font, line, x, y, px, trackPx\)\); return; \}/.test(R('api/_lib/textLayer.js')));
+
+  t('화면: 강조색이 있는 브랜드에만 입력칸이 뜬다', /if\(spec\.highlight\)\{/.test(UI) && /hi\.id = 'textHi'/.test(UI));
+  t('화면: 미리보기와 굽기 둘 다 강조할 말을 보낸다', (UI.match(/textHighlight: textHi/g) || []).length === 2);
+  t('화면: 입력칸 글자가 16px 이상이다 (아이폰 확대 방지)',
+    /textarea\{[^}]*font-size:16px/.test(UI) && /input\.txt\{[^}]*font-size:16px/.test(UI)
+    && !/font:\d+px\/[\d.]+ inherit/.test(UI));
+}
+
   console.log('\npassed: ' + pass + '   failed: ' + fail);
   if (fail) { console.log('❌ insta-studio tests FAILED'); process.exit(1); }
   console.log('✅ insta-studio tests passed');

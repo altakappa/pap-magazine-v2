@@ -196,6 +196,9 @@ const TEXT = {
     xPct: 7.314,          // 펜 자리 79/1080 — 첫 글자 옆 여백을 더해 ink 가 PSD 의 x=82 에 온다
     maxWPct: 80,
     align: 'left',
+    /* 제목의 일부를 분홍으로 칠한다. 색은 템플릿의 '텍스트 하이라이트 컬러' 폴더에
+       든 레이어 이름(ff98b9)이고, 합성본의 "제니" 글자를 재도 RGB(255,152,185) 로 같다. */
+    highlight: { color: '#ff98b9', label: '분홍 강조' },
     /* 2026-12-08 — 글꼴을 두 번 고쳤다.
        ① 처음엔 레포에 있던 Pretendard-SemiBold 로 폭만 맞춰 뒀다. 도메니코가
           "페퍼릿은 글자가 다르지 않아?" 라고 짚었고, 맞았다.
@@ -391,6 +394,12 @@ function resolveStudioOpts(input) {
  *
  * @returns {{enabled:boolean, align:string, blocks:Array}}
  */
+const MAX_HIGHLIGHT_TERMS = 6;
+function parseHighlight(v) {
+  const list = Array.isArray(v) ? v : String(v == null ? '' : v).split(/[,\n，、]/);
+  return list.map((t) => String(t == null ? '' : t).trim().slice(0, 40)).filter(Boolean).slice(0, MAX_HIGHLIGHT_TERMS);
+}
+
 function resolveText(brandKey, i, W, H, ovText) {
   const base = TEXT[brandKey];
   /* 판형별 덮어쓰기(LAYOUTS)를 얹는다 — 없는 값은 브랜드 기본 조판 그대로. */
@@ -406,6 +415,8 @@ function resolveText(brandKey, i, W, H, ovText) {
   if (!spec) return { enabled: false, align, blocks: [] };
 
   const values = (i && typeof i.text === 'object' && i.text) ? i.text : {};
+  /* 강조할 말 — 쉼표나 줄바꿈으로 여러 개. 강조색이 없는 브랜드(PAP)는 무시한다. */
+  const hl = spec.highlight ? parseHighlight(i && i.textHighlight) : [];
   const maxW = W * (spec.maxWPct / 100);
   const x = align === 'center' ? (W / 2) : W * (spec.xPct / 100);
 
@@ -422,6 +433,8 @@ function resolveText(brandKey, i, W, H, ovText) {
     lead: W * (b.leadPct / 100),
     trackEm: b.trackEm,
     baseline: H - W * (b.fromBottomPct / 100),
+    highlight: hl,
+    highlightColor: spec.highlight ? spec.highlight.color : undefined,
   }));
   return { enabled: on, align, blocks };
 }
@@ -431,5 +444,5 @@ module.exports = {
   DEFAULT_BRAND, DEFAULT_ASPECT,
   TEXT,
   listBrands, listAspects, getBrand, canPublish, logoUrl, pickVariant, resolveStudioOpts, resolveText,
-  scrimCurve, SCRIM_CURVE_P, LAYOUTS, layoutFor,
+  scrimCurve, SCRIM_CURVE_P, LAYOUTS, layoutFor, parseHighlight,
 };

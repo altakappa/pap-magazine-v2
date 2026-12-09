@@ -88,6 +88,41 @@ function lineToPath(font, text, x, baseline, size, trackPx) {
   return out.join(' ');
 }
 
+/* ── 강조색 (2026-12-09) ─────────────────────────────────────────────
+   도메니코: "페퍼릿 제목 일부를 분홍으로 강조하는 기능을 만들어줘."
+   페퍼릿 템플릿에는 '텍스트 하이라이트 컬러' 폴더가 있고 그 안의 레이어 이름이
+   색이다(ff98b9). 템플릿 합성본에서 "제니" 두 글자가 그 색으로 칠해져 있다.
+
+   편집자는 **칠할 말을 적는다**(예: 제니). 폰에서 글자 범위를 끌어 고르는 것보다
+   쉽고, 줄바꿈이 바뀌어도 따라간다. 찾기는 줄 단위다 — 자동 줄바꿈으로 두 줄에
+   걸친 말은 못 찾는다(그럴 땐 줄바꿈을 직접 넣으면 된다).
+   글자 자리는 lineToPath 와 똑같다. 색만 갈라 담는다. */
+function highlightMask(line, terms) {
+  const chars = Array.from(String(line == null ? '' : line));
+  const mask = chars.map(() => false);
+  for (const raw of (Array.isArray(terms) ? terms : [])) {
+    const term = Array.from(String(raw == null ? '' : raw).trim());
+    if (!term.length) continue;
+    for (let i = 0; i + term.length <= chars.length; i++) {
+      let hit = true;
+      for (let k = 0; k < term.length; k++) { if (chars[i + k] !== term[k]) { hit = false; break; } }
+      if (hit) { for (let k = 0; k < term.length; k++) mask[i + k] = true; }
+    }
+  }
+  return mask;
+}
+
+function lineToPathSplit(font, text, x, baseline, size, trackPx, mask) {
+  let cx = x, i = 0;
+  const base = [], hi = [];
+  for (const ch of String(text)) {
+    ((mask && mask[i]) ? hi : base).push(font.getPath(ch, cx, baseline, size).toPathData(2));
+    cx += font.getAdvanceWidth(ch, size) + trackPx;
+    i++;
+  }
+  return { d: base.join(' '), hi: hi.join(' ') };
+}
+
 /* 줄바꿈. 공백으로 끊고, 한 낱말이 통째로 넘치면 글자 단위로 자른다
    (국문은 띄어쓰기가 드물어 낱말만으로는 못 맞춘다).
    maxLines 를 넘기면 마지막 줄 끝을 '…' 로 줄인다 — 던지지 않는다.
@@ -149,27 +184,34 @@ function wrapLines(text, maxW, measure, maxLines) {
 
 /**
  * 블록 하나를 path 로 앉힌다.
- * @param {object} b { font, text, x, baseline, px, lead, trackEm, maxW, maxLines, align }
+ * @param {object} b { font, text, x, baseline, px, lead, trackEm, maxW, maxLines, align, highlight? }
  *   trackEm 은 PSD 와 같은 1/1000 em 단위. align 은 'left' | 'center'.
- * @returns {{d:string, lines:string[]}}
+ *   highlight 는 강조색으로 칠할 말의 배열 — 그 글자들은 d 가 아니라 dHi 로 간다.
+ * @returns {{d:string, dHi:string, lines:string[]}}
  */
 function layoutBlock(b) {
   const font = loadFont(b.font);
   const px = Number(b.px) || 0;
   const trackPx = (Number(b.trackEm) || 0) / 1000 * px;
-  if (!(px > 0)) return { d: '', lines: [] };
+  if (!(px > 0)) return { d: '', dHi: '', lines: [] };
 
   const measure = measureWith(font, px, trackPx);
   const lines = wrapLines(b.text, b.maxW, measure, b.maxLines);
-  if (!lines.length) return { d: '', lines: [] };
+  if (!lines.length) return { d: '', dHi: '', lines: [] };
 
   const lead = Number(b.lead) || px * 1.2;
-  const ds = lines.map((line, i) => {
+  const terms = Array.isArray(b.highlight) ? b.highlight.filter((t) => String(t || '').trim()) : [];
+  const ds = [], his = [];
+  lines.forEach((line, i) => {
     const w = measure(line);
     const x = b.align === 'center' ? (b.x - w / 2) : b.x;
-    return lineToPath(font, line, x, (Number(b.baseline) || 0) + i * lead, px, trackPx);
+    const y = (Number(b.baseline) || 0) + i * lead;
+    if (!terms.length) { ds.push(lineToPath(font, line, x, y, px, trackPx)); return; }
+    const part = lineToPathSplit(font, line, x, y, px, trackPx, highlightMask(line, terms));
+    if (part.d) ds.push(part.d);
+    if (part.hi) his.push(part.hi);
   });
-  return { d: ds.join(' '), lines };
+  return { d: ds.join(' '), dHi: his.join(' '), lines };
 }
 
 function esc(s) {
@@ -185,11 +227,16 @@ async function textLayerPng(spec) {
   const W = Math.max(1, Math.round(spec.W)), H = Math.max(1, Math.round(spec.H));
   const parts = [];
   for (const b of (spec.blocks || [])) {
-    const { d } = layoutBlock(b);
-    if (!d) continue;
+    const { d, dHi } = layoutBlock(b);
+    if (!d && !dHi) continue;
     const fill = /^#[0-9a-f]{3,8}$/i.test(String(b.color || '')) ? b.color : (spec.color || '#ffffff');
     const op = (typeof b.opacity === 'number' && b.opacity >= 0 && b.opacity <= 1) ? b.opacity : 1;
-    parts.push('<path fill="' + esc(fill) + '" fill-opacity="' + op + '" d="' + d + '"/>');
+    if (d) parts.push('<path fill="' + esc(fill) + '" fill-opacity="' + op + '" d="' + d + '"/>');
+    if (dHi) {
+      /* 색이 이상하면 본문색으로 그린다 — 글자가 사라지는 것보다 낫다. */
+      const hiFill = /^#[0-9a-f]{3,8}$/i.test(String(b.highlightColor || '')) ? b.highlightColor : fill;
+      parts.push('<path fill="' + esc(hiFill) + '" fill-opacity="' + op + '" d="' + dHi + '"/>');
+    }
   }
   if (!parts.length) return null;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">'
@@ -198,4 +245,4 @@ async function textLayerPng(spec) {
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
-module.exports = { FONT_FILES, loadFont, measureWith, lineToPath, wrapLines, layoutBlock, textLayerPng };
+module.exports = { FONT_FILES, loadFont, measureWith, lineToPath, wrapLines, layoutBlock, textLayerPng, highlightMask };
