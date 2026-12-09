@@ -26,7 +26,7 @@
  * editorial isn't left with nothing.
  */
 
-const { claudeModel } = require('./claudeModel');
+const { claudeModel, claudeText } = require('./claudeModel');
 const papVoice = require('./papVoice');
 
 /* Anthropic 장애(크레딧 소진·키 오류)를 원인 단계에서 텔레그램으로 알린다.
@@ -139,7 +139,9 @@ function _guessLanguage(text) {
  *   그래서 입력을 고치는 게 아니라 파서와 호출 방식을 튼튼하게 만든다.
  *
  * 3단 방어:
- *   1) assistant prefill '{' — 서두 산문("Here is the JSON:")을 원천 차단.
+ *   1) (폐지 2026-12-09) assistant prefill '{'. 12/01 모델 교체(claude-sonnet-5-5) 뒤 이 모델은
+ *      prefill 이 든 요청을 400 으로 거절한다 → 12/02 부터 승인된 화보 전부 KR·IT 설명이 비었다.
+ *      이제 프롬프트의 'Output ONLY a JSON object' 와 2)의 관대한 파싱이 서두 산문을 걸러낸다.
  *   2) 관대한 파싱 — 코드펜스 위치 무관 추출 → 중괄호 구간만 슬라이스 →
  *      문자열 리터럴 안 escape 안 된 개행/탭 복구 → 그래도 안 되면 키별 회수.
  *   3) 1회 재시도 + 최종 실패는 큰 소리로(로그·텔레그램) 알린다.
@@ -242,8 +244,9 @@ async function generateEditorialDescriptions({ title, artistStatement, imageUrls
   }
 
   /* 한 번 호출 → 관대 파싱 → 실패하면 1회 재시도 → 그래도 실패하면 알린다.
-     assistant prefill '{' 로 서두 산문을 막는다(응답 본문엔 prefill 이 빠져
-     오므로 다시 붙여서 파싱한다). 재시도는 같은 요청을 다시 샘플링하는 것 —
+     (2026-12-09) assistant prefill '{' 를 뺐다 — 현재 모델이 prefill 요청을 400 으로
+     거절해 화보 설명 번역이 12/02 부터 전부 실패했다. 서두 산문이 붙어 와도
+     _parseAiJson 이 첫 '{' 부터 마지막 '}' 까지 잘라 읽는다. 재시도는 같은 요청을 다시 샘플링하는 것 —
      원인이 모델 출력 변동이므로 두 번 연속 실패할 확률은 제곱으로 떨어진다. */
   async function _askClaudeJson({ system, userContent, maxTokens, label }) {
     let lastHead = '';
@@ -257,14 +260,16 @@ async function generateEditorialDescriptions({ title, artistStatement, imageUrls
           system,
           messages: [
             { role: 'user', content: userContent },
-            { role: 'assistant', content: '{' },
           ],
         }),
       });
       if (!resp.ok) { await reportAiResponse(resp, label); throw new Error('Claude ' + resp.status); }
       const result = await resp.json();
-      const text = '{' + _pickText(result);
-      const parsed = _parseAiJson(text);
+      /* 모든 text 칸을 이어 읽는다(첫 칸이 생각 칸일 수 있다). 혹시 여는 중괄호가
+         빠진 채 오면 한 번 더 붙여서 읽는다. */
+      const body = claudeText(result) || _pickText(result);
+      const text = body;
+      const parsed = _parseAiJson(body) || _parseAiJson('{' + body);
       if (parsed) return parsed;
       lastHead = text.slice(0, 300);
       /* 관측되지 않는 실패는 존재하지 않는 것처럼 보인다 — stop_reason 으로

@@ -74,9 +74,11 @@ console.log('=== [4] 진짜 실패는 실패로 ===');
 console.log('=== [5] 조용한 실패 금지 (editorialAi.js) ===');
 (function () {
   const src = R('api/_lib/editorialAi.js');
-  t('assistant prefill 로 서두 산문을 원천 차단',
-    /role: 'assistant', content: '\{'/.test(src),
-    '가장 흔한 실패 모양을 입구에서 막는다');
+  /* 2026-12-09 뒤집음: 현재 모델(claude-sonnet-5-5)은 assistant prefill 요청을 400 으로
+     거절한다. 12/02 부터 화보 설명 KR·IT 가 전부 비던 원인. 서두 산문은 파서가 건진다(위 [1]). */
+  t('assistant prefill 을 보내지 않는다 (현재 모델은 400)',
+    !/role: 'assistant'/.test(src),
+    '12/01 모델 교체 뒤 prefill 은 400 → 번역 전부 실패');
   t('파싱 실패를 로그로 남긴다',
     /console\.error\('\[editorialAi\] JSON 파싱 실패'/.test(src),
     '관측되지 않는 실패는 존재하지 않는 것처럼 보인다');
