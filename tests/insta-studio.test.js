@@ -821,12 +821,28 @@ console.log('\n[19] 아이폰 홈 화면 앱');
     t('아이콘 ' + ic.sizes + ' 이 실제로 그 크기다', !!meta && (meta.width + 'x' + meta.height) === ic.sizes, meta ? meta.width + 'x' + meta.height : '파일 없음');
   }
   {
-    const meta = await sharp(path.join(ROOT, 'frontend/edit-icon-v2-180.png')).metadata();
+    const meta = await sharp(path.join(ROOT, 'frontend/edit-icon-v3-180.png')).metadata();
     /* 아이폰은 투명한 아이콘의 빈 곳을 검게 칠한다 — 처음부터 불투명하게 둔다. */
     t('아이폰용 아이콘이 180×180 이고 불투명하다', meta.width === 180 && meta.height === 180 && !meta.hasAlpha);
+    /* v3 (2026-12-09) 도메니코: "E,D,I,T 네 알파벳 글자를 각각 네모 모서리에 위치해주고 가운데 pap로고를 배치해줘".
+       아이폰은 모서리를 둥글게 깎는다(반지름 22% 쯤). 글자가 그 선 밖으로 나가면 잘린다 —
+       깎이는 귀퉁이에는 밝은 픽셀이 없어야 하고, 네 귀퉁이 구역과 가운데에는 있어야 한다. */
+    const { data } = await sharp(path.join(ROOT, 'frontend/edit-icon-v3-512.png')).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const S = 512, R = S * 0.225, lit = (x, y) => data[(y * S + x) * 3] > 120;
+    let cut = 0; const zone = { tl: 0, tr: 0, bl: 0, br: 0, mid: 0 };
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (!lit(x, y)) continue;
+      const cx = x < R ? R : (x > S - R ? S - R : x), cy = y < R ? R : (y > S - R ? S - R : y);
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > R * R) cut++;
+      if (x > S * 0.3 && x < S * 0.7 && y > S * 0.35 && y < S * 0.65) zone.mid++;
+      else if (x < S * 0.33 && y < S * 0.33) zone.tl++; else if (x > S * 0.67 && y < S * 0.33) zone.tr++;
+      else if (x < S * 0.33 && y > S * 0.67) zone.bl++; else if (x > S * 0.67 && y > S * 0.67) zone.br++;
+    }
+    t('아이콘: 네 귀퉁이에 글자가 하나씩, 가운데에 로고가 있다', zone.tl > 300 && zone.tr > 300 && zone.bl > 150 && zone.br > 300 && zone.mid > 3000, JSON.stringify(zone));
+    t('아이콘: 아이폰이 깎는 귀퉁이에 걸리는 글자가 없다', cut === 0, String(cut));
   }
   t('화면이 매니페스트와 아이폰용 아이콘을 건다',
-    /<link rel="manifest" href="\/insta-studio-manifest\.json">/.test(UI) && /<link rel="apple-touch-icon" href="\/edit-icon-v2-180\.png">/.test(UI));
+    /<link rel="manifest" href="\/insta-studio-manifest\.json">/.test(UI) && /<link rel="apple-touch-icon" href="\/edit-icon-v3-180\.png">/.test(UI));
   t('아이폰에서 앱처럼 열리게 한다',
     /<meta name="apple-mobile-web-app-capable" content="yes">/.test(UI) && /<meta name="apple-mobile-web-app-title" content="[^"]{1,12}">/.test(UI));
   t('노치·홈 바를 피한다', /viewport-fit=cover/.test(UI) && /safe-area-inset-top/.test(UI) && /safe-area-inset-bottom/.test(UI));
