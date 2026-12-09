@@ -875,7 +875,12 @@ console.log('\n[20] 페퍼릿 제목의 분홍 강조');
   t('"제니" 가 템플릿과 같은 자리(x 296~443)에 분홍으로 나온다',
     hi.nPink > 1000 && Math.abs(hi.pink[0] - 296) <= 3 && Math.abs(hi.pink[2] - 443) <= 3, JSON.stringify(hi.pink) + ' n=' + hi.nPink);
   t('분홍은 첫 줄에만 있다 (템플릿 제목 1304~1480 의 윗줄)', hi.pink[1] >= 1300 && hi.pink[3] <= 1400, JSON.stringify(hi.pink));
-  t('나머지 글자는 흰색 그대로다', hi.nWhite > 1000 && hi.nOther === 0, 'white=' + hi.nWhite + ' other=' + hi.nOther);
+  /* 분홍 글자와 흰 글자가 맞닿는 경계에서는 두 색이 섞인 픽셀이 몇 개 나올 수 있다.
+     내 맥에서는 0개였는데 Vercel 빌드 환경(다른 librsvg)에서는 16개(0.05%)가 나와,
+     '=== 0' 으로 적었던 이 검사가 배포 관문을 막았다(2026-12-09, aeebcc59 배포 실패).
+     렌더러마다 달라지는 값은 비율로 본다. */
+  t('나머지 글자는 흰색 그대로다 (경계에서 섞인 픽셀 0.5% 이하)', hi.nWhite > 1000 && hi.nOther <= hi.nWhite * 0.005,
+    'white=' + hi.nWhite + ' other=' + hi.nOther);
   t('색만 바뀌고 글자 자리는 그대로다', JSON.stringify(hi.ink) === JSON.stringify(plain.ink), JSON.stringify(hi.ink) + ' vs ' + JSON.stringify(plain.ink));
   t('칠한 넓이 + 안 칠한 넓이 = 원래 넓이', Math.abs((hi.nPink + hi.nWhite) - plain.nWhite) <= plain.nWhite * 0.002,
     (hi.nPink + hi.nWhite) + ' vs ' + plain.nWhite);
