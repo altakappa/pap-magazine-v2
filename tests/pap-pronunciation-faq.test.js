@@ -24,7 +24,10 @@ for (const l of LANGS) {
   const it = items.find((x) => x.a.indexOf(ACR) !== -1);
   t(l + ': 읽는 법 문답이 있다', !!it);
   /* ko 는 한글 이름 그대로. 다른 언어판은 화면 자동번역기가 한글 조각을 건드리므로(ui-i18n-coverage) 로마자 Pap 으로 */
-  t(l + (l === 'ko' ? ': 한글 이름 팝매거진' : ': 한글 없이 로마자 Pap'), it && (l === 'ko' ? /팝매거진/.test(it.a) : !/[가-힣]/.test(it.q + it.a) && /Pap|パプ|pap/.test(it.a)));
+  /* ko 는 '팝'(한국인이 발음하기 쉽게). 다른 언어판은 이탈리아어 발음만 (도메니코 12/09), 한글·한국식 설명 없음 */
+  t(l + (l === 'ko' ? ': 한글 이름 팝매거진' : ': 이탈리아어 발음만, 한국식 설명 없음'), it && (l === 'ko'
+    ? /팝매거진/.test(it.a)
+    : !/[가-힣]/.test(it.q + it.a) && /pap|パプ|пап/i.test(it.a) && !/Kore|Corea|Corée|韓国|韩国|Коре/.test(it.a)), it && it.a);
   t(l + ': POP·대시 없음', it && clean(it.q + it.a), it && it.a);
 }
 const ko = w.PAP_FAQ.ko.items.map((x) => x.q);
@@ -48,19 +51,21 @@ const en = R('frontend/en-about.html');
 let g = [];
 try { g = JSON.parse((en.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/) || [])[1])['@graph']; } catch (e) { g = []; }
 const fe = ((g.find((n) => n['@type'] === 'FAQPage') || {}).mainEntity || []).find((q) => q.name === 'How do you pronounce PAP Magazine?');
-t('en-about 스키마에 있다', !!fe && fe.acceptedAnswer.text.indexOf(ACR) !== -1);
+t('en-about 스키마에 있다 (이탈리아어 발음)', !!fe && fe.acceptedAnswer.text.indexOf(ACR) !== -1 && /Italian way/.test(fe.acceptedAnswer.text) && !/Korea/.test(fe.acceptedAnswer.text));
+t('en-about 화면 답 = 스키마 답', !!fe && en.indexOf(fe.acceptedAnswer.text.replace(/&/g, '&amp;')) !== -1);
 t('en-about 화면에도 있다', /<summary>How do you pronounce PAP Magazine\?<\/summary>/.test(en));
 
 /* ① llms.txt */
 const ll = R('frontend/llms.txt');
-t('llms.txt 에 있다 (ko + en)', /PAP 매거진은 어떻게 읽나요\?/.test(ll) && ll.indexOf(ACR) !== -1 && /easier for Korean speakers/.test(ll));
+t('llms.txt 에 있다 (ko + en, en 은 이탈리아어 발음)', /PAP 매거진은 어떻게 읽나요\?/.test(ll) && ll.indexOf(ACR) !== -1 && /pronounced the Italian way/.test(ll) && !/In Korean it is read/.test(ll));
 
 /* ③ 상담사 */
 const K = require(path.join(ROOT, 'api/_lib/assistantKnowledge.js'));
 const sheet = K.factSheet(K.FACTS);
 t('상담사 사실 카드에 뜻', sheet.indexOf(ACR) !== -1 && /포스트모던 아트를 위하여/.test(sheet));
 t('상담사 사실 카드에 읽는 법', /'팝매거진'이라고 읽는다/.test(sheet) && /발음하기 쉽게 '팝'/.test(sheet));
-t('상담사 문장도 POP·대시 없음', clean(K.FACTS.about.name + K.FACTS.about.pronounce));
+t('상담사: 다른 언어로 물으면 이탈리아어 발음만', /한국어가 아닌 언어로 물으면/.test(sheet) && /이탈리아어 발음/.test(K.FACTS.about.pronounceOther || ''));
+t('상담사 문장도 POP·대시 없음', clean(K.FACTS.about.name + K.FACTS.about.pronounce + (K.FACTS.about.pronounceOther || '')));
 
 console.log(`\npap-pronunciation-faq: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
