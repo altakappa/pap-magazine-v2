@@ -59,6 +59,13 @@ t('en-about 화면에도 있다', /<summary>How do you pronounce PAP Magazine\?<
 const ll = R('frontend/llms.txt');
 t('llms.txt 에 있다 (ko + en, en 은 이탈리아어 발음)', /PAP 매거진은 어떻게 읽나요\?/.test(ll) && ll.indexOf(ACR) !== -1 && /pronounced the Italian way/.test(ll) && !/In Korean it is read/.test(ll));
 
+/* ④ 바깥 AI(ChatGPT·Claude 등)가 읽는 곳 — 2026-12-09 "AI 프로그램에서 물어봐도 같은 대답" */
+t('llms.txt 맨 위 요약에 이름 뜻·이탈리아어 발음·한국어 팝', /^> Name: PAP stands for the Italian \*Per l'Arte Postmoderna\*.*pronounced the Italian way, "pap"\. 한국어로는 '팝매거진'이라고 읽습니다/m.test(ll));
+t('모든 SSR 페이지 조직 스키마 별칭에 풀네임', /alternateName: \[[^\]]*"Per l'Arte Postmoderna"\]/.test(R('api/_lib/seoRenderer.js')));
+for (const f of ['index.html', 'about.html', 'en-about.html']) {
+  t(f + ' 조직 스키마 별칭에 풀네임', /"alternateName": \[[^\]]*"PAP MAGAZINE"[^\]]*"Per l'Arte Postmoderna"\]/.test(R('frontend/' + f)));
+}
+
 /* ③ 상담사 */
 const K = require(path.join(ROOT, 'api/_lib/assistantKnowledge.js'));
 const sheet = K.factSheet(K.FACTS);
