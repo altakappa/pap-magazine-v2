@@ -480,7 +480,9 @@ function previewSig(it){ return brandKey + '|' + aspect + '|' + it.tpl; }
 function previewKey(it){
   var d = pageDef(it.tpl);
   return JSON.stringify([previewSig(it), it.text[it.tpl] || {},
-    (d && d.needsPhoto) ? [it.adj.imgScale, it.adj.offsetX, it.adj.offsetY, it.url] : 0]);
+    (d && d.needsPhoto) ? [it.adj.imgScale, it.adj.offsetX, it.adj.offsetY, it.url] : 0,
+    /* 로고를 서버가 덮개에 그리는 틀(카드)은 로고를 켰는지 · 무슨 색인지도 그림을 바꾼다. */
+    (d && d.logoInOverlay) ? [!!opts.logoEnabled, logoVar] : 0]);
 }
 function schedulePagePreview(){
   if(pageTimer) clearTimeout(pageTimer);
@@ -510,7 +512,8 @@ async function fetchPagePreview(){
     var r = await fetch('/api/admin/studio/page-preview', {
       method:'POST', headers:headers(),
       body: JSON.stringify({ brand: brandKey, aspect: aspect, template: it.tpl, text: it.text[it.tpl] || {},
-                             previewW: PREVIEW_W, photo: def.needsPhoto ? previewPhoto(it) : null })
+                             previewW: PREVIEW_W, photo: def.needsPhoto ? previewPhoto(it) : null,
+                             logoEnabled: !!opts.logoEnabled, logoVariant: logoVar })
     });
     var j = await r.json();
     if(my !== pageSeq || !r.ok || !j.png) return;      // 늦게 온 응답이 최신 것을 덮지 않게
@@ -1137,7 +1140,7 @@ function afterPick(){
 
 /* ───────── 로고 on/off · 기본값 ───────── */
 $('btnLogoOn').addEventListener('click', function(){
-  opts.logoEnabled = !opts.logoEnabled; syncRanges(); invalidate(); paint();
+  opts.logoEnabled = !opts.logoEnabled; syncRanges(); invalidate(); schedulePagePreview(); paint();
 });
 $('btnShadow').addEventListener('click', function(){
   textShadow = !textShadow; drawTextFields(); invalidate(); scheduleTextPreview();

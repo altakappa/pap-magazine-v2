@@ -58,6 +58,16 @@ const TEMPLATES = {
         { key: 'pos', label: '자리', rows: 1, type: 'choice', options: [{ key: 'top', label: '위' }, { key: 'center', label: '가운데' }, { key: 'bottom', label: '아래' }] },
       ],
     },
+    /* (카드) 썸네일.psb — 사진 아래쪽의 테두리 상자. 제목 · 영문 부제 · 해시태그 · 로고가 한 틀 안에 있다.
+       로고가 상자의 일부라(오른쪽 아래 귀) 미리보기 덮개에 같이 그려 보낸다(logo: 'overlay'). */
+    card: {
+      label: '카드', short: '카드', photo: true, needsPhoto: true, logo: 'overlay',
+      fields: [
+        { key: 'ko', label: '제목 · 2줄까지', rows: 2, placeholder: '버섯 가죽 드레스를 입은\n플로렌스 퓨' },
+        { key: 'en', label: '영문 부제 · 2줄까지', rows: 2, placeholder: 'English subtitle', from: 'ko' },
+        { key: 'tag', label: '해시태그 (대문자로 나가요)', rows: 1, type: 'line', placeholder: '#FlorencePugh #IrisVanHerpen' },
+      ],
+    },
     short: {
       label: '짧은 글', short: '짧은 글', photo: true,
       fields: [{ key: 'quote', label: '문장 · 3줄까지', rows: 3, placeholder: 'The Impact:\nRosalia’s ‘Lux’ lead' }],
@@ -87,6 +97,8 @@ function listTemplates(brand) {
   const b = TEMPLATES[String(brand || '').toLowerCase()] || {};
   return Object.keys(b).map((k) => ({
     key: k, label: b[k].label, short: b[k].short, photo: b[k].photo, needsPhoto: !!b[k].needsPhoto,
+    /* 로고를 서버가 덮개에 그려 주는 틀 — 화면은 로고 켬/끔과 로고 색을 미리보기 요청에 실어 보낸다. */
+    logoInOverlay: b[k].logo === 'overlay',
     /* 로고는 화면이 직접 그린다(고른 로고 파일을 이미 들고 있다). 자리만 내려 준다 — 폭 비율(%). */
     logo: b[k].logo === 'pep' ? { leftPct: PEP_LOGO.left / 10.8, topPct: PEP_LOGO.top / 10.8, widthPct: PEP_LOGO.width / 10.8 }
       /* 아래 가운데 — 표지와 같은 로고 자리(폭 15% · 아래 1% · 농도 85%). */
@@ -291,6 +303,83 @@ async function layersArchive(W, H, text, logoRaw) {
   return out;
 }
 
+/* ── PAP 카드 ────────────────────────────────────────────────────────
+   (카드) 썸네일.psb (1080×1350). 전부 **아래에서** 잰다 — 판형이 길어져도 바닥에서 같은 거리다.
+     상자   '박스' 레이어의 모양 그대로(card-mask.png) — 오른쪽 아래에 로고가 앉는 귀가 달려 있다.
+            안쪽: 사진을 σ8 로 흐리고 검정 25% 를 덮는다
+            (합성본에서 글 없는 자리의 밝기비 0.749 · 흐림은 σ8 에서 잔차가 가장 작다 0.71).
+     테두리 '박스라인' 레이어 그대로(card-line.png) — 흰 선
+     제목   Pretendard-Bold 60/66            기준선 920.9   그림자 검정 44% · 아래 6 · 크기 4
+     부제   Inter-Italic 30/36 자간 -40      기준선 1043.1  그림자 검정 44% · 아래 4 · 크기 4
+     태그   Pretendard-Medium 30 · 대문자 · 자간 -20   기준선 1170.1  그림자 55% · 아래 5 · 크기 2
+     로고   ink 가 (856,1123)–(938,1174) 에 오게 — 로고 파일의 여백을 잘라 폭 82 로
+   글자 그림자는 이 템플릿에서 **켜져 있다**(일반 썸네일과 다르다 — layout-probe --effects 로 확인).
+   포토샵의 '크기' 는 σ = 크기/2 로 옮긴다(상자 그림자 때 맞춰 본 환산). */
+const CARD = {
+  ox: 76, oy: 837, w: 928, h: 368, blur: 8, dark: 0.25,
+  x: 117, koBase: 920.9, enBase: 1043.1, tagBase: 1170.1, maxW: 850, tagMaxW: 630,
+  koShadow: { opacity: 0.44, dy: 6, sigma: 2 }, enShadow: { opacity: 0.44, dy: 4, sigma: 2 }, tagShadow: { opacity: 0.55, dy: 5, sigma: 1 },
+  logo: { left: 856, top: 1123, width: 82 },
+};
+const _cardAsset = {};
+function cardAsset(name) {
+  if (!_cardAsset[name]) _cardAsset[name] = fs.readFileSync(path.join(ASSETS, 'pap', name));
+  return _cardAsset[name];
+}
+/* 글자 한 덩이 + 아래로 떨어지는 그림자. 그림자는 글자 모양을 흐려 dy 만큼 내려 깐 검정이다. */
+async function textWithDrop(W, H, block, sh, u) {
+  const png = await TL.textLayerPng({ W, H, blocks: [block] });
+  if (!png) return [];
+  const a = await sharp(png).ensureAlpha().extractChannel(3).blur(Math.max(0.3, sh.sigma * u)).raw().toBuffer();
+  const dy = Math.round(sh.dy * u), rgba = Buffer.alloc(W * H * 4);
+  for (let y = dy; y < H; y++) {
+    const src = (y - dy) * W, dst = y * W;
+    for (let x = 0; x < W; x++) rgba[(dst + x) * 4 + 3] = Math.round(a[src + x] * sh.opacity);
+  }
+  return [{ input: rgba, raw: { width: W, height: H, channels: 4 }, left: 0, top: 0 }, { input: png, left: 0, top: 0 }];
+}
+async function layersCard(base, W, H, text, logoRaw) {
+  const u = W / 1080, out = [];
+  const yb = (y) => H - (1350 - y) * u;                    // 1350 높이에서 잰 y 를 바닥 기준으로
+  const bx = Math.round(CARD.ox * u), by = Math.round(yb(CARD.oy)), bw = Math.round(CARD.w * u), bh = Math.round(CARD.h * u);
+
+  /* 상자 안: 흐린 사진 + 검정 25%, 상자 모양으로 오려 낸다 */
+  const region = await sharp(base).extract({ left: bx, top: by, width: bw, height: bh }).removeAlpha()
+    .blur(Math.max(0.3, CARD.blur * u)).raw().toBuffer();
+  const mask = await sharp(cardAsset('card-mask.png')).resize(bw, bh, { fit: 'fill' }).extractChannel(0).raw().toBuffer();
+  const line = await sharp(cardAsset('card-line.png')).resize(bw, bh, { fit: 'fill' }).extractChannel(0).raw().toBuffer();
+  const glass = Buffer.alloc(bw * bh * 4), rim = Buffer.alloc(bw * bh * 4), k = 1 - CARD.dark;
+  for (let i = 0; i < bw * bh; i++) {
+    glass[i * 4] = Math.round(region[i * 3] * k); glass[i * 4 + 1] = Math.round(region[i * 3 + 1] * k); glass[i * 4 + 2] = Math.round(region[i * 3 + 2] * k);
+    glass[i * 4 + 3] = mask[i];
+    rim[i * 4] = 255; rim[i * 4 + 1] = 255; rim[i * 4 + 2] = 255; rim[i * 4 + 3] = line[i];
+  }
+  out.push({ input: glass, raw: { width: bw, height: bh, channels: 4 }, left: bx, top: by });
+  out.push({ input: rim, raw: { width: bw, height: bh, channels: 4 }, left: bx, top: by });
+
+  const ko = clean(text.ko, 200), en = clean(text.en, 300), tag = clean(text.tag, 120).replace(/\n+/g, ' ');
+  if (ko.trim()) {
+    (await textWithDrop(W, H, blk(u, { key: 'ko', font: 'pretendardBold', text: ko, x: CARD.x * u, maxW: CARD.maxW * u,
+      maxLines: 2, px: 60, lead: 66, trackEm: 0, baseline: yb(CARD.koBase), color: '#ffffff' }), CARD.koShadow, u)).forEach((l) => out.push(l));
+  }
+  if (en.trim()) {
+    (await textWithDrop(W, H, blk(u, { key: 'en', font: 'interItalic', fallback: 'pretendardMedium', text: en, x: CARD.x * u, maxW: CARD.maxW * u,
+      maxLines: 2, px: 30, lead: 36, trackEm: -40, baseline: yb(CARD.enBase), color: '#ffffff' }), CARD.enShadow, u)).forEach((l) => out.push(l));
+  }
+  if (tag.trim()) {
+    (await textWithDrop(W, H, blk(u, { key: 'tag', font: 'pretendardMedium', text: tag, x: CARD.x * u, maxW: CARD.tagMaxW * u,
+      /* 자간: PSD 는 -20 인데 -6 으로 쓴다 — 대문자 간격 보정(짧은 글 틀과 같은 이유). -20 이면 폭이 500, 템플릿은 512. */
+      maxLines: 1, px: 30, lead: 36, trackEm: -6, baseline: yb(CARD.tagBase), color: '#ffffff', caps: true }), CARD.tagShadow, u)).forEach((l) => out.push(l));
+  }
+  if (logoRaw) {
+    /* 로고 파일에는 투명 여백이 있다 — 잘라 내고 글자 폭을 82 에 맞춘다. */
+    const ink = await sharp(logoRaw).trim().toBuffer();
+    const lw = Math.max(1, Math.round(CARD.logo.width * u));
+    out.push({ input: await sharp(ink).resize({ width: lw }).png().toBuffer(), left: Math.round(CARD.logo.left * u), top: Math.round(yb(CARD.logo.top)) });
+  }
+  return out;
+}
+
 /* ── 페퍼릿 로고 (속지) ─────────────────────────────────────────────────
    속지의 로고는 표지와 자리가 다르다: 왼쪽 103 · 위 62 · 폭 227. */
 const PEP_LOGO = { left: 103, top: 62, width: 227 };
@@ -406,6 +495,7 @@ async function buildLayers(brand, template, base, W, H, text, logoRaw) {
   if (brand === 'pap' && template === 'long') return layersLong(W, H, text);
   if (brand === 'pap' && template === 'short') return layersShort(W, H, text);
   if (brand === 'pap' && template === 'archive') return layersArchive(W, H, text, logoRaw);
+  if (brand === 'pap' && template === 'card') return layersCard(base, W, H, text, logoRaw);
   if (brand === 'pepperit' && template === 'box') return layersBox(base, W, H, text, logoRaw);
   if (brand === 'pepperit' && template === 'label') return layersLabel(W, H, text, logoRaw);
   throw new Error('구현되지 않은 틀: ' + brand + '/' + template);
@@ -462,8 +552,9 @@ async function renderOverlay(p) {
       ? await sharp(p.base, { failOn: 'none' }).resize(W, H, { fit: 'fill' }).flatten({ background: '#000000' }).png().toBuffer()
       : await sharp({ create: { width: W, height: H, channels: 3, background: '#808080' } }).png().toBuffer();
   }
-  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, null);
+  /* 로고는 보통 화면이 그린다. 로고가 틀의 일부인 것(카드)만 여기서 같이 그린다. */
+  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, tpl.logo === 'overlay' ? (p.logoRaw || null) : null);
   return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer();
 }
 
-module.exports = { TEMPLATES, getTemplate, listTemplates, renderPage, renderPageFile, renderOverlay, LONG, SHORT, ARCHIVE, BOX, LABEL, PEP_LOGO };
+module.exports = { TEMPLATES, getTemplate, listTemplates, renderPage, renderPageFile, renderOverlay, LONG, SHORT, ARCHIVE, CARD, BOX, LABEL, PEP_LOGO };

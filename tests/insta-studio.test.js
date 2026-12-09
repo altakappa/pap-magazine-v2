@@ -1031,7 +1031,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
 
   console.log('  · 틀 표');
   const papT = PT.listTemplates('pap'), pepT = PT.listTemplates('pepperit');
-  t('PAP: 긴 글 · 아카이브 · 짧은 글', papT.map((x) => x.key).join(',') === 'long,archive,short', papT.map((x) => x.key).join(','));
+  t('PAP: 긴 글 · 아카이브 · 카드 · 짧은 글', papT.map((x) => x.key).join(',') === 'long,archive,card,short', papT.map((x) => x.key).join(','));
   t('페퍼릿: 아래 글상자 · 작은 글상자 · 마지막 장', pepT.map((x) => x.key).join(',') === 'box,label,end', pepT.map((x) => x.key).join(','));
   /* 도메니코 2026-12-09: "PAP은 마지막 장 없이". */
   t('PAP 에는 마지막 장이 없다', papT.every((x) => x.photo === true));
@@ -1040,7 +1040,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
     && PT.getTemplate('pap', 'constructor') === null && PT.getTemplate('pap', '__proto__') === null);
   t('칸마다 이름과 줄 수가 있다', papT.concat(pepT).every((x) => x.fields.every((f) => f.key && f.label && f.rows > 0)));
   t('장 띠에 적을 짧은 이름이 있다', papT.concat(pepT).every((x) => x.short && x.short.length <= 4));
-  t('유리 상자만 미리보기에 사진이 필요하다', pepT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'box' && papT.every((x) => !x.needsPhoto));
+  t('사진을 흐려 쓰는 틀만 미리보기에 사진이 필요하다 (페퍼릿 글상자 · PAP 카드)', pepT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'box' && papT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'card');
   {
     const lg = pepT.filter((x) => x.key === 'box')[0].logo;
     t('페퍼릿 속지 로고 자리: 왼쪽 103 · 위 62 · 폭 227 (1080 기준)',
@@ -1591,7 +1591,7 @@ console.log('\n[26] 속지에서도 국문을 적으면 영문을 번역해 넣�
      국문·영문 짝 칸 전부에. 짝은 틀의 칸 표에 from 으로 적는다 — 화면에 다시 적지 않는다. */
   const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
   const pairs = PT.listTemplates('pap').map((x) => x.fields.filter((f) => f.from).map((f) => x.key + '.' + f.key + '<' + f.from).join(',')).filter(Boolean).join(' ');
-  t('짝: 긴 글 본문→영문 본문 · 아카이브 큰 제목→영문 한 줄', pairs === 'long.sub<body archive.en<ko', pairs);
+  t('짝: 긴 글 본문→영문 본문 · 아카이브 큰 제목→영문 한 줄 · 카드 제목→영문 부제', pairs === 'long.sub<body archive.en<ko card.en<ko', pairs);
   t('짝의 국문 칸이 실제로 있다', PT.listTemplates('pap').every((x) => x.fields.filter((f) => f.from).every((f) => x.fields.some((g) => g.key === f.from))));
   t('본문은 여러 줄로 번역한다', PT.listTemplates('pap').filter((x) => x.key === 'long')[0].fields.filter((f) => f.key === 'sub')[0].multiline === true);
 
@@ -1620,6 +1620,83 @@ console.log('\n[26] 속지에서도 국문을 적으면 영문을 번역해 넣�
   t('화면: 이미 적혀 있는 영문은 처음부터 건드리지 않는다', /return v === undefined \? !String\(\(it\.text\[it\.tpl\] \|\| \{\}\)\[f\.key\] \|\| ''\)\.trim\(\) : v;/.test(UI));
   t('화면: 번역 상태는 장마다 따로 든다', /auto:\{\}, trT:\{\}, trLast:\{\}, trSeq:\{\}/.test(UI));
   t('화면: 본문은 여러 줄로 청한다', /body: JSON\.stringify\(\{ text: src, multiline: !!f\.multiline \}\)/.test(UI));
+}
+
+console.log('\n[27] PAP 카드 — 테두리 상자 썸네일');
+{
+  /* 도메니코 2026-12-10: (인스타 게시물 화면을 보내며) "카드뉴스 섬네일도 구현 가능해?"
+     원본은 (카드) 썸네일.psb. 아래 숫자는 그 PSB 의 레이어 bbox 다(1080×1350). */
+  const sharp = require(path.join(ROOT, 'node_modules/sharp'));
+  const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
+  const W = 1080, H = 1350;
+  const gray = (h) => sharp({ create: { width: W, height: h || H, channels: 3, background: '#808080' } }).png().toBuffer();
+  const RC = async (text, h, logoRaw, raw) => sharp(await PT.renderPage({ brand: 'pap', template: 'card', raw: raw || await gray(h), logoRaw: logoRaw || null, W, H: h || H, text })).removeAlpha().raw().toBuffer();
+  /* 글이 있는 그림과 없는 그림이 밝아진 곳(흰 글자) — 가로줄 띠로 */
+  const inkRows = (a, b, h, x0, x1) => {
+    const out = []; let cur = null, last = -9;
+    for (let y = 0; y < (h || H); y++) {
+      let n = 0, lo = 1e9, hi = -1;
+      for (let x = x0 || 0; x < (x1 || W); x++) { const i = (y * W + x) * 3; if (a[i] - b[i] > 70) { n++; if (x < lo) lo = x; if (x > hi) hi = x; } }
+      if (n >= 3) { if (!cur || y - last > 1) { cur = [lo, y, hi + 1, y + 1]; out.push(cur); } cur[0] = Math.min(cur[0], lo); cur[2] = Math.max(cur[2], hi + 1); cur[3] = y + 1; last = y; }
+    }
+    return out.filter((r) => r[3] - r[1] >= 8);
+  };
+  const near = (g, w, tol) => !!g && g.every((v, i) => Math.abs(v - w[i]) <= tol);
+  const TXT = { ko: '초현실주의 100주년을 기념하는\n‘Dreamworld’ 전시 속으로', en: "Step Inside This 'Dreamworld' Exhibition To\nCelebrate 100 Years of Surrealism", tag: '#Surreal #Dreamlike #Immersive' };
+
+  const spec = PT.listTemplates('pap').filter((x) => x.key === 'card')[0];
+  t('PAP 틀에 카드가 있다 (페퍼릿에는 없다)', !!spec && PT.getTemplate('pepperit', 'card') === null);
+  t('상자 모양 · 테두리 그림이 있다', fs.existsSync(path.join(ROOT, 'api/_assets/pap/card-mask.png')) && fs.existsSync(path.join(ROOT, 'api/_assets/pap/card-line.png')));
+  t('미리보기에 사진이 필요하고(상자 안이 흐린 사진), 로고는 서버가 덮개에 그린다', spec.needsPhoto === true && spec.logoInOverlay === true && spec.logo === null);
+  t('제목을 적으면 영문 부제를 번역해 넣는다', spec.fields.filter((f) => f.key === 'en')[0].from === 'ko');
+
+  const blank = await RC({}), full = await RC(TXT);
+  const rows = inkRows(full, blank, H, 100, 760);
+  t('제목 두 줄 = PSD 873–927 · 939–993, 왼쪽 119 (±4)', rows.length >= 5 && Math.abs(rows[0][1] - 873) <= 4 && Math.abs(rows[0][3] - 927) <= 4 && Math.abs(rows[1][1] - 939) <= 4 && Math.abs(rows[1][3] - 993) <= 4 && Math.abs(rows[0][0] - 119) <= 4, JSON.stringify(rows.slice(0, 2)));
+  t('영문 두 줄 = PSD 1020–1049 · 1056–1086 (±4)', rows.length >= 5 && Math.abs(rows[2][1] - 1020) <= 4 && Math.abs(rows[3][3] - 1086) <= 6 && Math.abs(rows[3][1] - 1056) <= 4, JSON.stringify(rows.slice(2, 4)));
+  t('해시태그 = PSD [117,1148,629,1171] (좌우 ±8 · 위아래 ±4) — 대문자로', rows.length >= 5 && Math.abs(rows[4][0] - 117) <= 8 && Math.abs(rows[4][2] - 629) <= 8 && Math.abs(rows[4][1] - 1148) <= 4 && Math.abs(rows[4][3] - 1171) <= 4, JSON.stringify(rows[4]));
+
+  const at = (B, x, y) => B[(y * W + x) * 3];
+  /* 회색(128) 사진: 상자 안은 검정 25% 가 덮여 96, 상자 밖과 해시태그 자리는 사진 그대로다. */
+  t('상자 안은 검정 25% 가 덮인다', Math.abs(at(blank, 935, 930) - 96) <= 3, String(at(blank, 935, 930)));
+  t('상자 밖 · 해시태그 자리(상자 왼쪽 아래 파인 곳)는 사진 그대로다', Math.abs(at(blank, 40, 900) - 128) <= 2 && Math.abs(at(blank, 400, 1185) - 128) <= 2 && Math.abs(at(blank, 540, 700) - 128) <= 2, [at(blank, 40, 900), at(blank, 400, 1185)].join(','));
+  t('로고가 앉는 귀(오른쪽 아래)는 상자 안이다', Math.abs(at(blank, 950, 1160) - 96) <= 3, String(at(blank, 950, 1160)));
+  { let top = 0; for (let y = 836; y < 846; y++) if (at(blank, 400, y) > 215) top++;
+    t('흰 테두리가 있다', top >= 2 && top <= 7, String(top)); }
+  /* 상자 안은 사진이 흐려져 있다 — 세로로 갈라 칠한 사진의 경계가 번진다. */
+  const split = await sharp({ create: { width: W, height: H, channels: 3, background: '#000000' } }).composite([{ input: await sharp({ create: { width: 480, height: H, channels: 3, background: '#ffffff' } }).png().toBuffer(), left: 600, top: 0 }]).png().toBuffer();
+  const sp = await RC({}, H, null, split);
+  t('상자 안은 사진이 흐려져 있다', at(sp, 594, 1000) > 8 && at(sp, 606, 1000) < 185 && at(sp, 594, 1000) < at(sp, 606, 1000) && at(sp, 594, 600) <= 2, at(sp, 594, 1000) + ' → ' + at(sp, 606, 1000));
+
+  const logoRaw = fs.readFileSync(path.join(ROOT, 'frontend/pap-logo-white.png'));
+  const withLogo = await RC({}, H, logoRaw);
+  let lb = [1e9, 1e9, -1, -1];
+  for (let y = 1090; y < 1200; y++) for (let x = 800; x < 1000; x++) { const i = (y * W + x) * 3; if (withLogo[i] - blank[i] > 60) lb = [Math.min(lb[0], x), Math.min(lb[1], y), Math.max(lb[2], x + 1), Math.max(lb[3], y + 1)]; }
+  t('로고 ink = PSD [856,1123,938,1174] ±3 (로고 파일의 여백을 잘라 맞춘다)', near(lb, [856, 1123, 938, 1174], 3), JSON.stringify(lb));
+
+  const tallB = await RC({}, 1920), tallF = await RC(TXT, 1920);
+  const tr = inkRows(tallF, tallB, 1920, 100, 760);
+  t('판형이 길어져도 바닥에서 같은 거리다', tr.length >= 5 && Math.abs(tr[0][1] - (873 + 570)) <= 4 && Math.abs(tallB[((930 + 570) * W + 935) * 3] - 96) <= 3, JSON.stringify(tr[0]));
+  /* 글자 그림자 — 이 템플릿은 켜져 있다(검정 44% · 아래로 6). 제목 바로 아래가 글 없는 그림보다 어둡다. */
+  { let dark = 0; for (let x = 130; x < 700; x++) { const i = ((927 + 5) * W + x) * 3; if (blank[i] - full[i] > 12) dark++; }
+    t('글자 아래에 그림자가 떨어진다', dark > 60, String(dark)); }
+
+  const photo = await gray();
+  const ovNo = await sharp(await PT.renderOverlay({ brand: 'pap', template: 'card', W, H, text: TXT, base: photo })).ensureAlpha().raw().toBuffer();
+  const ovLogo = await sharp(await PT.renderOverlay({ brand: 'pap', template: 'card', W, H, text: TXT, base: photo, logoRaw })).ensureAlpha().raw().toBuffer();
+  const A = (B, x, y) => B[(y * W + x) * 4 + 3], Rr = (B, x, y) => B[(y * W + x) * 4];
+  t('덮개: 상자 안은 불투명, 밖은 비어 있다', A(ovNo, 935, 930) === 255 && A(ovNo, 40, 900) === 0 && A(ovNo, 400, 1190) === 0);
+  let lg = 0; for (let y = 1123; y < 1174; y++) for (let x = 856; x < 938; x++) if (Rr(ovLogo, x, y) > 230 && Rr(ovNo, x, y) < 200) lg++;
+  t('덮개: 로고를 넘겼을 때만 로고가 들어간다', lg > 800, String(lg));
+  const boxOv = await sharp(await PT.renderOverlay({ brand: 'pepperit', template: 'box', W, H: 1440, text: {}, base: await gray(1440), logoRaw })).ensureAlpha().raw().toBuffer();
+  let stray = 0; for (let y = 40; y < 150; y++) for (let x = 90; x < 350; x++) if (boxOv[(y * W + x) * 4 + 3] > 0) stray++;
+  t('다른 틀의 덮개에는 로고를 넘겨도 그리지 않는다 (화면이 그린다)', stray === 0, String(stray));
+
+  const PP = R('api/admin/studio/page-preview.js');
+  t('미리보기: 로고가 틀의 일부일 때만, 로고를 켰을 때만 받는다', /if \(tpl\.logo === 'overlay' && body\.logoEnabled !== false\) \{/.test(PP) && /getRawLogo\(full\.logoUrl\)/.test(PP));
+  t('미리보기: 로고를 못 받아도 그림은 나간다', /catch \(e\) \{ console\.error\('\[studio\/page-preview\] 로고 받기 실패:'/.test(PP));
+  t('화면: 로고 켬/끔 · 로고 색이 바뀌면 덮개를 다시 받는다', /\(d && d\.logoInOverlay\) \? \[!!opts\.logoEnabled, logoVar\] : 0\]\);/.test(UI) && /logoEnabled: !!opts\.logoEnabled, logoVariant: logoVar \}\)/.test(UI)
+    && /opts\.logoEnabled = !opts\.logoEnabled; syncRanges\(\); invalidate\(\); schedulePagePreview\(\); paint\(\);/.test(UI));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

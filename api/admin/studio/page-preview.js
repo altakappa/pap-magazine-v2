@@ -38,7 +38,7 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const full = resolveStudioOpts({ brand: body.brand, aspect: body.aspect, media: 'image' });
+    const full = resolveStudioOpts({ brand: body.brand, aspect: body.aspect, media: 'image', logoVariant: body.logoVariant });
     const key = String(body.template || '');
     const tpl = getTemplate(full.brand, key);
     if (!tpl) return res.status(400).json({ message: '알 수 없는 틀', code: 'bad_template' });
@@ -52,8 +52,16 @@ module.exports = async function handler(req, res) {
       if (m) base = Buffer.from(m[1], 'base64');
     }
 
+    /* 로고가 틀의 일부인 것(PAP 카드)은 덮개에 로고를 같이 그린다 — 굽기와 같은 로고 파일(우리 사이트의 것)을
+       같은 함수로 받는다. 못 받으면 로고 없이 그린다: 미리보기가 로고 하나 때문에 통째로 실패하지 않게. */
+    let logoRaw = null;
+    if (tpl.logo === 'overlay' && body.logoEnabled !== false) {
+      try { logoRaw = await require('../../_lib/instaComposite').getRawLogo(full.logoUrl); }
+      catch (e) { console.error('[studio/page-preview] 로고 받기 실패:', e.message); }
+    }
+
     const png = await renderOverlay({
-      brand: full.brand, template: key, W, H, base,
+      brand: full.brand, template: key, W, H, base, logoRaw,
       text: (body.text && typeof body.text === 'object') ? body.text : {},
     });
     return res.status(200).json({ png: 'data:image/png;base64,' + png.toString('base64'), w: W, h: H });
