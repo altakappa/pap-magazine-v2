@@ -1,7 +1,7 @@
 {
   "id": "/insta-studio",
-  "name": "PAP 인스타 스튜디오",
-  "short_name": "PAP 스튜디오",
+  "name": "PAP EDIT",
+  "short_name": "PAP EDIT",
   "description": "PAP · Pepperit 레이아웃을 사진과 영상에 얹어 인스타그램에 올리는 편집자용 도구",
   "start_url": "/insta-studio",
   "scope": "/",
@@ -11,7 +11,7 @@
   "theme_color": "#0a0a0a",
   "lang": "ko",
   "icons": [
-    { "src": "/studio-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/studio-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "/edit-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/edit-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }

@@ -805,12 +805,12 @@ console.log('\n[19] 아이폰 홈 화면 앱');
     t('아이콘 ' + ic.sizes + ' 이 실제로 그 크기다', !!meta && (meta.width + 'x' + meta.height) === ic.sizes, meta ? meta.width + 'x' + meta.height : '파일 없음');
   }
   {
-    const meta = await sharp(path.join(ROOT, 'frontend/studio-icon-180.png')).metadata();
+    const meta = await sharp(path.join(ROOT, 'frontend/edit-icon-180.png')).metadata();
     /* 아이폰은 투명한 아이콘의 빈 곳을 검게 칠한다 — 처음부터 불투명하게 둔다. */
     t('아이폰용 아이콘이 180×180 이고 불투명하다', meta.width === 180 && meta.height === 180 && !meta.hasAlpha);
   }
   t('화면이 매니페스트와 아이폰용 아이콘을 건다',
-    /<link rel="manifest" href="\/insta-studio-manifest\.json">/.test(UI) && /<link rel="apple-touch-icon" href="\/studio-icon-180\.png">/.test(UI));
+    /<link rel="manifest" href="\/insta-studio-manifest\.json">/.test(UI) && /<link rel="apple-touch-icon" href="\/edit-icon-180\.png">/.test(UI));
   t('아이폰에서 앱처럼 열리게 한다',
     /<meta name="apple-mobile-web-app-capable" content="yes">/.test(UI) && /<meta name="apple-mobile-web-app-title" content="[^"]{1,12}">/.test(UI));
   t('노치·홈 바를 피한다', /viewport-fit=cover/.test(UI) && /safe-area-inset-top/.test(UI) && /safe-area-inset-bottom/.test(UI));
@@ -824,6 +824,11 @@ console.log('\n[19] 아이폰 홈 화면 앱');
     /if\(isIOS\(\) && !isStandalone\(\) && !dismissed\)/.test(UI));
   t('닫으면 다시 안 뜬다', /localStorage\.setItem\('pap-studio-install-hint', '1'\)/.test(UI));
   t('앱 안 브라우저에서는 사파리로 열라고 알린다', /isInAppBrowser\(\)/.test(UI) && /KAKAOTALK\|Instagram/.test(UI));
+  /* 이름은 도메니코가 지었다(2026-12-09). 'PAP 스튜디오'는 /studio 의 PAP STUDIO 와 겹쳤다. */
+  t('앱 이름이 PAP EDIT 다 — 매니페스트·아이폰 제목·화면 제목이 같다',
+    MF.name === 'PAP EDIT' && MF.short_name === 'PAP EDIT'
+    && /<meta name="apple-mobile-web-app-title" content="PAP EDIT">/.test(UI) && /<title>PAP EDIT<\/title>/.test(UI)
+    && !/studio-icon-|PAP 스튜디오">/.test(UI) && !fs.existsSync(path.join(ROOT, 'frontend/studio-icon-180.png')));
   t('사이트 본래의 매니페스트는 건드리지 않았다', JSON.parse(R('frontend/manifest.json')).start_url === '/');
   t('오프라인 캐시를 두지 않는다 (서버가 굽는 도구다)', !/serviceWorker\.register/.test(UI));
 }
