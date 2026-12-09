@@ -1015,7 +1015,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
 
   console.log('  · 틀 표');
   const papT = PT.listTemplates('pap'), pepT = PT.listTemplates('pepperit');
-  t('PAP: 긴 글 · 짧은 글', papT.map((x) => x.key).join(',') === 'long,short', papT.map((x) => x.key).join(','));
+  t('PAP: 긴 글 · 아카이브 · 짧은 글', papT.map((x) => x.key).join(',') === 'long,archive,short', papT.map((x) => x.key).join(','));
   t('페퍼릿: 아래 글상자 · 작은 글상자 · 마지막 장', pepT.map((x) => x.key).join(',') === 'box,label,end', pepT.map((x) => x.key).join(','));
   /* 도메니코 2026-12-09: "PAP은 마지막 장 없이". */
   t('PAP 에는 마지막 장이 없다', papT.every((x) => x.photo === true));
@@ -1492,6 +1492,81 @@ console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로�
     t('화면도 같은 규칙으로 그린다', /function scrimOn\(it\)\{ return !!opts\.logoEnabled \|\| titleOn\(it\); \}/.test(UI) && /if\(scrimOn\(it\)\) drawScrim\(g, W, H, opts\);/.test(UI) && /opts\.scrimAlpha > 0 && scrimOn\(it\)/.test(UI));
   }
   Object.keys(old).forEach((p) => { if (old[p]) require.cache[p] = old[p]; else delete require.cache[p]; });
+}
+
+console.log('\n[25] PAP 아카이브 — 고른 말 뒤에 빨간 상자');
+{
+  /* 도메니코 2026-12-09: "빨간색 배경이 깔리는 효과는 구현이 안되나요?"
+     @pap_magazine 의 게시물에서 그 효과를 확인하고(가운데 정렬 제목, 낱말 뒤 짙은 빨강 상자),
+     레이아웃 폴더에서 원본을 찾았다 — (아카이브) 썸네일.psd. 아래 숫자는 그 PSD 의 '국문 Center' 폴더다. */
+  const sharp = require(path.join(ROOT, 'node_modules/sharp'));
+  const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
+  const TL5 = require(path.join(ROOT, 'api/_lib/textLayer.js'));
+  const W = 1080, H = 1350;
+  const gray = (h) => sharp({ create: { width: W, height: h || H, channels: 3, background: '#808080' } }).png().toBuffer();
+  const RA = async (text, h, logoRaw) => sharp(await PT.renderPage({ brand: 'pap', template: 'archive', raw: await gray(h), logoRaw: logoRaw || null, W, H: h || H, text })).removeAlpha().raw().toBuffer();
+  const white = (r, g, b) => r > 215 && g > 215 && b > 215, red = (r, g, b) => r > 120 && r < 185 && g < 65 && b < 65;
+  /* 조건에 맞는 픽셀이 있는 가로줄을 띠로 묶어 [x0,y0,x1,y1] 로 */
+  const bands = (px, test, h) => {
+    const out = []; let cur = null, last = -9;
+    for (let y = 0; y < (h || H); y++) {
+      let n = 0, a = 1e9, b = -1;
+      for (let x = 0; x < W; x++) { const i = (y * W + x) * 3; if (test(px[i], px[i + 1], px[i + 2])) { n++; if (x < a) a = x; if (x > b) b = x; } }
+      if (n >= 3) { if (!cur || y - last > 1) { cur = [a, y, b + 1, y + 1]; out.push(cur); } cur[0] = Math.min(cur[0], a); cur[2] = Math.max(cur[2], b + 1); cur[3] = y + 1; last = y; }
+    }
+    return out.filter((r) => r[3] - r[1] >= 8);
+  };
+  const near = (g, w, tol) => !!g && g.every((v, i) => Math.abs(v - w[i]) <= (Array.isArray(tol) ? tol[i] : tol));
+  const KO = '눌러 담은\n사랑의 기록', EN = 'Love, Pressed and Kept';
+
+  t('PAP 틀에 아카이브가 있다', PT.getTemplate('pap', 'archive') !== null && PT.getTemplate('pepperit', 'archive') === null);
+  t('영문 글꼴 파일이 있고 시험판이 아니다', fs.existsSync(path.join(ROOT, 'api/_assets', TL5.FONT_FILES.interRegular)) && !/trial|testing/i.test(TL5.FONT_FILES.interRegular));
+  const plain = bands(await RA({ ko: KO, en: EN }), white);
+  t('국문 첫 줄 ink = PSD [400,577,692,649] ±4', near(plain[0], [400, 577, 692, 649], 4), JSON.stringify(plain[0]));
+  t('국문 둘째 줄 ink = PSD [365,662,726,734] ±4', near(plain[1], [365, 662, 726, 734], 4), JSON.stringify(plain[1]));
+  /* 영문은 가로로 눌린 글자다(가로 82.6% · 세로 105.9%). 아래 변은 쉼표 꼬리라 넉넉히 본다. */
+  t('영문 줄 ink = PSD [301,745,781,792] (좌우 ±6 · 위 ±4)', plain[2] && Math.abs(plain[2][0] - 301) <= 6 && Math.abs(plain[2][2] - 781) <= 6 && Math.abs(plain[2][1] - 745) <= 4 && plain[2][3] >= 780 && plain[2][3] <= 796, JSON.stringify(plain[2]));
+  t('영문은 대문자로 나간다', JSON.stringify(TL5.layoutBlock({ font: 'interRegular', text: 'Kept', caps: true, x: 0, maxW: 900, maxLines: 1, px: 39, lead: 50, baseline: 0 }).lines) === '["KEPT"]');
+  let reds = 0; { const p = await RA({ ko: KO, en: EN }); for (let i = 0; i < p.length; i += 3) if (red(p[i], p[i + 1], p[i + 2])) reds++; }
+  t('고른 말이 없으면 상자도 없다', reds === 0, String(reds));
+
+  const boxed = await RA({ ko: KO, en: EN, hi: '눌러 담은, 사랑의, love, pressed and kept' });
+  const rb = bands(boxed, red);
+  t('상자 1 (첫 줄 전체) = PSD [398,574,696,651] ±4', near(rb[0], [398, 574, 696, 651], 4), JSON.stringify(rb[0]));
+  t('상자 2 (둘째 줄의 한 낱말) = PSD [360,660,568,735] (오른쪽만 ±8)', near(rb[1], [360, 660, 568, 735], [4, 4, 8, 4]), JSON.stringify(rb[1]));
+  t('상자 3 (영문 줄) = PSD [294,745,787,785] ±4 — 소문자로 적어도 찾는다', near(rb[2], [294, 745, 787, 785], 4), JSON.stringify(rb[2]));
+  t('상자를 깔아도 글자는 흰색 그대로다', (() => { const w = bands(boxed, white); return w.length >= 3 && Math.abs(w[0][1] - 577) <= 4 && Math.abs(w[1][3] - 734) <= 4; })());
+  { const i = (612 * W + 546) * 3; const c = [boxed[i], boxed[i + 1], boxed[i + 2]]; const j = (640 * W + 399) * 3;
+    t('상자 색은 템플릿의 짙은 빨강 (151,22,22)', Math.abs(boxed[j] - 151) <= 6 && boxed[j + 1] <= 40 && boxed[j + 2] <= 40, [boxed[j], boxed[j + 1], boxed[j + 2]].join(',')); }
+  const part = bands(await RA({ ko: KO, en: EN, hi: '사랑의' }), red);
+  t('한 낱말만 고르면 그 낱말에만 깔린다', part.length === 1 && Math.abs(part[0][1] - 660) <= 4 && part[0][2] < 600, JSON.stringify(part));
+
+  const top = bands(await RA({ ko: KO, en: EN, pos: 'top' }), white), bot = bands(await RA({ ko: KO, en: EN, pos: 'bottom' }), white);
+  t('자리 위 · 아래: 같은 뭉치가 -269 · +259 옮겨 간다 (PSD 의 Top · Bottom 폴더)', Math.abs(top[0][1] - 308) <= 4 && Math.abs(bot[0][1] - 836) <= 4, top[0][1] + ' / ' + bot[0][1]);
+  const tallC = bands(await RA({ ko: KO, en: EN }, 1920), white, 1920), tallB = bands(await RA({ ko: KO, en: EN, pos: 'bottom' }, 1920), white, 1920), tallT = bands(await RA({ ko: KO, en: EN, pos: 'top' }, 1920), white, 1920);
+  t('판형이 길어지면: 위는 위에서, 가운데는 가운데에서, 아래는 아래에서', Math.abs(tallT[0][1] - 308) <= 4 && Math.abs(tallC[0][1] - (577 + 285)) <= 4 && Math.abs(tallB[0][1] - (836 + 570)) <= 4, [tallT[0][1], tallC[0][1], tallB[0][1]].join(','));
+  const one = bands(await RA({ ko: '한 줄 제목', en: EN }), white);
+  t('국문이 한 줄이면 영문이 한 줄만큼 올라온다 (뭉치가 벌어지지 않는다)', one.length >= 2 && Math.abs(one[1][1] - (745 - 85)) <= 4, JSON.stringify(one.map((r) => r[1])));
+
+  const blank = await RA({});
+  const a = (y) => 1 - blank[(y * W + 100) * 3] / 128;
+  t('글 뒤 띠: 검정 20% · 가운데는 평평하고 위아래로 풀린다', Math.abs(a(600) - 0.2) <= 0.02 && Math.abs(a(880) - 0.2) <= 0.02 && a(300) > 0.03 && a(300) < 0.10 && a(1120) < 0.05 && a(150) < 0.01, [150, 300, 600, 880, 1120].map((y) => a(y).toFixed(3)).join(' '));
+  const logoRaw = fs.readFileSync(path.join(ROOT, 'frontend/pap-logo-white.png'));
+  const withLogo = await RA({}, H, logoRaw);
+  let lb = [1e9, 1e9, -1, -1];
+  for (let y = 1100; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 3; if (Math.abs(withLogo[i] - blank[i]) > 40) lb = [Math.min(lb[0], x), Math.min(lb[1], y), Math.max(lb[2], x + 1), Math.max(lb[3], y + 1)]; }
+  /* PSD '로고 레이어 최상단 유지' = (469,1213,609,1299) — 표지와 같은 자리다. */
+  t('로고는 표지와 같은 자리다 — PSD [469,1213,609,1299] ±4', near(lb, [469, 1213, 609, 1299], 4), JSON.stringify(lb));
+  const spec = PT.listTemplates('pap').filter((x) => x.key === 'archive')[0];
+  t('화면에 로고 자리 · 칸 종류를 내려 준다', spec.logo && spec.logo.bottomCenter === true && spec.logo.widthPct === 15 && spec.fields.filter((f) => f.type === 'choice')[0].options.map((o) => o.key).join(',') === 'top,center,bottom' && spec.fields.filter((f) => f.type === 'line').length === 1);
+
+  /* 상자 방식은 따로 켠 블록에서만 — 페퍼릿의 분홍 강조(글자 색 바꾸기)는 그대로다. */
+  const pepB = BL.resolveStudioOpts({ brand: 'pepperit', textEnabled: true, text: { ko: '제니가 수키면' }, textHighlight: '제니' }).text.blocks[0];
+  const lay = TL5.layoutBlock(pepB);
+  t('분홍 강조는 종전대로 글자 색을 바꾼다 (네모를 깔지 않는다)', lay.dHi.length > 0 && lay.rects.length === 0);
+  t('화면: 고르는 칸 · 한 줄 칸을 그린다', /if\(f\.type === 'choice'\)\{/.test(UI) && /document\.createElement\(f\.type === 'line' \? 'input' : 'textarea'\)/.test(UI));
+  t('화면: 아래 가운데 로고를 서버와 같은 식으로 그린다', /if\(def\.logo\.bottomCenter\)\{/.test(UI) && /Math\.round\(H - plh - H \* def\.logo\.padPct \/ 100\)/.test(UI)
+    && /top: Math\.round\(H - lh - H \* ARCHIVE\.logoPad \/ 100\)/.test(R('api/_lib/pageTemplates.js')));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

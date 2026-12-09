@@ -393,15 +393,26 @@ function drawPage(){
       var lab = document.createElement('p');
       lab.className = 'lbl'; lab.style.margin = '0 0 6px';
       lab.textContent = f.label;
-      var ta = document.createElement('textarea');
-      ta.style.minHeight = (f.rows >= 4 ? 124 : 62) + 'px';
-      ta.placeholder = f.placeholder || '';
-      ta.value = vals[f.key] || '';
-      ta.addEventListener('input', function(){
-        vals[f.key] = ta.value;
-        invalidate(); schedulePagePreview();
-      });
-      wrap.appendChild(lab); wrap.appendChild(ta);
+      wrap.appendChild(lab);
+      if(f.type === 'choice'){
+        /* 고르는 칸(자리: 위 · 가운데 · 아래). 안 골랐으면 가운데 것이 기본이다. */
+        var sg = document.createElement('div');
+        sg.className = 'seg';
+        var curKey = vals[f.key] || f.options[Math.floor(f.options.length / 2)].key;
+        seg(sg, f.options, curKey, function(k){ vals[f.key] = k; invalidate(); drawPage(); schedulePagePreview(); });
+        wrap.appendChild(sg);
+      } else {
+        var ta = document.createElement(f.type === 'line' ? 'input' : 'textarea');
+        if(f.type === 'line'){ ta.type = 'text'; ta.className = 'txt'; ta.autocapitalize = 'off'; ta.autocomplete = 'off'; }
+        else ta.style.minHeight = (f.rows >= 4 ? 124 : (f.rows <= 1 ? 48 : 62)) + 'px';
+        ta.placeholder = f.placeholder || '';
+        ta.value = vals[f.key] || '';
+        ta.addEventListener('input', function(){
+          vals[f.key] = ta.value;
+          invalidate(); schedulePagePreview();
+        });
+        wrap.appendChild(ta);
+      }
       box.appendChild(wrap);
     });
   }
@@ -911,8 +922,15 @@ function paint(){
        그리지 않는다(찌그러져 보인다). 글만 바뀐 것은 새 그림이 올 때까지 옛것을 둔다. */
     if(it.ov && it.ovSig === previewSig(it)) g.drawImage(it.ov, 0, 0, W, H);
     if(def.logo && opts.logoEnabled && logoReady){
-      var plw = W * def.logo.widthPct / 100;
-      g.drawImage(logoImg, W * def.logo.leftPct / 100, W * def.logo.topPct / 100, plw, plw * (logoImg.naturalHeight / logoImg.naturalWidth));
+      var plw = W * def.logo.widthPct / 100, plh = plw * (logoImg.naturalHeight / logoImg.naturalWidth);
+      if(def.logo.bottomCenter){
+        /* 아래 가운데 — 표지와 같은 자리(서버 pageTemplates.layersArchive 와 같은 식). */
+        g.save(); g.globalAlpha = (def.logo.alpha || 100) / 100;
+        g.drawImage(logoImg, Math.round((W - plw) / 2), Math.round(H - plh - H * def.logo.padPct / 100), plw, plh);
+        g.restore();
+      } else {
+        g.drawImage(logoImg, W * def.logo.leftPct / 100, W * def.logo.topPct / 100, plw, plh);
+      }
     }
     return;
   }

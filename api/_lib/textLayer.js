@@ -51,6 +51,7 @@ const FONT_FILES = {
   pretendardMedium: 'fonts/Pretendard-Medium.otf',   // PAP 속지 본문
   pretendardBold: 'fonts/Pretendard-Bold.otf',       // 짧은 글에 한글이 섞일 때
   notoRegular: 'fonts/NotoSansKR-Regular.otf',       // 페퍼릿 속지 글상자
+  interRegular: 'fonts/Inter_28pt-Regular.ttf',      // PAP 아카이브 표지의 영문 한 줄
 };
 
 const _cache = new Map();
@@ -184,6 +185,28 @@ function lineToPathSplit(font, text, x, baseline, size, trackPx, mask, sy) {
    maxLines 를 넘기면 마지막 줄 끝을 '…' 로 줄인다 — 던지지 않는다.
    celebThumb 의 wrapHeadline 은 '2줄에 못 넣으면 던진다'가 규칙이지만,
    스튜디오는 사람이 보면서 고치는 화면이라 잘라서 보여 주는 쪽이 낫다. */
+/* 글자 뒤에 까는 상자 (2026-12-09) — PAP '(아카이브) 썸네일' 의 빨간 상자.
+   도메니코: "빨간색 배경이 깔리는 효과는 구현이 안되나요?"
+   강조할 말을 찾는 법은 분홍 강조와 같다(highlightMask). 색을 바꾸는 대신 그 말 뒤에 네모를 깐다.
+   네모는 기준선에서 위로 up, 아래로 down, 좌우로 padX 만큼 — 템플릿의 '박스' 레이어를 잰 값이다. */
+function lineRects(font, text, x, baseline, size, trackPx, mask, box) {
+  const out = [];
+  let cx = x, start = null, end = 0;
+  const flush = () => {
+    if (start === null) return;
+    out.push({ x: start - box.padX, y: baseline - box.up, w: (end - start) + 2 * box.padX, h: box.up + box.down });
+    start = null;
+  };
+  let i = 0;
+  for (const ch of String(text)) {
+    const adv = font.getAdvanceWidth(ch, size);
+    if (mask && mask[i]) { if (start === null) start = cx; end = cx + adv; } else flush();
+    cx += adv + trackPx; i++;
+  }
+  flush();
+  return out;
+}
+
 function wrapLines(text, maxW, measure, maxLines) {
   const raw = String(text == null ? '' : text);
   const limit = Math.max(1, maxLines || 2);
@@ -258,18 +281,26 @@ function layoutBlock(b) {
 
   const lead = Number(b.lead) || px * 1.2;
   const sy = Number(b.scaleY) > 0 ? Number(b.scaleY) : 1;
-  const terms = Array.isArray(b.highlight) ? b.highlight.filter((t) => String(t || '').trim()) : [];
-  const ds = [], his = [];
+  let terms = Array.isArray(b.highlight) ? b.highlight.filter((t) => String(t || '').trim()) : [];
+  if (b.caps) terms = terms.map((t) => String(t).toUpperCase());     // 대문자로 바뀐 줄에서 찾는다
+  const box = (b.box && b.box.up > 0) ? b.box : null;
+  const ds = [], his = [], rects = [];
   lines.forEach((line, i) => {
     const w = measure(line);
     const x = b.align === 'center' ? (b.x - w / 2) : b.x;
     const y = (Number(b.baseline) || 0) + i * lead;
     if (!terms.length) { ds.push(lineToPath(font, line, x, y, px, trackPx, sy)); return; }
+    if (box) {
+      /* 상자 방식: 글자 색은 그대로 두고 뒤에 네모를 깐다. */
+      lineRects(font, line, x, y, px, trackPx, highlightMask(line, terms), box).forEach((r) => rects.push(r));
+      ds.push(lineToPath(font, line, x, y, px, trackPx, sy));
+      return;
+    }
     const part = lineToPathSplit(font, line, x, y, px, trackPx, highlightMask(line, terms), sy);
     if (part.d) ds.push(part.d);
     if (part.hi) his.push(part.hi);
   });
-  return { d: ds.join(' '), dHi: his.join(' '), lines };
+  return { d: ds.join(' '), dHi: his.join(' '), lines, rects };
 }
 
 function esc(s) {
@@ -284,10 +315,13 @@ function esc(s) {
  */
 async function textLayerPng(spec) {
   const W = Math.max(1, Math.round(spec.W)), H = Math.max(1, Math.round(spec.H));
-  const parts = [];
+  const parts = [], under = [];
   for (const b of (spec.blocks || [])) {
-    const { d, dHi } = layoutBlock(b);
+    const { d, dHi, rects } = layoutBlock(b);
     if (!d && !dHi) continue;
+    if (rects && rects.length && /^#[0-9a-f]{3,8}$/i.test(String(b.highlightColor || ''))) {
+      rects.forEach((r) => under.push('<rect x="' + num(r.x) + '" y="' + num(r.y) + '" width="' + num(r.w) + '" height="' + num(r.h) + '" fill="' + esc(b.highlightColor) + '"/>'));
+    }
     const fill = /^#[0-9a-f]{3,8}$/i.test(String(b.color || '')) ? b.color : (spec.color || '#ffffff');
     const op = (typeof b.opacity === 'number' && b.opacity >= 0 && b.opacity <= 1) ? b.opacity : 1;
     if (d) parts.push('<path fill="' + esc(fill) + '" fill-opacity="' + op + '" d="' + d + '"/>');
@@ -299,7 +333,7 @@ async function textLayerPng(spec) {
   }
   if (!parts.length) return null;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">'
-    + parts.join('') + '</svg>';
+    + under.join('') + parts.join('') + '</svg>';     // 네모가 글자 아래
   const sharp = require('sharp');
   const glyphs = await sharp(Buffer.from(svg)).png().toBuffer();
   const sh = spec.shadow;

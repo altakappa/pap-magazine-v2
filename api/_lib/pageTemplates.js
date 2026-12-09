@@ -45,6 +45,17 @@ const TEMPLATES = {
         { key: 'sub', label: '영문 본문 (없어도 됨)', rows: 4, placeholder: 'English text' },
       ],
     },
+    /* (아카이브) 썸네일.psd — 가운데 정렬 제목, 고른 말 뒤에 빨간 상자. '국문 크게' 쪽만 넣었다
+       (@pap_magazine 의 실제 게시물이 이쪽이다). 틀 이름은 PSD 파일 이름을 따랐다. */
+    archive: {
+      label: '아카이브', short: '아카이브', photo: true, logo: 'pap',
+      fields: [
+        { key: 'ko', label: '큰 제목 · 2줄까지', rows: 2, placeholder: '눌러 담은\n사랑의 기록' },
+        { key: 'en', label: '영문 한 줄 (대문자로 나가요)', rows: 1, placeholder: 'Love, Pressed and Kept' },
+        { key: 'hi', label: '빨간 상자를 깔 말 · 쉼표로 여러 개', rows: 1, type: 'line', placeholder: '눌러 담은, 사랑의' },
+        { key: 'pos', label: '자리', rows: 1, type: 'choice', options: [{ key: 'top', label: '위' }, { key: 'center', label: '가운데' }, { key: 'bottom', label: '아래' }] },
+      ],
+    },
     short: {
       label: '짧은 글', short: '짧은 글', photo: true,
       fields: [{ key: 'quote', label: '문장 · 3줄까지', rows: 3, placeholder: 'The Impact:\nRosalia’s ‘Lux’ lead' }],
@@ -53,11 +64,11 @@ const TEMPLATES = {
   pepperit: {
     box: {
       /* needsPhoto: 유리 상자는 그 자리의 사진을 흐려서 만든다 — 미리보기도 사진이 있어야 그린다. */
-      label: '아래 글상자', short: '글상자', photo: true, needsPhoto: true, logo: true,
+      label: '아래 글상자', short: '글상자', photo: true, needsPhoto: true, logo: 'pep',
       fields: [{ key: 'body', label: '글 · 4줄까지', rows: 3, placeholder: '사진 아래 상자에 들어갈 글' }],
     },
     label: {
-      label: '작은 글상자', short: '딱지', photo: true, logo: true,
+      label: '작은 글상자', short: '딱지', photo: true, logo: 'pep',
       fields: [{ key: 'body', label: '글 · 3줄까지', rows: 2, placeholder: '짧은 한두 줄' }],
     },
     end: { label: '마지막 장', short: '끝', photo: false, fields: [] },
@@ -75,8 +86,10 @@ function listTemplates(brand) {
   return Object.keys(b).map((k) => ({
     key: k, label: b[k].label, short: b[k].short, photo: b[k].photo, needsPhoto: !!b[k].needsPhoto,
     /* 로고는 화면이 직접 그린다(고른 로고 파일을 이미 들고 있다). 자리만 내려 준다 — 폭 비율(%). */
-    logo: b[k].logo ? { leftPct: PEP_LOGO.left / 10.8, topPct: PEP_LOGO.top / 10.8, widthPct: PEP_LOGO.width / 10.8 } : null,
-    fields: b[k].fields.map((f) => ({ ...f })),
+    logo: b[k].logo === 'pep' ? { leftPct: PEP_LOGO.left / 10.8, topPct: PEP_LOGO.top / 10.8, widthPct: PEP_LOGO.width / 10.8 }
+      /* 아래 가운데 — 표지와 같은 로고 자리(폭 15% · 아래 1% · 농도 85%). */
+      : (b[k].logo === 'pap' ? { bottomCenter: true, widthPct: ARCHIVE.logoPct, padPct: ARCHIVE.logoPad, alpha: ARCHIVE.logoAlpha } : null),
+    fields: b[k].fields.map((f) => ({ ...f, options: f.options ? f.options.map((o) => ({ ...o })) : undefined })),
   }));
 }
 
@@ -185,6 +198,93 @@ async function layersShort(W, H, text) {
     b.baseline = H / 2 + SHORT.midBase * u - ((n - 1) / 2) * 68 * u;
     const png = await TL.textLayerPng({ W, H, blocks: [b] });
     if (png) out.push({ input: png, left: 0, top: 0 });
+  }
+  return out;
+}
+
+/* ── PAP 아카이브 ─────────────────────────────────────────────────────
+   (아카이브) 썸네일.psd · '국문 Center' 폴더를 쟀다(1080×1350).
+     국문  Pretendard-Bold 80/85 가운데 정렬          ink 577–649 · 662–734
+     영문  Inter-Regular 47.2 · 가로 82.6% · 세로 105.9% · 자간 -30 · 대문자   ink 745–792
+           (글자 레이어가 가로로 눌려 있다 — 우리 식으로는 39px 에 세로 128.2%.
+            처음엔 세로 배율만 읽고 50px 로 그렸다가 폭이 585 로 나와(템플릿 480) 다시 읽었다.)
+     상자  (151,22,22) — 글자색은 그대로 흰색, 고른 말 뒤에만 깐다
+           국문: 글자 위 3 · 아래 2 · 좌우 4    영문: 대문자 꼭대기에 맞춤 · 아래 4 · 좌우 7
+     띠    검정 20% · 높이 965 · 위아래 320 에 걸쳐 풀린다 · 가운데가 글 뭉치 가운데보다 9 위
+     로고  표지와 같다(아래 가운데)
+   위 · 아래 자리는 같은 뭉치를 -269 · +259 옮긴 것이다('국문 Top' · '국문 Bottom' 폴더). */
+const ARCHIVE = {
+  cx: 546.1, koBase: 640.9, koLead: 85, enBase: 782.4, enCx: 540.3, enPx: 39, enScaleY: 1.282,
+  shift: { top: -269, center: 0, bottom: 259 },
+  red: '#971616',
+  koBox: { up: 66.4, down: 9.6, padX: 2 }, enBox: { up: 37.4, down: 2.6, padX: 5 },
+  bandH: 965, bandAlpha: 0.20, bandMid: 675.5,
+  ramp: [[0, 0.003], [40, 0.057], [80, 0.168], [120, 0.352], [160, 0.583], [200, 0.773], [240, 0.892], [280, 0.976], [320, 1]],
+  logoPct: 15, logoPad: 1, logoAlpha: 85,
+};
+function rampOf(table, d) {
+  for (let i = 1; i < table.length; i++) {
+    if (d <= table[i][0]) { const a = table[i - 1], b = table[i]; return a[1] + (b[1] - a[1]) * ((d - a[0]) / (b[0] - a[0])); }
+  }
+  return 1;
+}
+async function bandLayer(W, H, midY, bandH, alpha, table) {
+  const u = W / 1080, band = Math.round(bandH * u), top = Math.round(midY - band / 2);
+  const y0 = Math.max(0, top), y1 = Math.min(H, top + band);
+  if (y1 <= y0) return null;
+  const col = Buffer.alloc((y1 - y0) * 4);
+  for (let y = y0; y < y1; y++) {
+    const d = Math.min(y - top, top + band - 1 - y) / u;
+    col[(y - y0) * 4 + 3] = Math.round(255 * alpha * rampOf(table, d));
+  }
+  const { data, info } = await sharp(col, { raw: { width: 1, height: y1 - y0, channels: 4 } })
+    .resize(W, y1 - y0, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+  return { input: data, raw: { width: info.width, height: info.height, channels: info.channels }, left: 0, top: y0 };
+}
+function parseTerms(v) {
+  return String(v == null ? '' : v).split(/[,\n，、]/).map((t) => t.trim().slice(0, 40)).filter(Boolean).slice(0, 6);
+}
+async function layersArchive(W, H, text, logoRaw) {
+  const u = W / 1080, out = [];
+  const pos = Object.prototype.hasOwnProperty.call(ARCHIVE.shift, text.pos) ? text.pos : 'center';
+  /* 가운데 자리는 판형의 가운데를 따라간다(1350 높이에서 잰 값을 가운데 기준으로 옮긴다).
+     위는 위에서, 아래는 아래에서 잰다. */
+  const dy = pos === 'top' ? ARCHIVE.shift.top * u
+    : (pos === 'bottom' ? (H - 1350 * u) + ARCHIVE.shift.bottom * u : (H - 1350 * u) / 2);
+  const band = await bandLayer(W, H, ARCHIVE.bandMid * u + dy, ARCHIVE.bandH, ARCHIVE.bandAlpha, ARCHIVE.ramp);
+  if (band) out.push(band);
+
+  const ko = clean(text.ko, 200), en = clean(text.en, 200).replace(/\n+/g, ' '), terms = parseTerms(text.hi);
+  const blocks = [];
+  let n = 2;
+  if (ko.trim()) {
+    const b = blk(u, { key: 'ko', font: 'pretendardBold', text: ko, x: ARCHIVE.cx * u, align: 'center', maxW: 900 * u,
+      maxLines: 2, px: 80, lead: ARCHIVE.koLead, trackEm: 0, baseline: ARCHIVE.koBase * u + dy, color: '#ffffff' });
+    b.highlight = terms; b.highlightColor = ARCHIVE.red;
+    b.box = { up: ARCHIVE.koBox.up * u, down: ARCHIVE.koBox.down * u, padX: ARCHIVE.koBox.padX * u };
+    n = lineCount(b);
+    blocks.push(b);
+  }
+  if (en.trim()) {
+    /* 영문은 국문 마지막 줄 바로 아래 — 국문이 한 줄이면 한 줄만큼 올라온다(뭉치가 벌어지지 않게). */
+    const b = blk(u, { key: 'en', font: 'interRegular', fallback: 'pretendardMedium', text: en, x: ARCHIVE.enCx * u, align: 'center', maxW: 940 * u,
+      /* 자간: PSD 는 -30 인데 0 으로 쓴다. 폴더에 있는 Inter 는 28pt 용(글자 사이가 좁게 깎인 것)뿐이라
+         -30 을 더 주면 폭이 456 이 된다(템플릿 480). 0 일 때 480 에 맞는다. */
+      maxLines: 1, px: ARCHIVE.enPx, lead: 50, trackEm: 0, scaleY: ARCHIVE.enScaleY, baseline: (ARCHIVE.enBase - (2 - Math.max(1, n)) * ARCHIVE.koLead) * u + dy, color: '#ffffff', caps: true });
+    b.highlight = terms; b.highlightColor = ARCHIVE.red;
+    b.box = { up: ARCHIVE.enBox.up * u, down: ARCHIVE.enBox.down * u, padX: ARCHIVE.enBox.padX * u };
+    blocks.push(b);
+  }
+  const png = await TL.textLayerPng({ W, H, blocks });
+  if (png) out.push({ input: png, left: 0, top: 0 });
+
+  if (logoRaw) {
+    const lm = await sharp(logoRaw).metadata();
+    const lw = Math.max(1, Math.round(W * ARCHIVE.logoPct / 100)), lh = Math.max(1, Math.round(lw * lm.height / lm.width));
+    const { data, info } = await sharp(logoRaw).resize(lw, lh, { fit: 'fill' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    for (let i = 3; i < data.length; i += 4) data[i] = Math.round(data[i] * ARCHIVE.logoAlpha / 100);
+    out.push({ input: data, raw: { width: info.width, height: info.height, channels: info.channels },
+      left: Math.round((W - lw) / 2), top: Math.round(H - lh - H * ARCHIVE.logoPad / 100) });
   }
   return out;
 }
@@ -303,6 +403,7 @@ async function layersLabel(W, H, text, logoRaw) {
 async function buildLayers(brand, template, base, W, H, text, logoRaw) {
   if (brand === 'pap' && template === 'long') return layersLong(W, H, text);
   if (brand === 'pap' && template === 'short') return layersShort(W, H, text);
+  if (brand === 'pap' && template === 'archive') return layersArchive(W, H, text, logoRaw);
   if (brand === 'pepperit' && template === 'box') return layersBox(base, W, H, text, logoRaw);
   if (brand === 'pepperit' && template === 'label') return layersLabel(W, H, text, logoRaw);
   throw new Error('구현되지 않은 틀: ' + brand + '/' + template);
@@ -363,4 +464,4 @@ async function renderOverlay(p) {
   return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer();
 }
 
-module.exports = { TEMPLATES, getTemplate, listTemplates, renderPage, renderPageFile, renderOverlay, LONG, SHORT, BOX, LABEL, PEP_LOGO };
+module.exports = { TEMPLATES, getTemplate, listTemplates, renderPage, renderPageFile, renderOverlay, LONG, SHORT, ARCHIVE, BOX, LABEL, PEP_LOGO };
