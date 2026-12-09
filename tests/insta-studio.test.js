@@ -932,8 +932,21 @@ console.log('\n[21] 글자 그림자 — 템플릿에 있지만 꺼져 있는 �
   t('끄면 종전 결과와 한 바이트도 다르지 않다', Buffer.compare(pOff, plain) === 0);
   const a = await stat(pOff), b = await stat(pOn);
   t('켜면 글자 둘레에 그림자가 깔린다', b.shade > a.shade * 5 && b.shade > 50000, 'off=' + a.shade + ' on=' + b.shade);
-  /* 글자 가장자리의 반투명 흰 픽셀이 그림자 위에 얹히면 회색이 몇 점 나온다 — 비율로 본다. */
-  t('그림자는 검정이다', b.nonBlackShade <= b.shade * 0.001, b.nonBlackShade + ' / ' + b.shade);
+  /* 그림자 색은 **글자가 전혀 닿지 않는 픽셀에서만** 본다.
+     처음엔 "어두운 반투명 픽셀 중 검정이 아닌 것"을 셌는데, 글자 가장자리의 반투명 흰
+     픽셀이 그림자 위에 얹히면 회색이 된다. 그 수가 렌더러마다 달라서(내 맥 5개,
+     Vercel 422개 = 0.76%) 배포 관문을 두 번째로 막았다(1036e00d 배포 실패).
+     가장자리를 세지 않으면 렌더러와 무관하다 — 거기엔 우리가 채운 검정뿐이다. */
+  {
+    const A = await sharp(plain).ensureAlpha().raw().toBuffer();
+    const B = await sharp(pOn).ensureAlpha().raw().toBuffer();
+    let pure = 0, tinted = 0;
+    for (let i = 0; i < A.length; i += 4) {
+      if (A[i + 3] !== 0 || B[i + 3] === 0) continue;        // 글자가 닿았거나 그림자가 없는 곳은 건너뛴다
+      if (B[i] === 0 && B[i + 1] === 0 && B[i + 2] === 0) pure++; else tinted++;
+    }
+    t('그림자는 검정이다 (글자가 닿지 않는 곳에서)', pure > 50000 && tinted === 0, 'pure=' + pure + ' tinted=' + tinted);
+  }
   t('그림자가 불투명도(60%)를 넘지 않는다', b.maxShade > 10 && b.maxShade <= Math.round(255 * 0.6) + 1, String(b.maxShade));
   t('글자는 그대로 흰색이다 (그림자가 글자를 덮지 않는다)', Math.abs(b.glyph - a.glyph) <= a.glyph * 0.01, a.glyph + ' vs ' + b.glyph);
   t('글자에서 먼 곳(캔버스 위쪽 1/4)은 비어 있다', b.far === 0, String(b.far));
