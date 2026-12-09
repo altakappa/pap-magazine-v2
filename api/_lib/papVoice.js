@@ -286,6 +286,34 @@ const EDITORIAL_VOICE = [
 ].join('\n');
 
 /**
+ * 에디토리얼 인스타 캡션 한국어 문체 (2026-12-09 도메니코)
+ * "인스타 캡션을 쓸때 은유적으로 표현해줘. 그리고 -다. 로 끝나는 것보단
+ *  '그녀는 물에서 균열을 찾는다' 가 아니라 '물에서 균열을 찾는 그녀' 이런 식으로."
+ *
+ * 화보 승인 때 만드는 한국어 설명(= 캡션 (KR) 단락 = 화보 페이지 한국어 설명)과
+ * 캡션 맨 윗줄 훅에 쓴다. 웹 본문용 긴 설명(longForm 백필)은 EDITORIAL_VOICE 그대로다.
+ * 기사·셀럽 뉴스 캡션(KO_BODY)은 바꾸지 않았다 — 사실 전달이 먼저인 글이다.
+ */
+const EDITORIAL_CAPTION_KO = [
+  '한국어(kr) 캡션 문체 (도메니코 지정, 반드시 지킬 것):',
+  '- 은유적으로 쓴다. 사실을 설명하지 말고 이미지와 비유로 보여준다.',
+  '  비유의 재료는 원문과 사진에 있는 것(물, 빛, 천, 몸짓, 색)에서만 가져온다. 없는 사실은 지어내지 않는다.',
+  '- 문장을 "~다."로 닫지 않는다. 명사로 끝나는 구(체언 종결)로 맺는다.',
+  '  나쁜 예: "그녀는 물에서 균열을 찾는다."  좋은 예: "물에서 균열을 찾는 그녀."',
+  '  나쁜 예: "버건디 드레스가 어둠 속에 번진다."  좋은 예: "어둠 속으로 번지는 버건디 드레스."',
+  '  나쁜 예: "완벽한 이미지 아래 날것의 진실이 드러난다."  좋은 예: "완벽한 이미지 아래 드러나는 날것의 진실."',
+  '- 모든 문장을 이렇게 맺는다. "~습니다/~해요" 같은 존댓말, "~이다/~했다" 같은 평서 종결 모두 쓰지 않는다.',
+  '- 3~5개의 짧은 구로 끊는다. 한 구가 한 장면이다. 쉼표로 길게 잇지 않는다.',
+  '- 대시(—, –, ㅡ, --) 금지. 이모지 금지. 느낌표 금지.',
+].join('\n');
+
+/** 에디토리얼 인스타 캡션 훅 (2026-12-09) — 명사형 종결만. "~다."로 끝나는 선언형은 쓰지 않는다. */
+const EDITORIAL_CAPTION_HOOK = 'Write "hook": ONE short Korean line for the very top of the Instagram caption. '
+  + 'A metaphorical image from the editorial, ending in a noun phrase (체언 종결), never with "~다". '
+  + 'NO exclamation marks, NO clickbait. 8~20 Korean characters, no period. '
+  + 'Good: "인류가 사라진 지구에 내려온 여왕", "물에서 균열을 찾는 그녀". Bad: "인류가 사라진 지구에, 여왕이 내려왔다."';
+
+/**
  * 소셜 뼈대 — X·스레드가 **같이 쓰는** 한 덩어리 (2026-10-03 신설)
  *
  * 도메니코(2026-10-03): "스레드 말투는 여전히 AI 같은데 트위터 말투가 꽤 좋아져서
@@ -702,6 +730,8 @@ module.exports = {
   SHORT_ARTICLE_VOICE,
   SELF_CHECK_ARTICLE,
   EDITORIAL_VOICE,
+  EDITORIAL_CAPTION_KO,
+  EDITORIAL_CAPTION_HOOK,
   CAPTION_CORE,
   SOCIAL_VOICE,
   X_VOICE,

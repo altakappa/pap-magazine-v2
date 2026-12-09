@@ -295,7 +295,8 @@ async function generateEditorialDescriptions({ title, artistStatement, imageUrls
       '  1. Detect the source language.',
       '  2. Keep the original text VERBATIM in its detected language slot.',
       '  3. Write a NATURAL translation (not a literal one) in each of the other two languages — Korean (kr), English (en), Italian (it).',
-      '  4. Write "hook": ONE short Korean line for the very top of the Instagram caption. It must stop the scroll with a fact or striking image from the editorial, in plain confident Korean. NO exclamation marks, NO clickbait, NO "이것 좀 봐" style. Good example: "인류가 사라진 지구에, 여왕이 내려왔다." 8~20 Korean characters. Use one of the PAP hook patterns: noun-ending phrase, declarative statement, colloquial twist, question, or person+brand.',
+      '     The Korean (kr) slot is not a translation: rewrite it as metaphorical Instagram caption copy following the Korean caption style below, keeping every fact of the source.',
+      '  4. ' + papVoice.EDITORIAL_CAPTION_HOOK,
       '  5. Write "moodTag": ONE Korean hashtag word (no #) that Korean fashion fans would actually search for this editorial\'s mood/genre, e.g. "사이버펑크", "올드머니룩", "아방가르드".',
       '',
       'Tone for the translations: editorial, sensory, confident. Match the register of high-end fashion magazines (i-D, Dazed, Vogue Italia, Nylon). Avoid generic praise.',
@@ -306,6 +307,8 @@ async function generateEditorialDescriptions({ title, artistStatement, imageUrls
       'The Korean (kr) version must read like a Korean fashion editor wrote it — flowing connectives (~인데, ~하고), never literal translationese.',
       '',
       papVoice.EDITORIAL_VOICE,
+      '',
+      papVoice.EDITORIAL_CAPTION_KO,
       '',
       'Keep proper nouns, brand names, named subjects as-is in every language.',
       '',
@@ -370,8 +373,12 @@ async function generateEditorialDescriptions({ title, artistStatement, imageUrls
     'Languages: Korean (kr), English (en), Italian (it). Each version must read natively — not a literal translation. The Korean version must read like a Korean fashion editor wrote it — flowing connectives (~인데, ~하고), never translationese.',
     '',
     papVoice.EDITORIAL_VOICE,
+    /* 2026-12-09 짧은 설명(= 인스타 캡션 (KR))만 은유·명사형 종결. longForm(웹 본문 백필)은 그대로 */
+    ...(longForm ? [] : ['', papVoice.EDITORIAL_CAPTION_KO]),
     '',
-    'Also write "hook": ONE short Korean line for the very top of the Instagram caption. It must stop the scroll with a fact or striking image from the editorial, in plain confident Korean. NO exclamation marks, NO clickbait. Good example: "인류가 사라진 지구에, 여왕이 내려왔다." 8~20 Korean characters. Use one of the PAP hook patterns: noun-ending phrase, declarative statement, colloquial twist, question, or person+brand.',
+    longForm
+      ? 'Also write "hook": ONE short Korean line for the very top of the Instagram caption. It must stop the scroll with a fact or striking image from the editorial, in plain confident Korean. NO exclamation marks, NO clickbait. Good example: "인류가 사라진 지구에, 여왕이 내려왔다." 8~20 Korean characters. Use one of the PAP hook patterns: noun-ending phrase, declarative statement, colloquial twist, question, or person+brand.'
+      : papVoice.EDITORIAL_CAPTION_HOOK,
     'Also write "moodTag": ONE Korean hashtag word (no #) Korean fashion fans would search for this mood/genre, e.g. "사이버펑크", "올드머니룩", "아방가르드".',
     'Output ONLY a JSON object: {"kr": "<korean>", "en": "<english>", "it": "<italian>", "hook": "<korean one-liner>", "moodTag": "<korean tag word>"}. No prose, no markdown fences.',
   ].join('\n');
