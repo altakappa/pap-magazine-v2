@@ -301,7 +301,8 @@ const SHEETS = {
         { f: 'sub', font: 'plexRegular', fb: 'pretendardRegular', px: 22, lead: 45, align: 'center', x: 539.5, w: 980, n: 1, fit: true, gap: 35.5 },
       ] }],
     },
-    /* (패션위크) 전체.psd — '내용'. 사진 위 글(가운데 · 왼쪽 위). 영문 크게 + 국문 작게. */
+    /* (패션위크) 전체.psd — '내용'. 사진 위 글(가운데 · 왼쪽 위). 영문 크게 + 국문 작게.
+       가운데 자리의 두 블록은 PSD 에서 가운데가 서로 다르다(영문 535.5 · 국문 544) — 잰 그대로 둔다. */
     fwText: {
       label: '사진 위 글', short: '사진글', group: '패션위크 전체', H0: 1350, choice: 'pos',
       fields: [
@@ -313,8 +314,8 @@ const SHEETS = {
         center: {
           shades: [{ pin: 'mid', pts: [[295, 0], [353, 0.02], [406, 0.048], [593, 0.189], [626, 0.205], [669, 0.214], [704, 0.209], [756, 0.185], [943, 0.046], [1000, 0.017], [1054, 0]] }],
           stacks: [{ pin: 'mid', hold: 'en', y: 563.5, shadow: { op: 0.44, dy: 4, sigma: 2 }, items: [
-            { f: 'en', font: 'interMedium', fb: 'pretendardMedium', px: 48, lead: 58, tr: -40, align: 'center', x: 540, w: 911.5, n: 4 },
-            { f: 'ko', font: 'pretendardRegular', px: 28, lead: 40, align: 'center', x: 540, w: 896.4, n: 4, gap: 103.5 },
+            { f: 'en', font: 'interMedium', fb: 'pretendardMedium', px: 48, lead: 58, tr: -40, align: 'center', x: 535.5, w: 911.5, n: 4 },
+            { f: 'ko', font: 'pretendardRegular', px: 28, lead: 40, align: 'center', x: 544, w: 896.4, n: 4, gap: 103.5 },
           ] }],
         },
         left: {
