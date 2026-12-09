@@ -361,7 +361,8 @@ function scrimOn(it){ return !!opts.logoEnabled || titleOn(it); }
 function endDef(){ return pageDefs().filter(function(p){ return !p.photo; })[0] || null; }
 function hasEnd(){ return picked.some(function(p){ return p.noPhoto; }); }
 function newPage(i){
-  return { tpl: i===0 ? 'cover' : 'photo', text:{}, adj: defAdj(), ov:null, ovSig:'', ovKey:'', noPhoto:false };
+  return { tpl: i===0 ? 'cover' : 'photo', text:{}, adj: defAdj(), ov:null, ovSig:'', ovKey:'', noPhoto:false,
+           auto:{}, trT:{}, trLast:{}, trSeq:{} };       // 속지 칸의 자동 번역 상태
 }
 /* 브랜드를 바꾸면 그 브랜드에 없는 틀은 기본으로 되돌리고, 마지막 장이 없는 브랜드면 뺀다. */
 function normalizePages(){
@@ -407,8 +408,13 @@ function drawPage(){
         else ta.style.minHeight = (f.rows >= 4 ? 124 : (f.rows <= 1 ? 48 : 62)) + 'px';
         ta.placeholder = f.placeholder || '';
         ta.value = vals[f.key] || '';
+        ta.id = 'pf_' + f.key;
         ta.addEventListener('input', function(){
           vals[f.key] = ta.value;
+          /* 번역으로 채우는 칸을 사람이 고치면 더는 덮어쓰지 않는다. 비우면 다시 채운다. */
+          if(f.from) it.auto[it.tpl + ':' + f.key] = !ta.value.trim();
+          /* 이 칸을 번역해 채우는 칸이 있으면 번역을 청한다. */
+          def.fields.forEach(function(g){ if(g.from === f.key) schedulePageTranslate(it, g); });
           invalidate(); schedulePagePreview();
         });
         wrap.appendChild(ta);
@@ -424,7 +430,48 @@ function drawPage(){
     ? (it.tpl === 'cover' ? '로고와 제목이 들어가는 장이에요. 제목은 아래 ‘글자’에서 적어요.'
                           : '로고와 그라디언트만 얹어요. 제목은 들어가지 않아요. 로고를 끄면 아무것도 얹지 않아요.')
     : (!def.photo ? '사진 없이 들어가는 마지막 장이에요.'
-                  : '줄바꿈을 직접 넣으면 그대로 지켜요. 넘치면 마지막 줄을 …로 줄여요.');
+                  : '줄바꿈을 직접 넣으면 그대로 지켜요. 넘치면 마지막 줄을 …로 줄여요.'
+                    + (def.fields.some(function(f){ return !!f.from; }) ? ' 국문을 적으면 영문은 번역해 넣어요 — 고치면 고친 대로 둬요.' : ''));
+}
+
+/* 속지 칸의 자동 번역 (2026-12-09). 도메니코: "한글로 쓰면 전부 자동으로 영어로 번역해줘".
+   틀의 칸 표(서버 pageTemplates)에서 from 이 적힌 칸은 그 칸(국문)을 번역해 채운다.
+   규칙은 표지 제목과 같다: 타자를 멈추면 한 번, 사람이 고친 칸은 건드리지 않고, 비우면 다시 채운다.
+   상태는 장마다 · 틀마다 따로 든다 — 장을 옮겨 다녀도 섞이지 않는다. */
+function pageAuto(it, f){
+  var v = it.auto[it.tpl + ':' + f.key];
+  return v === undefined ? !String((it.text[it.tpl] || {})[f.key] || '').trim() : v;
+}
+function schedulePageTranslate(it, f){
+  var k = it.tpl + ':' + f.key;
+  if(it.trT[k]) clearTimeout(it.trT[k]);
+  if(!pageAuto(it, f)) return;
+  it.trT[k] = setTimeout(function(){ fetchPageTranslate(it, f, it.tpl); }, 900);
+}
+async function fetchPageTranslate(it, f, tpl){
+  var k = tpl + ':' + f.key, vals = it.text[tpl] || {};
+  if(it.tpl !== tpl || !pageAuto(it, f)) return;
+  var src = String(vals[f.from] || '').trim();
+  if(!src){ if(vals[f.key]) setPageField(it, tpl, f, ''); it.trLast[k] = ''; return; }
+  if(src === it.trLast[k]) return;
+  var my = it.trSeq[k] = (it.trSeq[k] || 0) + 1;
+  try {
+    var r = await fetch('/api/admin/studio/translate', { method:'POST', headers:headers(),
+      body: JSON.stringify({ text: src, multiline: !!f.multiline }) });
+    var j = await r.json();
+    if(my !== it.trSeq[k] || it.tpl !== tpl || !pageAuto(it, f) || !r.ok || !j.en) return;   // 늦은 답 · 그새 고친 경우
+    it.trLast[k] = src;
+    setPageField(it, tpl, f, j.en);
+  } catch(e){ /* 번역 실패는 조용히 — 그 칸은 직접 적을 수 있다 */ }
+}
+function setPageField(it, tpl, f, v){
+  it.text[tpl][f.key] = v;
+  it.auto[tpl + ':' + f.key] = true;
+  if(picked[active] === it && it.tpl === tpl){
+    var el = $('pf_' + f.key);
+    if(el) el.value = v;
+    invalidate(); schedulePagePreview();
+  } else { it.ovKey = ''; invalidate(); }
 }
 
 /* 속지 미리보기 — 사진은 화면이 그리고, 그 위의 막 · 상자 · 글자는 **서버가** 그려 준다

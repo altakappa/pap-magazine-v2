@@ -42,7 +42,7 @@ const TEMPLATES = {
       fields: [
         { key: 'title', label: '영문 제목 · 2줄까지', rows: 2, placeholder: 'What to look forward to in\nParis this week' },
         { key: 'body', label: '본문', rows: 6, placeholder: '본문을 적어 주세요' },
-        { key: 'sub', label: '영문 본문 (없어도 됨)', rows: 4, placeholder: 'English text' },
+        { key: 'sub', label: '영문 본문 (없어도 됨)', rows: 4, placeholder: 'English text', from: 'body', multiline: true },
       ],
     },
     /* (아카이브) 썸네일.psd — 가운데 정렬 제목, 고른 말 뒤에 빨간 상자. '국문 크게' 쪽만 넣었다
@@ -51,7 +51,9 @@ const TEMPLATES = {
       label: '아카이브', short: '아카이브', photo: true, logo: 'pap',
       fields: [
         { key: 'ko', label: '큰 제목 · 2줄까지', rows: 2, placeholder: '눌러 담은\n사랑의 기록' },
-        { key: 'en', label: '영문 한 줄 (대문자로 나가요)', rows: 1, placeholder: 'Love, Pressed and Kept' },
+        /* from: 이 칸은 저 칸(국문)을 번역해 채운다 — 화면이 타자를 멈추면 번역을 청한다.
+           도메니코 2026-12-09: "한글로 쓰면 전부 자동으로 영어로 번역해줘". */
+        { key: 'en', label: '영문 한 줄 (대문자로 나가요)', rows: 1, placeholder: 'Love, Pressed and Kept', from: 'ko' },
         { key: 'hi', label: '빨간 상자를 깔 말 · 쉼표로 여러 개', rows: 1, type: 'line', placeholder: '눌러 담은, 사랑의' },
         { key: 'pos', label: '자리', rows: 1, type: 'choice', options: [{ key: 'top', label: '위' }, { key: 'center', label: '가운데' }, { key: 'bottom', label: '아래' }] },
       ],

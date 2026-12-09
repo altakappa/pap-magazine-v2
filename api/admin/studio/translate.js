@@ -17,6 +17,7 @@ const { handleCors } = require('../../_lib/cors');
 const { translateInline } = require('../../_lib/translate');
 
 const MAX_CHARS = 300;          // 제목 칸 상한(brandLayout.resolveText)과 같다
+const MAX_BODY = 1200;          // 속지 본문 상한(pageTemplates.clean)과 같다
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 
 module.exports = async function handler(req, res) {
@@ -32,14 +33,22 @@ module.exports = async function handler(req, res) {
   }
 
   /* 줄바꿈은 국문의 것이다 — 영문은 서버가 제 폭에 맞춰 다시 나눈다. 한 줄로 이어 보낸다. */
-  const text = String(body.text == null ? '' : body.text).replace(/\s+/g, ' ').trim().slice(0, MAX_CHARS);
+  /* multiline: 속지 본문 — 문단 나눔(줄바꿈)은 글의 것이라 지킨다. 줄 안의 공백만 정리한다. */
+  const multi = body.multiline === true;
+  const squash = (v) => (multi
+    ? String(v).replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim()
+    : String(v).replace(/\s+/g, ' ').trim());
+  const LIMIT = multi ? MAX_BODY : MAX_CHARS;
+  const text = squash(body.text == null ? '' : body.text).slice(0, LIMIT);
   if (!text) return res.status(200).json({ en: '' });
   if (!HANGUL.test(text)) return res.status(200).json({ en: text });      // 이미 영문이면 그대로
 
   try {
-    const out = String(await translateInline(text, 'en') || '').replace(/\s+/g, ' ').trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '');
+    const raw = squash(await translateInline(text, 'en') || '');
+    /* 제목은 번역기가 따옴표로 싸서 주기도 한다 — 벗긴다. 본문은 따옴표로 시작하는 글일 수 있어 두고 본다. */
+    const out = multi ? raw : raw.replace(/^["'“”‘’]+|["'“”‘’]+$/g, '');
     if (!out || HANGUL.test(out)) return res.status(200).json({ en: '', failed: true });
-    return res.status(200).json({ en: out.slice(0, MAX_CHARS) });
+    return res.status(200).json({ en: out.slice(0, LIMIT) });
   } catch (err) {
     console.error('[studio/translate] error:', err && err.message);
     return res.status(200).json({ en: '', failed: true });

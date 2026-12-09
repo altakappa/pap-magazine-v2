@@ -1569,6 +1569,43 @@ console.log('\n[25] PAP 아카이브 — 고른 말 뒤에 빨간 상자');
     && /top: Math\.round\(H - lh - H \* ARCHIVE\.logoPad \/ 100\)/.test(R('api/_lib/pageTemplates.js')));
 }
 
+console.log('\n[26] 속지에서도 국문을 적으면 영문을 번역해 넣는다');
+{
+  /* 도메니코 2026-12-09: "한글로 쓰면 전부 자동으로 영어로 번역해줘". 표지 제목([24])에 이어 속지의
+     국문·영문 짝 칸 전부에. 짝은 틀의 칸 표에 from 으로 적는다 — 화면에 다시 적지 않는다. */
+  const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
+  const pairs = PT.listTemplates('pap').map((x) => x.fields.filter((f) => f.from).map((f) => x.key + '.' + f.key + '<' + f.from).join(',')).filter(Boolean).join(' ');
+  t('짝: 긴 글 본문→영문 본문 · 아카이브 큰 제목→영문 한 줄', pairs === 'long.sub<body archive.en<ko', pairs);
+  t('짝의 국문 칸이 실제로 있다', PT.listTemplates('pap').every((x) => x.fields.filter((f) => f.from).every((f) => x.fields.some((g) => g.key === f.from))));
+  t('본문은 여러 줄로 번역한다', PT.listTemplates('pap').filter((x) => x.key === 'long')[0].fields.filter((f) => f.key === 'sub')[0].multiline === true);
+
+  const old = {}, stub = (rel, ex) => { const p = require.resolve(path.join(ROOT, rel)); if (!(p in old)) old[p] = require.cache[p]; require.cache[p] = { id: p, filename: p, loaded: true, exports: ex }; };
+  let got = '', reply = '';
+  stub('api/_lib/translate.js', { translateInline: async (s) => { got = s; return reply; } });
+  stub('api/_lib/auth.js', { requireAdmin: async () => ({ id: 'a' }) });
+  stub('api/_lib/cors.js', { handleCors: () => false });
+  const hp = require.resolve(path.join(ROOT, 'api/admin/studio/translate.js')); old[hp] = require.cache[hp]; delete require.cache[hp];
+  const h = require(hp);
+  const call = async (body) => { const res = { code: 0, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } }; await h({ method: 'POST', headers: {}, body }, res); return res; };
+  reply = 'First paragraph.\n\n"Quoted" second.';
+  let r = await call({ text: '첫 문단입니다.  \r\n\r\n\r\n\r\n둘째   문단입니다.', multiline: true });
+  t('본문: 문단 나눔을 지켜 보낸다 (공백만 정리)', got === '첫 문단입니다.\n\n둘째 문단입니다.', JSON.stringify(got));
+  t('본문: 돌아온 문단 나눔과 따옴표를 그대로 둔다', r.body.en === reply, JSON.stringify(r.body));
+  reply = 'x'.repeat(2000); r = await call({ text: '가'.repeat(2000), multiline: true });
+  t('본문 상한은 속지 본문과 같다 (1200자)', got.length === 1200 && r.body.en.length === 1200, got.length + ' / ' + r.body.en.length);
+  r = await call({ text: '가'.repeat(2000) });
+  t('제목 상한은 그대로다 (300자)', got.length === 300);
+  delete require.cache[hp];
+  Object.keys(old).forEach((p) => { if (old[p]) require.cache[p] = old[p]; else delete require.cache[p]; });
+
+  t('화면: 국문 칸을 적으면 짝 칸의 번역을 청한다', /def\.fields\.forEach\(function\(g\)\{ if\(g\.from === f\.key\) schedulePageTranslate\(it, g\); \}\);/.test(UI));
+  t('화면: 사람이 고친 칸은 덮어쓰지 않고, 비우면 다시 채운다', /if\(f\.from\) it\.auto\[it\.tpl \+ ':' \+ f\.key\] = !ta\.value\.trim\(\);/.test(UI)
+    && /if\(my !== it\.trSeq\[k\] \|\| it\.tpl !== tpl \|\| !pageAuto\(it, f\) \|\| !r\.ok \|\| !j\.en\) return;/.test(UI));
+  t('화면: 이미 적혀 있는 영문은 처음부터 건드리지 않는다', /return v === undefined \? !String\(\(it\.text\[it\.tpl\] \|\| \{\}\)\[f\.key\] \|\| ''\)\.trim\(\) : v;/.test(UI));
+  t('화면: 번역 상태는 장마다 따로 든다', /auto:\{\}, trT:\{\}, trLast:\{\}, trSeq:\{\}/.test(UI));
+  t('화면: 본문은 여러 줄로 청한다', /body: JSON\.stringify\(\{ text: src, multiline: !!f\.multiline \}\)/.test(UI));
+}
+
   console.log('\npassed: ' + pass + '   failed: ' + fail);
   if (fail) { console.log('❌ insta-studio tests FAILED'); process.exit(1); }
   console.log('✅ insta-studio tests passed');
