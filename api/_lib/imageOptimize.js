@@ -14,12 +14,17 @@ function getOptimizedUrl(originalUrl, opts) {
   var format = opts.format || 'webp';
 
   // Supabase Storage supports image transforms via URL params
-  // Format: /storage/v1/render/image/public/{bucket}/{path}?width=X&quality=Y&format=Z
+  // Format: /storage/v1/render/image/public/{bucket}/{path}?width=X&quality=Y&format=Z&resize=contain
+  //
+  // ★ resize=contain 필수 (2026-12-09 도메니코 "커버이미지가 오류같아").
+  //   Supabase 기본값은 resize=cover 인데, 너비만 주면 높이를 원본 그대로 두고
+  //   너비만 잘라낸다. 3533×5299 원본에 width=1600 → 1600×5299 짜리 가운데 띠.
+  //   contain 은 비율을 지켜 1600×2400 으로 줄인다 (실측).
   if (originalUrl && originalUrl.includes('/storage/v1/object/public/')) {
     return originalUrl.replace(
       '/storage/v1/object/public/',
       '/storage/v1/render/image/public/'
-    ) + '?width=' + width + '&quality=' + quality + '&format=' + format;
+    ) + '?width=' + width + '&quality=' + quality + '&format=' + format + '&resize=contain';
   }
   return originalUrl; // Return as-is if not a Supabase storage URL
 }
