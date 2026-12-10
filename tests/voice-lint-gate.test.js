@@ -86,6 +86,29 @@ t('auditKoreanBody 호출부가 5개 파일에 있다', callers === 5, '실제 '
 t('lintKoreanBody 는 auditKoreanBody 를 통해서만 불린다',
   /function auditKoreanBody[\s\S]{0,400}lintKoreanBody\(text, opts\)/.test(voice));
 
+
+/* 2026-12-10 — 외부 팁 '휴머나이저' 검수에서 채용한 대비 구문 규칙.
+   실측: 자동 기사 653건 중 100건(15%) vs 사람이 쓴 캡션 651건 중 8건(1%). */
+console.log('\n[대비 구문] "단순한 X가 아니라 Y"');
+const lintPlain = (x) => papVoice.lintKoreanBody(x, { style: 'plain', structure: false });
+t('"단순한 X가 아니라 Y" 를 잡는다',
+  lintPlain('금속 디테일은 단순한 장식이 아니라 핵심 문법이다.').some((i) => /대비 구문/.test(i)));
+t('"단순한 X를 넘어 Y" 를 잡는다',
+  lintPlain('이 기록은 단순한 착용샷을 넘어 편집된 이미지가 된다.').some((i) => /대비 구문/.test(i)));
+t('"단순히 X가 아닌 Y" 를 잡는다',
+  lintPlain('단순히 속도를 겨루는 경기가 아닌 하나의 현상이 되었다.').some((i) => /대비 구문/.test(i)));
+t('뒤집지 않는 "단순한" 은 잡지 않는다',
+  !lintPlain('단순한 디자인이 눈에 띈다.').some((i) => /대비 구문/.test(i)));
+t('문장이 갈리면 잡지 않는다 (마침표를 넘지 않는다)',
+  !lintPlain('단순한 실루엣이다. 장식이 아니라 소재로 승부한다.').some((i) => /대비 구문/.test(i)));
+t('기사 프롬프트(ARTICLE_VOICE)에 금지 줄과 자가검증 줄이 둘 다 있다',
+  papVoice.ARTICLE_VOICE.includes('대비 구문 금지') && papVoice.ARTICLE_VOICE.includes('대비 구문이 있다'));
+t('짧은 기사 프롬프트(SHORT_ARTICLE_VOICE)에도 있다',
+  papVoice.SHORT_ARTICLE_VOICE.includes('대비 구문 금지'));
+t('검수는 여전히 통과형이다 (대비 구문이 있어도 글을 바꾸지 않는다)',
+  papVoice.auditKoreanBody('단순한 장식이 아니라 도구다.', { style: 'plain', structure: false, where: 'test' })
+    === '단순한 장식이 아니라 도구다.');
+
 console.log(`\npassed: ${pass}   failed: ${fail}`);
 if (fail) { console.log('❌ voice-lint-gate tests FAILED'); process.exit(1); }
 console.log('✅ voice-lint-gate tests passed');
