@@ -25,6 +25,40 @@
 
 <!-- ADMIN GATE — admin.html 과 같은 수법. 토큰의 role 을 /api/auth/me 로 확인하고
      비관리자는 화면을 보기 전에 돌려보낸다. 실제 보안 경계는 서버의 requireAdmin 이다. -->
+<!-- 여는 화면 (2026-12-10). 도메니코: "앱을키면 바로 설정항목으로 들어가지 않고 검정배경에 pap로고가 떴다가
+     2-3초후에 설정항목으로 들어가면 좋겠어. 넷플릭스 처음 켤때를 참고해줘".
+     검은 바탕에 로고가 떠오르고, 잠깐 머물다, 앞으로 다가오며 사라진다(2.6초). 그 뒤에 화면이 나온다.
+     앱을 켤 때 한 번만 — 새로고침 단추를 누를 때마다 기다리게 하지 않는다(sessionStorage).
+     아래 스크립트가 그리기 전에 판단해야 깜박이지 않는다. 그림은 우리 로고 파일이고, 움직임은 CSS 뿐이다. -->
+<link rel="preload" as="image" href="/pap-logo-white.png">
+<script>
+(function(){
+  try {
+    if(sessionStorage.getItem('pap-edit-splash')) document.documentElement.className += ' nosplash';
+    else sessionStorage.setItem('pap-edit-splash', '1');
+  } catch(_){}
+})();
+</script>
+<style id="splash-css">
+/* 문지기(gate-cover)가 body 를 감춰 두는 동안에도 보여야 한다 — visibility 를 직접 켠다. */
+#splash{position:fixed;inset:0;z-index:100;background:#000;display:flex;align-items:center;justify-content:center;
+        visibility:visible;animation:splashOut .4s ease-out 2.45s forwards}
+#splash img{width:62vw;max-width:300px;height:auto;opacity:0;will-change:transform,opacity;
+            animation:splashLogo 2.6s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes splashLogo{
+  0%{opacity:0;transform:scale(.86);filter:drop-shadow(0 0 0 rgba(255,255,255,0))}
+  20%{opacity:1;transform:scale(1);filter:drop-shadow(0 0 18px rgba(255,255,255,.28))}
+  72%{opacity:1;transform:scale(1.06);filter:drop-shadow(0 0 6px rgba(255,255,255,.12))}
+  100%{opacity:0;transform:scale(2.6);filter:drop-shadow(0 0 0 rgba(255,255,255,0))}
+}
+@keyframes splashOut{to{opacity:0;visibility:hidden}}
+html.nosplash #splash{display:none}
+/* 움직임을 줄이라는 설정이면 다가오지 않고 그냥 떴다 사라진다. */
+@media (prefers-reduced-motion: reduce){
+  #splash img{animation:splashFade 2.6s ease forwards}
+  @keyframes splashFade{0%{opacity:0}20%{opacity:1}80%{opacity:1}100%{opacity:0}}
+}
+</style>
 <style id="gate-cover">html,body{background:#000!important}body{visibility:hidden!important}body.ok{visibility:visible!important}</style>
 <script>
 (function(){
@@ -168,6 +202,14 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><img src="/pap-logo-white.png" alt=""></div>
+<script>
+/* 여는 화면은 끝나면 치운다(남겨 두면 보이지 않는 판이 화면을 덮고 있게 된다). */
+(function(){ var el = document.getElementById('splash'); if(!el) return;
+  var done = function(){ if(el.parentNode) el.parentNode.removeChild(el); };
+  if(/(^|\s)nosplash(\s|$)/.test(document.documentElement.className)) done(); else setTimeout(done, 2950);
+})();
+</script>
 
 <header>
   <h1>PAP EDIT</h1>

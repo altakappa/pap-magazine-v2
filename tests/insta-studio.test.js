@@ -2050,6 +2050,29 @@ console.log('\n[30] 분할 배치 — 한 장에 사진 두 장');
   }
 }
 
+console.log('\n[31] 여는 화면 — 검은 바탕에 PAP 로고, 2~3초 뒤 설정 화면');
+{
+  /* 도메니코 2026-12-10: "앱을키면 바로 설정항목으로 들어가지 않고 검정배경에 pap로고가 떴다가 2-3초후에
+     설정항목으로 들어가면 좋겠어. 넷플릭스 처음 켤때를 참고해줘". */
+  const css = (UI.match(/<style id="splash-css">([\s\S]*?)<\/style>/) || [])[1] || '';
+  t('body 맨 앞에 여는 화면이 있다 — 그림은 우리 로고 파일', /<body>\s*<div id="splash" aria-hidden="true"><img src="\/pap-logo-white\.png" alt=""><\/div>/.test(UI)
+    && fs.existsSync(path.join(ROOT, 'frontend/pap-logo-white.png')));
+  t('검은 바탕 · 화면 전체 · 다른 것보다 위', /#splash\{position:fixed;inset:0;z-index:100;background:#000;/.test(css));
+  t('문지기가 body 를 감춰 둔 동안에도 보인다', /#splash\{[^}]*visibility:visible;/.test(css) && /body\{visibility:hidden!important\}/.test(UI));
+  {
+    const logo = Number((css.match(/animation:splashLogo ([\d.]+)s/) || [])[1]), out = (css.match(/animation:splashOut ([\d.]+)s ease-out ([\d.]+)s forwards/) || []).slice(1).map(Number);
+    const gone = Number((UI.match(/else setTimeout\(done, (\d+)\);/) || [])[1]);
+    t('2~3초: 로고 ' + logo + '초 · 판은 ' + (out[0] + out[1]).toFixed(2) + '초에 사라지고 ' + gone + 'ms 에 치운다', logo >= 2 && logo <= 3 && out.length === 2 && out[0] + out[1] >= 2 && out[0] + out[1] <= 3 && gone >= (out[0] + out[1]) * 1000 && gone <= 3200);
+  }
+  t('떠오르고 → 머물고 → 다가오며 사라진다', /0%\{opacity:0;transform:scale\(\.86\)/.test(css) && /20%\{opacity:1;transform:scale\(1\)/.test(css) && /100%\{opacity:0;transform:scale\(2\.6\)/.test(css));
+  t('끝나면 판이 눌림을 막지 않는다 (감추고, 치운다)', /@keyframes splashOut\{to\{opacity:0;visibility:hidden\}\}/.test(css) && /var done = function\(\)\{ if\(el\.parentNode\) el\.parentNode\.removeChild\(el\); \};/.test(UI));
+  t('앱을 켤 때 한 번만 — 새로고침에는 다시 띄우지 않는다', /if\(sessionStorage\.getItem\('pap-edit-splash'\)\) document\.documentElement\.className \+= ' nosplash';\s*else sessionStorage\.setItem\('pap-edit-splash', '1'\);/.test(UI)
+    && /html\.nosplash #splash\{display:none\}/.test(css));
+  t('그리기 전에 판단한다 (머리에서) — 깜박이지 않게', UI.indexOf("sessionStorage.getItem('pap-edit-splash')") < UI.indexOf('<body>') && UI.indexOf("sessionStorage.getItem('pap-edit-splash')") > 0);
+  t('움직임 줄이기 설정을 따른다', /@media \(prefers-reduced-motion: reduce\)\{\s*#splash img\{animation:splashFade/.test(css));
+  t('바깥 자원을 부르지 않는다 (우리 파일 · CSS 뿐)', !/https?:\/\//.test(css) && /<link rel="preload" as="image" href="\/pap-logo-white\.png">/.test(UI));
+}
+
   console.log('\npassed: ' + pass + '   failed: ' + fail);
   if (fail) { console.log('❌ insta-studio tests FAILED'); process.exit(1); }
   console.log('✅ insta-studio tests passed');
