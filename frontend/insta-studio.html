@@ -151,6 +151,7 @@ section{margin:0 0 22px}
 .btn.ghost{background:transparent}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.wide{width:100%}
+.btn.bare{display:flex;margin:10px auto 0;min-height:40px;font-size:13px;color:#b9b9c2}
 
 /* 미리보기 */
 .stage{position:relative;margin:0 auto;background:#000;border-radius:12px;overflow:hidden;
@@ -289,6 +290,7 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
     <div class="drop" id="drop">
       <p id="dropMsg">사진 · 영상을 합쳐 10개까지</p>
       <button class="btn" id="btnPick" type="button">파일 고르기</button>
+      <button class="btn ghost bare" id="btnBare" type="button">사진 없이 글자만 · 투명 PNG</button>
       <input type="file" id="file" accept="image/*,video/mp4,video/quicktime" multiple hidden>
       <input type="file" id="fileCover" accept="image/*" hidden>
       <input type="file" id="fileExtra" accept="image/*" hidden>
@@ -456,7 +458,12 @@ function extraData(ex){
 }
 function defAdj(){ var d = brand().defaults; return { imgScale:d.imgScale, offsetX:d.offsetX, offsetY:d.offsetY }; }
 function adjOf(it){ return (it && it.adj) || defAdj(); }
+/* 사진 없이 글자만(bare) — 사진만 뺀 전부(어두운 막 · 글자 · 로고)를 투명 PNG 로 굽는 장(2026-12-10. 도메니코:
+   "섬네일 사진없이 글자만 써서 png로 만들수 있게도 해줘"). 사진이 있어야 그려지는 틀과 '사진만' 은 고를 수 없다. */
+function bareOk(k){ if(k === 'cover') return true; var d = pageDef(k); return !!(d && d.photo && !d.needsPhoto); }
+function bareMode(){ return !!(picked[0] && picked[0].bare); }
 function kindsFor(it){
+  if(it.bare) return [BASE_KINDS[0]].concat(pageDefs().filter(function(p){ return p.photo && !p.needsPhoto; }));
   if(it.noPhoto) return pageDefs().filter(function(p){ return !p.photo; });
   /* 영상 장은 표지(제목 있음)와 영상만(제목 없음) 둘뿐이다 — 속지 틀은 사진 위에 얹는 것이다. */
   if(it.kind === 'video') return [BASE_KINDS[0], { key:'photo', label:'영상만', short:'영상' }];
@@ -522,6 +529,7 @@ function normalizePages(){
   picked.forEach(function(p, i){
     var d = pageDef(p.tpl);
     if(!p.noPhoto && p.tpl !== 'cover' && p.tpl !== 'photo' && !(d && d.photo)) p.tpl = (i===0 || p.reelCover) ? 'cover' : 'photo';
+    if(p.bare && !bareOk(p.tpl)) p.tpl = 'cover';
     p.ov = null; p.ovSig = ''; p.ovKey = '';
   });
   if(active >= picked.length) active = Math.max(0, picked.length - 1);
@@ -542,6 +550,7 @@ function firstPage(){
 function pickStart(k){
   var d = thumbDefs().filter(function(x){ return x.key === k; })[0];
   if(!d) return;
+  if(bareMode() && !bareOk(k)){ say('이 틀은 사진이 있어야 그려져요 — 글자만 PNG 는 다른 틀로 만들어 주세요.', 'bad'); return; }
   startTpl = k; startOpen = false;
   /* 세로(9:16)로 잰 틀은 판형도 같이 옮긴다 — 아직 아무것도 안 골랐을 때만. */
   if(d.aspect && !picked.length && CFG.aspects.some(function(a){ return a.key === d.aspect; })) aspect = d.aspect;
@@ -1278,6 +1287,11 @@ function paint(){
   var cv = $('cv'), g = cv.getContext('2d');
   cv.width = W; cv.height = H;
   g.clearRect(0,0,W,H);
+  if(it.bare){
+    /* 투명한 자리 표시 — 어두운 체크무늬(결과물에는 없다). */
+    var q = Math.max(8, Math.round(W / 24));
+    for(var cy=0; cy<H; cy+=q) for(var cx=0; cx<W; cx+=q){ g.fillStyle = (((cx/q)+(cy/q)) % 2) ? '#3b3b44' : '#4a4a55'; g.fillRect(cx, cy, q, q); }
+  }
   if(it.img){
     var L = layout(it.w, it.h, W, H, adjOf(it));
     g.drawImage(it.img, L.dx, L.dy, L.dw, L.dh);
@@ -1343,7 +1357,7 @@ function drawThumbs(){
   });
   /* 마지막 장 — 사진 없이 들어가는 장이라 고른 사진 뒤에 따로 붙인다(있는 브랜드만). */
   var ed = endDef();
-  if(media === 'image' && ed && (!ed.once || !hasEnd()) && picked.length && picked.length < 10){
+  if(media === 'image' && ed && (!ed.once || !hasEnd()) && picked.length && picked.length < 10 && !bareMode()){
     var add = document.createElement('button');
     add.type = 'button'; add.className = 'add'; add.id = 'btnAddEnd';
     add.innerHTML = '+<br>' + (ed.once ? ed.label : '글만 있는 장');
@@ -1380,11 +1394,13 @@ function syncAll(){
 function updateBar(){
   $('btnMake').disabled = picked.length === 0;
   var canPub = brand().canPublish && CFG.igConfigured;
-  $('btnPub').classList.toggle('hide', !rendered || !canPub);
+  /* 사진 없이 구운 투명 PNG 는 게시하지 않는다 — 얹어 쓰려고 만든 그림이다(서버 publish.js 도 막는다). */
+  var hasPng = !!rendered && rendered.items.some(function(x){ return !!(x && x.bare); });
+  $('btnPub').classList.toggle('hide', !rendered || !canPub || hasPng);
   $('btnDown').classList.toggle('hide', !rendered);
   $('btnMake').classList.toggle('hide', !!rendered);
   $('acct').textContent = brand().igAccount + (CFG.igConfigured ? '' : ' · 게시 미연결');
-  if(rendered && !brand().canPublish){
+  if(rendered && !brand().canPublish && !hasPng){
     say(brand().label + ' 계정은 게시 연결이 없어요. 내려받아 인스타 앱에서 올려 주세요.', 'good');
   }
 }
@@ -1428,6 +1444,19 @@ $('file').addEventListener('change', function(){
   });
 });
 
+/* 사진 없이 글자만 — 파일을 고르는 대신 누른다. 한 장짜리다(묶음에 섞지 않는다). 먼저 고른 썸네일 틀로 시작한다. */
+$('btnBare').addEventListener('click', function(){
+  say('');
+  picked.forEach(function(p){ if(p.url){ try { URL.revokeObjectURL(p.url); } catch(_){} } });
+  picked = []; active = 0; rendered = null; frameSeq++; media = 'image';
+  var it = newPage(0);
+  it.bare = true; it.file = null; it.kind = 'image'; it.url = ''; it.img = null; it.w = 0; it.h = 0; it.dur = 0; it.path = '';
+  it.tpl = (startTpl && bareOk(startTpl)) ? startTpl : 'cover';
+  picked[0] = it;
+  if(startTpl && !bareOk(startTpl)) say('고른 썸네일 틀은 사진이 있어야 그려져서, 기본 썸네일로 시작해요. 아래에서 다른 틀로 바꿀 수 있어요.', '');
+  afterPick();
+});
+
 function afterPick(){
   $('secPreview').classList.remove('hide');
   $('secCtl').classList.remove('hide');
@@ -1435,7 +1464,7 @@ function afterPick(){
   drawTextFields();
   var nImg = picked.filter(function(p){ return p.kind === 'image' && !p.noPhoto; }).length;
   var vidsNow = picked.filter(function(p){ return p.kind === 'video'; });
-  $('dropMsg').textContent = isReel()
+  $('dropMsg').textContent = bareMode() ? '사진 없이 · 글자만 (투명 PNG)' : isReel()
     ? '영상 1편 · ' + (picked[0].dur ? Math.round(picked[0].dur)+'초' : '길이 확인 중')
     : [nImg ? '사진 ' + nImg + '장' : '', vidsNow.length ? '영상 ' + vidsNow.length + '편' : ''].filter(Boolean).join(' · ') + ' 선택';
 
@@ -1576,6 +1605,7 @@ function renderBody(kind, idxs){
     items: idxs.map(function(i){
       var p = picked[i];
       if(p.noPhoto) return { template: p.tpl, text: p.text[p.tpl] || {} };
+      if(p.bare) return { template: p.tpl, text: p.text[p.tpl] || {}, bare: true };
       var o = { path: p.path, template: p.tpl, text: p.text[p.tpl] || {}, adj: p.adj };
       photoFields(p).forEach(function(f){ var e = extraOf(p, f.key); if(e && e.path){ if(!o.photos) o.photos = {}; o.photos[f.key] = e.path; } });
       return o;
@@ -1638,7 +1668,7 @@ $('btnMake').addEventListener('click', async function(){
     if(!res.ok) throw new Error(res.j.message || '만들기에 실패했어요');
     /* media: 'video' 릴스 한 편 · 'mixed' 영상이 섞인 묶음 · 'image' 사진만 */
     rendered = { items: res.j.items, cover: res.j.cover || null, media: isReel() ? 'video' : (hasVideo() ? 'mixed' : 'image'), files: null, fetching: null };
-    say('준비됐어요 — 내려받거나 바로 게시할 수 있어요.', 'good');
+    say(bareMode() ? '준비됐어요 — 투명 PNG 로 내려받을 수 있어요. (인스타에는 바로 올릴 수 없는 그림이에요)' : '준비됐어요 — 내려받거나 바로 게시할 수 있어요.', 'good');
     /* 결과물을 미리 받아 둔다 — 아이폰의 공유 창은 **누른 바로 그 순간**에만
        열 수 있어서, 누른 뒤에 받기 시작하면 사파리가 막는다. */
     prefetchOutputs().catch(function(){});

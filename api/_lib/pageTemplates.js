@@ -592,4 +592,21 @@ async function renderOverlay(p) {
   return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer();
 }
 
-module.exports = { TEMPLATES, getTemplate, listTemplates, renderPage, renderPageFile, renderOverlay, LONG, SHORT, ARCHIVE, CARD, BOX, LABEL, PEP_LOGO };
+/**
+ * 사진 없이 — **사진만 뺀 전부**(어두운 막 · 띠 · 상자 · 글자 · 로고)를 결과물 크기의 투명 PNG 로.
+ * 도메니코 2026-12-10: "섬네일 사진없이 글자만 써서 png로 만들수 있게도 해줘" (바탕 = 투명, 넣을 것 = 사진만 뺀 전부).
+ * 다른 편집 앱에서 영상 · 사진 위에 그대로 얹어 쓰는 그림이다. 인스타에는 올리지 않는다(투명 PNG 는 받지 않는다).
+ * 사진이 있어야 그려지는 틀(유리 상자 · 사진 색에 맞추는 상자 · 분할)은 만들 수 없다.
+ */
+async function renderBareFile(p) {
+  const tpl = getTemplate(p.brand, p.template);
+  if (!tpl) throw new Error('알 수 없는 틀: ' + p.brand + '/' + p.template);
+  if (!tpl.photo || tpl.needsPhoto) throw new Error('이 틀은 사진 없이 만들 수 없습니다: ' + p.template);
+  const W = Math.round(p.W), H = Math.round(p.H), text = (p.text && typeof p.text === 'object') ? p.text : {};
+  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, null, W, H, text, p.logoRaw || null, {});
+  const buffer = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite(layers).png({ compressionLevel: 9 }).toBuffer();
+  return { buffer, ext: 'png', mime: 'image/png' };
+}
+
+module.exports = { TEMPLATES, getTemplate, listTemplates, renderPage, renderPageFile, renderOverlay, renderBareFile, LONG, SHORT, ARCHIVE, CARD, BOX, LABEL, PEP_LOGO };

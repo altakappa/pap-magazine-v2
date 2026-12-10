@@ -23,7 +23,7 @@ const { supabaseAdmin } = require('../../_lib/supabase');
 const { requireAdmin } = require('../../_lib/auth');
 const { handleCors } = require('../../_lib/cors');
 const { resolveStudioOpts, clampAdj } = require('../../_lib/brandLayout');
-const { getTemplate, renderPageFile } = require('../../_lib/pageTemplates');
+const { getTemplate, renderPageFile, renderBareFile } = require('../../_lib/pageTemplates');
 const { getRawLogo, instaCompositeFile, logoOverlayPng } = require('../../_lib/instaComposite');
 
 const SRC_BUCKET = 'pap-temp';
@@ -49,11 +49,13 @@ async function downloadSource(path) {
   return Buffer.from(await data.arrayBuffer());
 }
 
-async function putOutput(buffer, ext, mime) {
+async function putOutput(buffer, ext, mime, tag) {
   /* 'media/studio/…' 는 공개 PAP STUDIO 페이지의 캠페인 이미지가 이미 쓰는 자리다
      (studio/mammut-24fw-campaign/… 등). 거기에 임시 결과물을 섞지 않으려고
      따로 둔다 — 2026-12-08 점검에서 겹침을 발견했다(아직 실제 파일은 없었다). */
-  const outPath = 'insta-studio/out/' + Date.now() + '_' + Math.random().toString(36).slice(2, 10) + '.' + ext;
+  /* tag: 사진 없이 구운 투명 PNG 는 이름 앞머리에 'bare' 를 단다 — publish.js 가 그 이름을 보고 게시를 막는다.
+     (축소해서 가장자리가 남은 보통 결과물도 PNG 일 수 있어 확장자로는 가를 수 없다.) 이름 꼴은 그대로라 청소(studioPurge NAME_RE)도 된다. */
+  const outPath = 'insta-studio/out/' + Date.now() + '_' + (tag || '') + Math.random().toString(36).slice(2, 10) + '.' + ext;
   const { error } = await supabaseAdmin.storage.from(OUT_BUCKET)
     .upload(outPath, buffer, { contentType: mime, upsert: true });
   if (error) throw new Error('결과물 업로드 실패: ' + error.message);
@@ -105,7 +107,13 @@ module.exports = async function handler(req, res) {
     if (media === 'video' && tpl) {
       return res.status(400).json({ message: '영상에는 속지 틀을 쓸 수 없습니다', code: 'bad_template', index: i + 1 });
     }
-    const needsSource = !tpl || tpl.photo;
+    /* 사진 없이(bare) — 사진만 뺀 전부를 투명 PNG 로 굽는다(2026-12-10. 도메니코: "섬네일 사진없이 글자만 써서 png로").
+       표지와, 사진 없이도 그려지는 틀만 된다. '사진만' 과 사진이 있어야 그려지는 틀(유리 상자 · 분할 …), 영상은 안 된다. */
+    const bare = it.bare === true;
+    if (bare && (media !== 'image' || key === 'photo' || (tpl && (!tpl.photo || tpl.needsPhoto)))) {
+      return res.status(400).json({ message: (i + 1) + '번째 장의 틀은 사진 없이 만들 수 없습니다', code: 'bare_not_supported', index: i + 1 });
+    }
+    const needsSource = !bare && (!tpl || tpl.photo);
     const srcPath = String(it.path || '');
     if (needsSource && !SAFE_PATH.test(srcPath)) {
       console.error('[studio/render] 거절된 경로:', srcPath);
@@ -125,7 +133,7 @@ module.exports = async function handler(req, res) {
       }
     }
     plan.push({
-      key, tpl, extra, srcPath: needsSource ? srcPath : '',
+      key, tpl, extra, bare, srcPath: needsSource ? srcPath : '',
       adj: clampAdj(it.adj, opts),
       text: (it.text && typeof it.text === 'object') ? it.text : {},
     });
@@ -158,6 +166,14 @@ module.exports = async function handler(req, res) {
   try {
     for (let i = 0; i < plan.length; i++) {
       const pg = plan[i], srcPath = pg.srcPath;
+      if (pg.bare) {
+        /* 사진 없이 — 투명 PNG. 표지는 영상에 얹는 덮개(로고 · 그라디언트 · 제목)와 같은 그림이다. */
+        let bareFile;
+        if (pg.tpl) bareFile = await renderBareFile({ brand: opts.brand, template: pg.key, logoRaw, W: opts.W, H: opts.H, text: pg.text });
+        else bareFile = { buffer: await logoOverlayPng(logoRaw, scrimFor(opts, !!opts.textPng)), ext: 'png', mime: 'image/png' };
+        out.push({ ...(await putOutput(bareFile.buffer, bareFile.ext, bareFile.mime, 'bare')), bare: true });
+        continue;
+      }
       if (!srcPath) {
         /* 사진이 없는 틀(마지막 장 · 글 카드 · 포스트잇) — 원본을 받지 않는다. 글은 실어 보낸다:
            2026-12-10 까지 여기서 text 를 빼먹어, 글 카드가 글 없이 바탕만 구워졌다(미리보기는 멀쩡했다). */

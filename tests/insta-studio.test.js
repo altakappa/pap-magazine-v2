@@ -1222,7 +1222,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
     t('틀을 안 보내면 표지다 (옛 화면의 요청도 통한다)', /String\(it\.template \|\| 'cover'\)/.test(RENDER));
     t("'사진만'은 제목 레이어를 빼고 굽는다", /if \(pg\.key === 'photo'\) o\.textPng = null;/.test(RENDER));
     t('사진 자리는 장마다 따로 받는다', /adj: clampAdj\(it\.adj, opts\)/.test(RENDER) && /const o = \{ \.\.\.opts, \.\.\.pg\.adj \};/.test(RENDER));
-    t('마지막 장은 원본 경로를 요구하지 않는다', /const needsSource = !tpl \|\| tpl\.photo;/.test(RENDER) && /if \(needsSource && !SAFE_PATH\.test\(srcPath\)\)/.test(RENDER));
+    t('마지막 장은 원본 경로를 요구하지 않는다', /const needsSource = !bare && \(!tpl \|\| tpl\.photo\);/.test(RENDER) && /if \(needsSource && !SAFE_PATH\.test\(srcPath\)\)/.test(RENDER));
     t('영상에는 속지 틀을 못 쓴다', /if \(media === 'video' && tpl\) \{/.test(RENDER));
     const adj = BL.clampAdj({ imgScale: 99999, offsetX: 'x', offsetY: -99999 }, { imgScale: 100, offsetX: 7, offsetY: 0 });
     t('사진 자리 값은 표지와 같은 범위로 자른다', adj.imgScale === NUM_RANGES.imgScale.max && adj.offsetX === 7 && adj.offsetY === NUM_RANGES.offsetY.min, JSON.stringify(adj));
@@ -1316,7 +1316,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
       && /var v = ADJ_KEYS\[t\[2\]\] \? adjOf\(cur\(\)\)\[t\[2\]\] : opts\[t\[2\]\];/.test(UI));
     t('속지를 볼 때는 로고 · 그라디언트 조절을 감춘다', /\$\('coverCtl'\)\.classList\.toggle\('hide', inner\)/.test(UI) && /<div id="coverCtl">/.test(UI));
     /* 2026-12-10: 한 번만은 마지막 장(once)에만 해당한다 — 글만 있는 장은 여러 장 넣는다([28]). */
-    t('마지막 장 단추는 그 틀이 있는 브랜드에서만, 한 번만', /if\(media === 'image' && ed && \(!ed\.once \|\| !hasEnd\(\)\) && picked\.length && picked\.length < 10\)/.test(UI));
+    t('마지막 장 단추는 그 틀이 있는 브랜드에서만, 한 번만', /if\(media === 'image' && ed && \(!ed\.once \|\| !hasEnd\(\)\) && picked\.length && picked\.length < 10 && !bareMode\(\)\)/.test(UI));
     t('브랜드를 바꾸면 없는 틀을 정리한다', /normalizePages\(\);\s*resetOpts\(\); syncAll\(\);/.test(UI));
     t('틀을 바꾸면 만든 결과물을 버린다', /it\.tpl = k; it\.grp = ''; invalidate\(\); syncPage\(\);/.test(UI));
     /* 자동 게시는 여전히 없다 — 장을 늘렸다고 게시 경로가 생기지 않았다. */
@@ -2131,6 +2131,72 @@ console.log('\n[32] 켤 때 흰 화면 없이 · 여는 소리');
   t('한 번 나면 끝 — 듣기를 거둔다 · 또 막히면(밀어 올리기 등) 다음 건드림에 다시', /if\(p && p\.then\) p\.then\(off, function\(\)\{ busy = false; \}\); else off\(\); \} catch\(_\)\{ busy = false; \} \};/.test(UI)
     && /var off = function\(\)\{ EV\.forEach\(function\(n\)\{ document\.removeEventListener\(n, first, true\); \}\); \};/.test(UI));
   t('소리도 우리 파일이다', !/new Audio\('https?:/.test(UI));
+}
+
+console.log('\n[33] 사진 없이 글자만 — 투명 PNG');
+{
+  /* 도메니코 2026-12-10: "섬네일 사진없이 글자만 써서 png로 만들수 있게도 해줘" (물어본 답: 바탕 = 투명, 넣을 것 = 사진만 뺀 전부).
+     다른 편집 앱에서 영상 · 사진 위에 얹어 쓰는 그림이다. 인스타에는 올리지 않는다. */
+  const sharp = require('sharp');
+  const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
+  const RJ = R('api/admin/studio/render.js'), PUB = R('api/admin/studio/publish.js');
+  const f = await PT.renderBareFile({ brand: 'pap', template: 'news', W: 1080, H: 1350, text: { title: '파팝 매거진', desc: '사진 없이 글자만' }, logoRaw: null });
+  const m = await sharp(f.buffer).metadata();
+  t('결과물 크기 그대로의 PNG · 투명 채널이 있다', f.ext === 'png' && f.mime === 'image/png' && m.format === 'png' && m.width === 1080 && m.height === 1350 && m.hasAlpha === true);
+  const { data } = await sharp(f.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const A = (x, y) => data[(y * 1080 + x) * 4 + 3];
+  let ink = 0, shade = 0;
+  for (let y = 700; y < 1350; y += 2) for (let x = 0; x < 1080; x += 2) { const i = (y * 1080 + x) * 4; if (data[i + 3] > 250 && data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240) ink++; else if (data[i + 3] > 20 && data[i] < 30) shade++; }
+  t('사진 자리는 비친다 (위쪽은 완전히 투명)', A(10, 10) === 0 && A(540, 200) === 0, A(10, 10) + ' ' + A(540, 200));
+  t('사진만 뺀 전부: 흰 글자와, 글자를 받치는 어두운 막(반투명)이 들어 있다', ink > 500 && shade > 20000 && A(540, 1340) > 40 && A(540, 1340) < 255, ink + ' ' + shade + ' ' + A(540, 1340));
+  const blank = await PT.renderBareFile({ brand: 'pap', template: 'news', W: 1080, H: 1350, text: {} });
+  t('글을 안 적어도 던지지 않는다', (await sharp(blank.buffer).metadata()).width === 1080);
+  const lists = { pap: PT.listTemplates('pap'), pepperit: PT.listTemplates('pepperit') };
+  const need = lists.pap.concat(lists.pepperit).filter((x) => x.photo && x.needsPhoto).map((x) => x.key).sort().join(',');
+  t('사진이 있어야 그려지는 틀은 표시가 있다 (카드 · 타입2 · 분할 · 아래 글상자)', need === 'box,card,fwSplit,fwType2', need);
+  let threw = 0;
+  for (const k of ['card', 'fwType2', 'fwSplit', 'fwQuote', 'postit', 'end', 'nope']) { try { await PT.renderBareFile({ brand: 'pap', template: k, W: 540, H: 675, text: {} }); } catch (_) { threw++; } }
+  t('그런 틀 · 사진 없는 틀 · 모르는 틀은 거절한다', threw === 7, String(threw));
+  {
+    /* 사진 없이도 그려지는 틀은 전부 실제로 구워 본다(작게) — 사진을 찾다가 던지는 틀이 없어야 한다. */
+    let bad = [];
+    for (const brand of ['pap', 'pepperit']) for (const d of lists[brand].filter((x) => x.photo && !x.needsPhoto)) {
+      try { const o = await PT.renderBareFile({ brand, template: d.key, W: 270, H: d.aspect === '9:16' ? 480 : 338, text: { title: 'PAP', main: 'PAP', body: 'PAP' } }); if (!(await sharp(o.buffer).metadata()).hasAlpha) bad.push(d.key); }
+      catch (e) { bad.push(d.key + ':' + e.message); }
+    }
+    t('사진 없이도 그려지는 틀은 전부 구워진다', bad.length === 0, bad.join(' | '));
+  }
+
+  console.log('  · 굽기 요청');
+  t('장에 bare 를 실으면 원본 경로를 요구하지 않는다', /const bare = it\.bare === true;/.test(RJ) && /const needsSource = !bare && \(!tpl \|\| tpl\.photo\);/.test(RJ));
+  t('안 되는 것은 굽기 전에 거절한다 — 영상 · 사진만 · 사진이 있어야 그려지는 틀', /if \(bare && \(media !== 'image' \|\| key === 'photo' \|\| \(tpl && \(!tpl\.photo \|\| tpl\.needsPhoto\)\)\)\) \{\s*return res\.status\(400\)\.json\(\{[^}]*code: 'bare_not_supported'/.test(RJ));
+  t('틀은 renderBareFile, 표지는 영상에 얹는 덮개와 같은 그림(로고 · 그라디언트 · 제목)', /if \(pg\.tpl\) bareFile = await renderBareFile\(\{ brand: opts\.brand, template: pg\.key, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text \}\);\s*else bareFile = \{ buffer: await logoOverlayPng\(logoRaw, scrimFor\(opts, !!opts\.textPng\)\), ext: 'png', mime: 'image\/png' \};/.test(RJ));
+  t('PNG 로 올려 둔다 — 이름에 bare 표시 · 응답에도 bare', /out\.push\(\{ \.\.\.\(await putOutput\(bareFile\.buffer, bareFile\.ext, bareFile\.mime, 'bare'\)\), bare: true \}\);\s*continue;/.test(RJ)
+    && /const outPath = 'insta-studio\/out\/' \+ Date\.now\(\) \+ '_' \+ \(tag \|\| ''\) \+ Math\.random\(\)\.toString\(36\)\.slice\(2, 10\) \+ '\.' \+ ext;/.test(RJ));
+  {
+    /* 이름 꼴이 청소(30일)와 게시 막기 양쪽에 맞는지 — 실제 정규식으로 본다. */
+    const P = require(path.join(ROOT, 'api/_lib/studioPurge.js'));
+    const old = Date.now() - 40 * 86400000, nm = old + '_bare' + 'k3x9a1bq' + '.png';
+    t('그 이름은 청소 대상이다 (30일 뒤 지워진다)', P.isExpired({ id: 'x', name: nm }, 30, Date.now()) === true);
+    const m = PUB.match(/const isBare = \(u\) => (\/.+\/i?)\.test\(String\(u\)\);/);
+    const re = m ? eval(m[1]) : null;
+    const base = 'https://abc.supabase.co/storage/v1/object/public/media/insta-studio/out/';
+    t('게시는 서버에서도 막는다 — bare 이름만 (축소해서 PNG 가 된 보통 결과물 · JPG · MP4 는 그대로)', !!re && re.test(base + nm) && !re.test(base + old + '_k3x9a1bq.png') && !re.test(base + old + '_k3x9a1bq.jpg') && !re.test(base + old + '_barek3x9.mp4')
+      && /if \(urls\.some\(isBare\) \|\| isBare\(coverUrl\)\) \{\s*return res\.status\(400\)\.json\(\{[^}]*code: 'png_not_publishable'/.test(PUB) && PUB.indexOf("code: 'png_not_publishable'") < PUB.indexOf('const caption ='));
+  }
+
+  console.log('  · 화면');
+  t('원본 칸에 단추가 있다', /<button class="btn ghost bare" id="btnBare" type="button">사진 없이 글자만 · 투명 PNG<\/button>/.test(UI));
+  t('누르면 사진 없는 한 장으로 시작한다 — 먼저 고른 썸네일 틀로(안 되는 틀이면 기본 썸네일)', /it\.bare = true; it\.file = null; it\.kind = 'image';/.test(UI) && /it\.tpl = \(startTpl && bareOk\(startTpl\)\) \? startTpl : 'cover';\s*picked\[0\] = it;/.test(UI));
+  t('고를 수 있는 틀: 표지 + 사진 없이도 그려지는 틀 (사진만 · 사진이 필요한 틀은 없다)', /if\(it\.bare\) return \[BASE_KINDS\[0\]\]\.concat\(pageDefs\(\)\.filter\(function\(p\)\{ return p\.photo && !p\.needsPhoto; \}\)\);/.test(UI)
+    && /function bareOk\(k\)\{ if\(k === 'cover'\) return true; var d = pageDef\(k\); return !!\(d && d\.photo && !d\.needsPhoto\); \}/.test(UI));
+  t('위의 썸네일 틀 고르기에서도 안 되는 틀은 막고 알려 준다', /if\(bareMode\(\) && !bareOk\(k\)\)\{ say\('이 틀은 사진이 있어야 그려져요/.test(UI));
+  t('굽기 요청에 bare 를 싣는다 (경로 없이)', /if\(p\.bare\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, bare: true \};/.test(UI));
+  t('미리보기는 투명한 자리를 체크무늬로 보여 준다', /if\(it\.bare\)\{[\s\S]{0,400}g\.fillRect\(cx, cy, q, q\);/.test(UI));
+  t('사진 없이 구운 결과물이면 게시 단추를 감춘다 · 내려받기는 .png 로', /var hasPng = !!rendered && rendered\.items\.some\(function\(x\)\{ return !!\(x && x\.bare\); \}\);\s*\$\('btnPub'\)\.classList\.toggle\('hide', !rendered \|\| !canPub \|\| hasPng\);/.test(UI)
+    && /m\.indexOf\('png'\)>=0 \? 'png' : 'jpg'/.test(UI));
+  t('한 장짜리다 — 글만 있는 장을 덧붙이는 단추는 뜨지 않는다', /picked\.length < 10 && !bareMode\(\)\)\{/.test(UI));
+  t('브랜드를 바꿔 틀이 안 맞게 되면 기본 썸네일로', /if\(p\.bare && !bareOk\(p\.tpl\)\) p\.tpl = 'cover';/.test(UI));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

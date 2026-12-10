@@ -74,6 +74,13 @@ module.exports = async function handler(req, res) {
     }
   }
   const coverUrl = body.coverUrl && isOurOutput(body.coverUrl) ? body.coverUrl : '';
+  /* 사진 없이 구운 투명 PNG(render.js 의 bare)는 게시하지 않는다(2026-12-10): 다른 편집 앱에서 얹어 쓰려고 만든 그림이다.
+     render.js 가 그 결과물 이름에 'bare' 를 단다(<시각>_bare<난수>.png). 확장자로 가르지 않는다 — 사진을 축소해 가장자리가
+     남은 보통 결과물도 PNG 다. 화면은 게시 단추를 감추지만 여기서도 막는다. */
+  const isBare = (u) => /\/[0-9]{13}_bare[a-z0-9]*\.png(?:$|\?)/i.test(String(u));
+  if (urls.some(isBare) || isBare(coverUrl)) {
+    return res.status(400).json({ message: '투명 PNG 는 게시할 수 없습니다. 내려받아 쓰세요.', code: 'png_not_publishable' });
+  }
 
   const caption = String(body.caption || '').slice(0, MAX_CAPTION);
 
