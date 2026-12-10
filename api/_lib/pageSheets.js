@@ -600,11 +600,29 @@ const SHEETS = {
         { pin: 'bottom', hold: '$start', y: 1615.5, items: [{ f: 'bottom', font: 'interSemiBold', fb: 'pretendardBold', px: 45, lead: 45, tr: -40, caps: true, align: 'justify', jl: true, x: 155, w: 770, n: 1 }] },
       ],
     },
+    /* 릴스 바이럴용 — 위아래 검은 띠, 위 띠에 두 줄 글, 가운데 창에 영상 · 사진(2026-12-10. 도메니코: "릴스 그 바이럴용?
+       텍스트 위에 붙이는 것도 제작필요" · 두 브랜드 모두). 자리는 Pepperit 의 '위아래 검은 띠'(PSD)와 같고 글꼴 · 색만 PAP 의 것이다
+       — PAP 용 PSD 는 없다(새로 지은 틀). video: 영상에도 얹는다. win: 영상이 드는 창(1080 폭 기준 위 · 아래 띠의 두께). */
+    viral: {
+      label: '바이럴 (위아래 검은 띠)', short: '바이럴', group: '스토리', H0: 1920, thumb: true, video: true, win: { top: 526, bottom: 430 },
+      fields: [
+        { key: 'l1', label: '첫 줄 · 굵게', rows: 1, type: 'line', placeholder: 'PFW Men’s 2027' },
+        { key: 'l2', label: '둘째 줄', rows: 1, type: 'line', placeholder: '지금 파리에서 가장 뜨거운 장면' },
+      ],
+      shades: [
+        { pin: 'top', pts: [[0, 1], [525, 1], [526, 0]] },
+        { pin: 'bottom', pts: [[1489, 0], [1490, 1], [1920, 1]] },
+      ],
+      stacks: [{ pin: 'top', hold: '$start', y: 389, items: [
+        { f: 'l1', font: 'interExtraBold', fb: 'pretendardExtraBold', px: 65, lead: 75, tr: -15, align: 'center', x: 540, w: 960, n: 1, fit: true },
+        { f: 'l2', font: 'interMedium', fb: 'pretendardMedium', px: 54, lead: 75, tr: -10, align: 'center', x: 540, w: 960, n: 1, fit: true, gap: 75, color: '#e2e2e2' },
+      ] }],
+    },
   },
   pepperit: {
     /* [Pepperit]Sub_9X16.psd — '본문 바이럴'. 9:16. 위아래를 검게 가리고 가운데에 사진, 위 검은 띠에 두 줄(분홍 + 흰색). */
     viral: {
-      label: '위아래 검은 띠', short: '검은띠', group: '세로', H0: 1920, thumb: true,
+      label: '위아래 검은 띠', short: '검은띠', group: '세로', H0: 1920, thumb: true, video: true, win: { top: 526, bottom: 430 },
       fields: [
         { key: 'l1', label: '첫 줄 · 분홍', rows: 1, type: 'line', placeholder: '2 AM Where you at?' },
         { key: 'l2', label: '둘째 줄 · 흰색', rows: 1, type: 'line', placeholder: '샷티 어디 있었어요?' },

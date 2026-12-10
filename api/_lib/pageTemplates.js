@@ -96,7 +96,9 @@ for (const brand of Object.keys(PS.SHEETS)) {
     const s = PS.SHEETS[brand][k];
     if (Object.prototype.hasOwnProperty.call(TEMPLATES[brand], k)) throw new Error('틀 이름이 겹칩니다: ' + brand + '/' + k);
     TEMPLATES[brand][k] = { label: s.label, short: s.short, group: s.group, photo: !s.noPhoto, needsPhoto: !!s.needsPhoto, sheet: true, fields: s.fields,
-      thumb: !!s.thumb, aspect: s.H0 === 1920 ? '9:16' : '', split: s.split || null };
+      thumb: !!s.thumb, aspect: s.H0 === 1920 ? '9:16' : '', split: s.split || null,
+      /* video: 영상에도 얹는 틀(바이럴 — 위아래 검은 띠). win: 영상이 드는 창(1080 폭 기준 위 · 아래 띠의 두께). */
+      video: !!s.video, win: s.win || null };
   }
 }
 
@@ -112,6 +114,7 @@ function listTemplates(brand) {
     key: k, label: b[k].label, short: b[k].short, group: b[k].group || '', photo: b[k].photo, once: !!b[k].once, needsPhoto: !!b[k].needsPhoto,
     /* thumb: 썸네일로 쓰는 틀(화면의 첫 목록). aspect: 세로(9:16)로 잰 틀 — 고르면 판형도 같이 옮긴다. */
     thumb: !!b[k].thumb, aspect: b[k].aspect || '',
+    video: !!b[k].video, win: b[k].win ? { top: b[k].win.top, bottom: b[k].win.bottom } : null,
     /* split: 사진이 창 안에 드는 틀(분할 배치) — 화면이 미리보기 사진을 창 크기로 앉혀 보내도록 창의 치수를 내려 준다. */
     split: b[k].split ? { gutter: b[k].split.gutter, top: b[k].split.top, bottom: b[k].split.bottom, half: b[k].split.half } : null,
     /* 로고를 서버가 덮개에 그려 주는 틀 — 화면은 로고 켬/끔과 로고 색을 미리보기 요청에 실어 보낸다. */

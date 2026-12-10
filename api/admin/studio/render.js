@@ -103,8 +103,9 @@ module.exports = async function handler(req, res) {
     if (key !== 'cover' && key !== 'photo' && !tpl) {
       return res.status(400).json({ message: (i + 1) + '번째 장의 틀을 알 수 없습니다', code: 'bad_template', index: i + 1 });
     }
-    /* 영상은 표지(제목 있음)와 '영상만'(제목 없음) 둘뿐이다 — 속지 틀은 사진 위에 얹는 것이다. */
-    if (media === 'video' && tpl) {
+    /* 영상은 표지(제목 있음)와 '영상만'(제목 없음), 그리고 영상에도 얹는 틀(video — 바이럴: 위아래 검은 띠)만 된다.
+       그 밖의 속지 틀은 사진 위에 얹는 것이다. */
+    if (media === 'video' && tpl && !tpl.video) {
       return res.status(400).json({ message: '영상에는 속지 틀을 쓸 수 없습니다', code: 'bad_template', index: i + 1 });
     }
     /* 사진 없이(bare) — 사진만 뺀 전부를 투명 PNG 로 굽는다(2026-12-10. 도메니코: "섬네일 사진없이 글자만 써서 png로").
@@ -224,15 +225,26 @@ module.exports = async function handler(req, res) {
         }
         out.push(await putOutput(file.buffer, file.ext, file.mime));
       } else {
-        const ov = pg.key === 'photo' ? { ...opts, textPng: null } : opts;
-        const overlay = await logoOverlayPng(logoRaw, scrimFor(ov, !!ov.textPng));
+        /* 영상에 얹는 틀(바이럴)은 사진 없이 굽는 덮개(띠 · 글자)를 그대로 얹고, 영상은 띠 사이의 창에 채워 넣는다. */
+        let overlay, win = null;
+        if (pg.tpl) {
+          overlay = (await renderBareFile({ brand: opts.brand, template: pg.key, logoRaw, W: opts.W, H: opts.H, text: pg.text })).buffer;
+          if (pg.tpl.win) {
+            const u = opts.W / 1080, even = (n) => Math.round(n / 2) * 2;
+            const y = even(pg.tpl.win.top * u), h = even(opts.H - pg.tpl.win.top * u - pg.tpl.win.bottom * u);
+            if (h >= 16) win = { x: 0, y, w: opts.W, h };
+          }
+        } else {
+          const ov = pg.key === 'photo' ? { ...opts, textPng: null } : opts;
+          overlay = await logoOverlayPng(logoRaw, scrimFor(ov, !!ov.textPng));
+        }
         const { burnIntro, ffmpegPath } = require('../../_lib/videoOverlay');
         if (!ffmpegPath()) {
           return res.status(500).json({ message: '영상 인코더를 찾지 못했습니다', code: 'no_ffmpeg' });
         }
         /* seconds: 0 = 전 구간. 도메니코 2026-08-23: "섬네일은 3초 후에
            사라지지 않고 계속 유지하자". */
-        const burned = await burnIntro(raw, overlay, { width: opts.W, height: opts.H, seconds: 0 });
+        const burned = await burnIntro(raw, overlay, { width: opts.W, height: opts.H, seconds: 0, window: win });
         if (!burned || !burned.length) {
           console.error('[studio/render] 영상 굽기 실패 — burnIntro null');
           return res.status(422).json({

@@ -85,8 +85,15 @@ function ffmpegPath() {
 /* seconds === 0 이면 전체 구간(페이드·enable 없음), 아니면 앞 N초 + 페이드아웃.
    두 경우의 식이 한 곳에서만 만들어지게 둔다. */
 function buildFilter(o) {
-  const scale = '[0:v]scale=' + o.width + ':' + o.height
-    + ':force_original_aspect_ratio=increase,crop=' + o.width + ':' + o.height + '[bg]';
+  /* window: 영상을 판 전체가 아니라 그 안의 창에 채워 넣는다(바이럴 틀 — 위아래 검은 띠 사이. 2026-12-10).
+     창 비율로 확대 · 중앙 크롭한 뒤 검은 판 위 그 자리에 놓는다. 판 전체에 채운 뒤 띠로 가리면 가로 영상은 양옆이 크게 잘린다. */
+  const w = o.window;
+  const inWin = w && w.w > 0 && w.h > 0 && w.x >= 0 && w.y >= 0 && w.x + w.w <= o.width && w.y + w.h <= o.height;
+  const scale = inWin
+    ? '[0:v]scale=' + w.w + ':' + w.h + ':force_original_aspect_ratio=increase,crop=' + w.w + ':' + w.h
+      + ',pad=' + o.width + ':' + o.height + ':' + w.x + ':' + w.y + ':color=black[bg]'
+    : '[0:v]scale=' + o.width + ':' + o.height
+      + ':force_original_aspect_ratio=increase,crop=' + o.width + ':' + o.height + '[bg]';
   if (!o.seconds) {
     return [scale, '[1:v]format=rgba[ov]', '[bg][ov]overlay=0:0[v]'].join(';');
   }

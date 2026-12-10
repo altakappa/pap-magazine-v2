@@ -773,12 +773,13 @@ console.log('\n[18] 9:16 — 릴스 템플릿의 자리를 실제로 그려 대�
 
   /* 화면 = 서버. 화면의 applyLayout 을 꺼내 모든 브랜드·판형·매체에서 서버 기본값과 대조한다. */
   {
-    const m = UI.match(/function layoutOv\(\)\{[\s\S]*?\n\}\nfunction applyLayout\(\)\{[\s\S]*?\n\}/);
-    t('화면에 layoutOv · applyLayout 이 있다', !!m);
+    /* 2026-12-10: 자리를 매체가 아니라 '자리의 종류'(커버용 image · 본문용 video)로 고르게 됐다 — layVals(lay). 서버에서는 layoutMedia 다. */
+    const m = UI.match(/function layoutOv\(lay\)\{[\s\S]*?\n\}\nfunction layVals\(lay\)\{[\s\S]*?\n\}/);
+    t('화면에 layoutOv · applyLayout 이 있다', !!m && /function applyLayout\(\)\{\s*layNow = layFor\(cur\(\)\);\s*var lv = layVals\(layNow\), k;\s*for\(k in lv\) opts\[k\] = lv\[k\];\s*\}/.test(UI));
     if (m) {
       const run = new Function('B', 'aspect', 'media', 'variantKey',
-        'var opts = {}; function brand(){ return B; } function variantOf(){ return B.logoVariants.filter(function(v){ return v.key === variantKey; })[0]; }\n'
-        + m[0] + '\napplyLayout(); return opts;');
+        'function brand(){ return B; } function variantOf(){ return B.logoVariants.filter(function(v){ return v.key === variantKey; })[0]; }\n'
+        + m[0] + '\nreturn layVals(media);');
       const bad = [];
       for (const B of BL.listBrands()) for (const a of BL.listAspects()) for (const media of ['image', 'video']) for (const v of B.logoVariants) {
         const s = BL.resolveStudioOpts({ brand: B.key, aspect: a.key, media, logoVariant: v.key });
@@ -792,7 +793,7 @@ console.log('\n[18] 9:16 — 릴스 템플릿의 자리를 실제로 그려 대�
     t('판형을 바꾸면 그 판형의 자리로 옮긴다', /aspect=a; applyLayout\(\); invalidate\(\); syncAll\(\);/.test(UI));
     t('사진↔영상이 바뀌어도 옮긴다', /applyLayout\(\); scheduleTextPreview\(\);\s*syncPage\(\)/.test(UI));
     t('로고 변형을 바꿔도 판형 자리를 지킨다', /applyLayout\(\);\s*syncRanges\(\); loadLogo\(\);/.test(UI) && !/opts\.logoPct = vv\.pct/.test(UI));
-    t('글자 미리보기에 매체를 실어 보낸다', /aspect: aspect, media: media, textEnabled: true/.test(UI)
+    t('글자 미리보기에 매체를 실어 보낸다', /aspect: aspect, media: media, layoutMedia: layNow, textEnabled: true/.test(UI)
       && /media: body\.media === 'video' \? 'video' : 'image'/.test(R('api/admin/studio/text-preview.js')));
     t('설정 응답에 판형별 자리가 실려 간다',
       !!BL.listBrands().find((b) => b.key === 'pepperit').layouts['9:16'].all
@@ -1223,7 +1224,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
     t("'사진만'은 제목 레이어를 빼고 굽는다", /if \(pg\.key === 'photo'\) o\.textPng = null;/.test(RENDER));
     t('사진 자리는 장마다 따로 받는다', /adj: clampAdj\(it\.adj, opts\)/.test(RENDER) && /const o = \{ \.\.\.opts, \.\.\.pg\.adj \};/.test(RENDER));
     t('마지막 장은 원본 경로를 요구하지 않는다', /const needsSource = !bare && \(!tpl \|\| tpl\.photo\);/.test(RENDER) && /if \(needsSource && !SAFE_PATH\.test\(srcPath\)\)/.test(RENDER));
-    t('영상에는 속지 틀을 못 쓴다', /if \(media === 'video' && tpl\) \{/.test(RENDER));
+    t('영상에는 속지 틀을 못 쓴다 (영상에도 얹는 틀 — 바이럴 — 만 예외)', /if \(media === 'video' && tpl && !tpl\.video\) \{/.test(RENDER));
     const adj = BL.clampAdj({ imgScale: 99999, offsetX: 'x', offsetY: -99999 }, { imgScale: 100, offsetX: 7, offsetY: 0 });
     t('사진 자리 값은 표지와 같은 범위로 자른다', adj.imgScale === NUM_RANGES.imgScale.max && adj.offsetX === 7 && adj.offsetY === NUM_RANGES.offsetY.min, JSON.stringify(adj));
     t('값을 안 보낸 장은 요청 전체의 값을 쓴다', JSON.stringify(BL.clampAdj(undefined, { imgScale: 120, offsetX: 3, offsetY: -4 })) === '{"imgScale":120,"offsetX":3,"offsetY":-4}');
@@ -1429,8 +1430,8 @@ console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로�
     t('화면: 영상 한 편만이면 릴스, 그 밖은 묶음', /function isReel\(\)\{ var m = mainPages\(\); return m\.length === 1 && m\[0\]\.kind === 'video'; \}/.test(UI));
     t('화면: 영상은 한 편씩 따로 굽는다 (함수 시간)', /var rv = await renderReq\('video', \[vid\[k\]\]\);/.test(UI) && /out\[vid\[k\]\] = rv\.j\.items\[0\];/.test(UI));
     t('화면: 결과물을 장 순서대로 다시 맞춘다', /img\.forEach\(function\(i, k\)\{ out\[i\] = ri\.j\.items\[k\]; \}\);/.test(UI));
-    t('화면: 묶음 안의 영상은 사진 장과 같은 자리를 쓴다', /if\(kind === 'video' && !isReel\(\)\) body\.layoutMedia = 'image';/.test(UI));
-    t('화면: 영상 장의 틀은 표지 · 영상만', /if\(it\.kind === 'video'\) return \[BASE_KINDS\[0\], \{ key:'photo', label:'영상만', short:'영상' \}\];/.test(UI));
+    t('화면: 묶음 안의 영상은 사진 장과 같은 자리를 쓴다', /return \(it && it\.kind === 'video' && isReel\(\)\) \? 'video' : 'image';/.test(UI) && /media: kind, layoutMedia: lay,/.test(UI));
+    t('화면: 영상 장의 틀은 표지 · 영상만 (+ 영상에도 얹는 틀)', /\[BASE_KINDS\[0\], \{ key:'photo', label:'영상만', short:'영상' \}\]\)\.concat\(vt\);/.test(UI));
     t('화면: 미리보기는 장의 종류를 본다', /if\(it\.kind === 'video'\)\{\s*\$\('cv'\)\.classList\.add\('hide'\)/.test(UI));
     t('서버: 한 요청에 영상은 여전히 한 편', /code: 'video_single_only'/.test(RENDER));
     const a = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', layoutMedia: 'image' });
@@ -1509,7 +1510,7 @@ console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로�
     t('제목이 그려지는 장만 그라디언트를 남긴다 (흰 제목을 받친다)', offTitle.length === 2 && offTitle[0] < 90 && Math.abs(offTitle[1] - 128) <= 3, String(offTitle));
     IC.getRawLogo = realLogo;
     t('영상에도 같은 규칙', /logoOverlayPng\(logoRaw, scrimFor\(ov, !!ov\.textPng\)\)/.test(RENDER));
-    t("영상도 '영상만'(제목 없음)으로 구울 수 있다", /if \(media === 'video' && tpl\) \{/.test(RENDER) && /const ov = pg\.key === 'photo' \? \{ \.\.\.opts, textPng: null \} : opts;/.test(RENDER));
+    t("영상도 '영상만'(제목 없음)으로 구울 수 있다", /if \(media === 'video' && tpl && !tpl\.video\) \{/.test(RENDER) && /const ov = pg\.key === 'photo' \? \{ \.\.\.opts, textPng: null \} : opts;/.test(RENDER));
     t('화면도 같은 규칙으로 그린다', /function scrimOn\(it\)\{ return !!opts\.logoEnabled \|\| titleOn\(it\); \}/.test(UI) && /if\(scrimOn\(it\)\) drawScrim\(g, W, H, opts\);/.test(UI) && /opts\.scrimAlpha > 0 && scrimOn\(it\)/.test(UI));
   }
   Object.keys(old).forEach((p) => { if (old[p]) require.cache[p] = old[p]; else delete require.cache[p]; });
@@ -1718,7 +1719,7 @@ console.log('\n[28] 레이아웃 폴더의 나머지 틀 — 값의 표(pageShee
   const papKeys = Object.keys(PS.SHEETS.pap), pepKeys = Object.keys(PS.SHEETS.pepperit);
 
   console.log('  · 표');
-  t('PAP 서른한 개 · 페퍼릿 하나', papKeys.length === 31 && pepKeys.join(',') === 'viral', papKeys.length + ' / ' + pepKeys.join(','));
+  t('PAP 서른두 개(PSD 서른하나 + 새로 지은 바이럴) · 페퍼릿 하나', papKeys.length === 32 && papKeys.indexOf('viral') >= 0 && pepKeys.join(',') === 'viral', papKeys.length + ' / ' + pepKeys.join(','));
   t('PSD 열다섯 개가 다 들어 있다 (주석의 파일 이름)', ['(시사) 썸네일.psb', '(시사).psb', '(시사, 컬쳐)', 'Backstage.psd', 'Runway.psd', '(패션위크) TOP5.psb',
     '(패션위크) 타입2.psd', '(패션위크) 전체.psd', '인터뷰.psd', '포스트잇.psd', '(스토리) 후킹.psb', '(스토리).psb', 'Street style (커버).psd', 'Street style.psd', '[Pepperit]Sub_9X16.psd']
     .every((f) => SRC.indexOf(f) >= 0));
@@ -1940,11 +1941,11 @@ console.log('\n[29] 썸네일 틀부터 고른다 · 릴스 썸네일은 따로 
   const papT = PT.listTemplates('pap'), pepT = PT.listTemplates('pepperit');
 
   console.log('  · 썸네일로 쓰는 틀');
-  t('PAP: 아카이브 · 카드 · 시사 썸네일 · 컬쳐 커버 · 백스테이지 · 런웨이 · TOP5 · 시사 · 타입2 · 속보 상자 · 인터뷰 · 후킹 · 스트릿',
-    papT.filter((x) => x.thumb).map((x) => x.key).join(',') === 'archive,card,news,culture,backstage,runway,top5,issue,fwType2,fwBreaking,ivCover,hook,street', papT.filter((x) => x.thumb).map((x) => x.key).join(','));
+  t('PAP: 아카이브 · 카드 · 시사 썸네일 · 컬쳐 커버 · 백스테이지 · 런웨이 · TOP5 · 시사 · 타입2 · 속보 상자 · 인터뷰 · 후킹 · 스트릿 · 바이럴',
+    papT.filter((x) => x.thumb).map((x) => x.key).join(',') === 'archive,card,news,culture,backstage,runway,top5,issue,fwType2,fwBreaking,ivCover,hook,street,viral', papT.filter((x) => x.thumb).map((x) => x.key).join(','));
   t('페퍼릿: 위아래 검은 띠', pepT.filter((x) => x.thumb).map((x) => x.key).join(',') === 'viral');
   t('썸네일 틀은 전부 사진 위에 얹는 틀이다', papT.concat(pepT).filter((x) => x.thumb).every((x) => x.photo === true));
-  t('세로로 잰 틀은 판형(9:16)을 같이 내려 준다', papT.concat(pepT).filter((x) => x.aspect).map((x) => x.key + x.aspect).join(',') === 'hook9:16,story9:16,street9:16,streetIn9:16,viral9:16', papT.concat(pepT).filter((x) => x.aspect).map((x) => x.key + x.aspect).join(','));
+  t('세로로 잰 틀은 판형(9:16)을 같이 내려 준다', papT.concat(pepT).filter((x) => x.aspect).map((x) => x.key + x.aspect).join(',') === 'hook9:16,story9:16,street9:16,streetIn9:16,viral9:16,viral9:16', papT.concat(pepT).filter((x) => x.aspect).map((x) => x.key + x.aspect).join(','));
   t('견본 그림이 틀마다 있다 (기본 썸네일 포함)', [['pap', papT], ['pepperit', pepT]].every(([b, l]) => ['cover'].concat(l.filter((x) => x.thumb).map((x) => x.key))
     .every((k) => { const f = path.join(ROOT, 'frontend/studio-thumbs', b + '-' + k + '.jpg'); return fs.existsSync(f) && fs.statSync(f).size > 3000 && fs.statSync(f).size < 80000; })));
 
@@ -1970,8 +1971,9 @@ console.log('\n[29] 썸네일 틀부터 고른다 · 릴스 썸네일은 따로 
   t('끄는 동안은 보기만, 손을 떼면 파일로', /r\.addEventListener\('input', function\(\)\{[^}]*grabFrame\(it, Number\(r\.value\), false\); \}\);\s*r\.addEventListener\('change', function\(\)\{ grabFrame\(it, Number\(r\.value\), true\); \}\);/.test(UI));
   t('썸네일 장은 빼거나 옮기지 못한다', /function fixedPage\(p\)\{ if\(p && p\.reelCover\) return true;/.test(UI) && /if\(!it \|\| picked\.length < 2 \|\| it\.reelCover\) return;/.test(UI));
   t('릴스는 판형을 9:16 으로 옮긴다 (영상 한 편을 골랐을 때)', /if\(media === 'video' && aspect !== '9:16' && CFG\.aspects\.some\(function\(a\)\{ return a\.key === '9:16'; \}\)\)\{ aspect = '9:16'; drawAspectSegs\(\); \}/.test(UI));
-  t('굽기: 영상 먼저, 그다음 썸네일을 사진 장으로', /var rr = await renderReq\('video', \[vi\]\);\s*if\(!rr\.ok \|\| ci < 0\) return rr;[\s\S]{0,120}var rcv = await renderReq\('image', \[ci\]\);\s*if\(!rcv\.ok\) return rcv;\s*rr\.j\.cover = rcv\.j\.items\[0\];/.test(UI));
-  t('썸네일은 사진이지만 자리는 릴스의 것', /if\(kind === 'image' && isReel\(\)\) body\.layoutMedia = 'video';/.test(UI));
+  t('굽기: 영상 먼저, 그다음 썸네일을 사진 장으로', /var rr = await renderReq\('video', \[vi\]\);\s*if\(!rr\.ok \|\| ci < 0 \|\| reelMake === 'video'\) return rr;[\s\S]{0,120}var rcv = await renderReq\('image', \[ci\]\);\s*if\(!rcv\.ok\) return rcv;\s*rr\.j\.cover = rcv\.j\.items\[0\];/.test(UI));
+  /* 2026-12-10 에 바뀌었다: 썸네일은 커버용 자리(PSD 'PAP 9:16 사진 (릴스) 커버용')로 굽는다 — 본문용 · 커버용을 따로 만들게 해 달라는 요청. */
+  t('썸네일은 커버용 자리로 굽는다 (영상은 본문용)', /return \(it && it\.kind === 'video' && isReel\(\)\) \? 'video' : 'image';/.test(UI) && !/body\.layoutMedia = 'video'/.test(UI));
   {
     const a = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image', layoutMedia: 'video' }), v = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video' }), i = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image' });
     const same = (x, y) => ['logoPct', 'padPct', 'scrimPct', 'scrimAlpha'].every((k) => x[k] === y[k]);
@@ -2193,10 +2195,82 @@ console.log('\n[33] 사진 없이 글자만 — 투명 PNG');
   t('위의 썸네일 틀 고르기에서도 안 되는 틀은 막고 알려 준다', /if\(bareMode\(\) && !bareOk\(k\)\)\{ say\('이 틀은 사진이 있어야 그려져요/.test(UI));
   t('굽기 요청에 bare 를 싣는다 (경로 없이)', /if\(p\.bare\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, bare: true \};/.test(UI));
   t('미리보기는 투명한 자리를 체크무늬로 보여 준다', /if\(it\.bare\)\{[\s\S]{0,400}g\.fillRect\(cx, cy, q, q\);/.test(UI));
-  t('사진 없이 구운 결과물이면 게시 단추를 감춘다 · 내려받기는 .png 로', /var hasPng = !!rendered && rendered\.items\.some\(function\(x\)\{ return !!\(x && x\.bare\); \}\);\s*\$\('btnPub'\)\.classList\.toggle\('hide', !rendered \|\| !canPub \|\| hasPng\);/.test(UI)
+  t('사진 없이 구운 결과물이면 게시 단추를 감춘다 · 내려받기는 .png 로', /var hasPng = !!rendered && rendered\.items\.some\(function\(x\)\{ return !!\(x && x\.bare\); \}\);\s*[\s\S]{0,200}\$\('btnPub'\)\.classList\.toggle\('hide', !rendered \|\| !canPub \|\| noPub\);/.test(UI)
     && /m\.indexOf\('png'\)>=0 \? 'png' : 'jpg'/.test(UI));
   t('한 장짜리다 — 글만 있는 장을 덧붙이는 단추는 뜨지 않는다', /picked\.length < 10 && !bareMode\(\)\)\{/.test(UI));
   t('브랜드를 바꿔 틀이 안 맞게 되면 기본 썸네일로', /if\(p\.bare && !bareOk\(p\.tpl\)\) p\.tpl = 'cover';/.test(UI));
+}
+
+console.log('\n[34] 릴스 — 커버용 · 본문용 따로 / 바이럴 틀 / 인스타로 보내기');
+{
+  /* 도메니코 2026-12-10: "릴스 9:16 본문용과 커버용으로 따로제작할 수 있게 · 릴스 그 바이럴용? 텍스트 위에 붙이는 것도 제작필요 ·
+     업로드할때 바로 게시말고 인스타 임시저장으로 만들어주면 좋을듯". 물어본 답: 자리 고르기 + 하나만 굽기 둘 다 · 바이럴은 두 브랜드 모두 ·
+     임시저장은 인스타가 받아 주지 않아 「인스타 앱으로 보내기」 단추로. */
+  const sharp = require('sharp');
+  const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
+  const PS = require(path.join(ROOT, 'api/_lib/pageSheets.js'));
+  const VO = require(path.join(ROOT, 'api/_lib/videoOverlay.js'));
+  const RJ = R('api/admin/studio/render.js');
+
+  console.log('  · 바이럴 틀 (위아래 검은 띠 + 위 띠에 두 줄 글)');
+  const pv = PT.listTemplates('pap').filter((x) => x.key === 'viral')[0], ev = PT.listTemplates('pepperit').filter((x) => x.key === 'viral')[0];
+  t('두 브랜드에 다 있다 — 영상에도 얹는 틀(video) · 9:16 · 썸네일 목록에도', !!pv && !!ev && pv.video && ev.video && pv.aspect === '9:16' && pv.thumb && pv.photo && !pv.needsPhoto && pv.short.length <= 4);
+  t('영상이 드는 창: 위 띠 526 · 아래 띠 430 (1080 폭 기준, Pepperit PSD 의 띠와 같다)', JSON.stringify(pv.win) === '{"top":526,"bottom":430}' && JSON.stringify(ev.win) === '{"top":526,"bottom":430}'
+    && JSON.stringify(PS.SHEETS.pap.viral.shades) === JSON.stringify(PS.SHEETS.pepperit.viral.shades));
+  t('영상에 얹는 틀은 바이럴뿐이다', PT.listTemplates('pap').concat(PT.listTemplates('pepperit')).filter((x) => x.video).map((x) => x.key).join(',') === 'viral,viral');
+  t('견본 그림이 있다', fs.existsSync(path.join(ROOT, 'frontend/studio-thumbs/pap-viral.jpg')));
+  {
+    const grey = await sharp({ create: { width: 300, height: 300, channels: 3, background: { r: 120, g: 160, b: 200 } } }).png().toBuffer();
+    const png = await PT.renderPage({ brand: 'pap', template: 'viral', raw: grey, W: 540, H: 960, text: { l1: 'PAP VIRAL', l2: '둘째 줄' } });
+    const { data } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const px = (x, y) => [data[(y * 540 + x) * 3], data[(y * 540 + x) * 3 + 1], data[(y * 540 + x) * 3 + 2]].join(',');
+    let ink = 0; for (let y = 150; y < 250; y++) for (let x = 60; x < 480; x++) if (data[(y * 540 + x) * 3] > 235) ink++;
+    t('사진에 구우면: 위아래는 검은 띠, 가운데는 사진, 위 띠에 흰 글자', px(270, 20) === '0,0,0' && px(270, 940) === '0,0,0' && px(270, 480) === '120,160,200' && px(270, 255) === '0,0,0' && px(270, 270) === '120,160,200' && ink > 300, [px(270, 20), px(270, 480), px(270, 255), px(270, 270), ink].join(' | '));
+  }
+
+  console.log('  · 영상에 굽기');
+  const f0 = VO.buildFilter(VO.resolveOpts({ width: 1080, height: 1920, seconds: 0 }));
+  const f1 = VO.buildFilter(VO.resolveOpts({ width: 1080, height: 1920, seconds: 0, window: { x: 0, y: 526, w: 1080, h: 964 } }));
+  t('창이 없으면 종전 그대로 (판 전체에 채운다)', f0 === '[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[bg];[1:v]format=rgba[ov];[bg][ov]overlay=0:0[v]', f0);
+  t('창이 있으면 영상을 창에 채워 검은 판 위 그 자리에 놓는다', f1 === '[0:v]scale=1080:964:force_original_aspect_ratio=increase,crop=1080:964,pad=1080:1920:0:526:color=black[bg];[1:v]format=rgba[ov];[bg][ov]overlay=0:0[v]', f1);
+  t('판 밖으로 나가는 창은 무시한다', VO.buildFilter(VO.resolveOpts({ width: 1080, height: 1920, seconds: 0, window: { x: 0, y: 1500, w: 1080, h: 964 } })) === f0);
+  t('영상에는 video 표시가 있는 틀만 받는다', /if \(media === 'video' && tpl && !tpl\.video\) \{/.test(RJ));
+  t('덮개는 사진 없이 굽는 그림(띠 · 글자), 창은 짝수 화소로', /if \(pg\.tpl\) \{\s*overlay = \(await renderBareFile\(\{ brand: opts\.brand, template: pg\.key, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text \}\)\)\.buffer;/.test(RJ)
+    && /const u = opts\.W \/ 1080, even = \(n\) => Math\.round\(n \/ 2\) \* 2;/.test(RJ) && /burnIntro\(raw, overlay, \{ width: opts\.W, height: opts\.H, seconds: 0, window: win \}\)/.test(RJ));
+  t('화면: 영상 장에서 바이럴을 고를 수 있다 (릴스는 기본 · 바이럴)', /var vt = pageDefs\(\)\.filter\(function\(p\)\{ return p\.video; \}\);\s*return \(isReel\(\) \? \[\{ key:'cover', label:'기본', short:'영상' \}\] : \[BASE_KINDS\[0\], \{ key:'photo', label:'영상만', short:'영상' \}\]\)\.concat\(vt\);/.test(UI));
+  t('화면: 미리보기에서 덮개를 영상 위에 얹고 영상을 창에 넣는다', /<img id="vov" class="vtext hide" alt="">/.test(UI) && /var wt = vdef\.win\.top \/ 1080 \/ hw \* 100, wb = vdef\.win\.bottom \/ 1080 \/ hw \* 100;/.test(UI) && /v\.style\.top = wt \+ '%'; v\.style\.height = \(100 - wt - wb\) \+ '%';/.test(UI));
+
+  console.log('  · 자리 — 커버용 / 본문용');
+  t('자리가 둘인 판형(PAP 9:16)에서만 고른다', /function layHas\(\)\{ var L = \(\(brand\(\)\.layouts \|\| \{\}\)\[aspect\]\) \|\| \{\}; return !!\(L\.image && L\.video\); \}/.test(UI));
+  t('자동: 릴스의 영상 = 본문용, 그 밖(사진 · 릴스 썸네일 · 묶음 안의 영상) = 커버용', /function layFor\(it\)\{\s*if\(layKind && layHas\(\)\) return layKind;\s*return \(it && it\.kind === 'video' && isReel\(\)\) \? 'video' : 'image';\s*\}/.test(UI));
+  t('단추: 자동 · 커버용 · 본문용 — 표지 · 사진만일 때만 보인다', /var it = cur\(\), show = layHas\(\) && !!it && !pageDef\(it\.tpl\);/.test(UI) && /\{ key:'image', label:'커버용' \}, \{ key:'video', label:'본문용' \}\], layKind,/.test(UI));
+  t('장을 넘겨 자리가 바뀌면 조절값 · 제목 미리보기를 그 자리로 옮긴다', /if\(layFor\(cur\(\)\) !== layNow\)\{ applyLayout\(\); scheduleTextPreview\(\); \}/.test(UI) && /media: media, layoutMedia: layNow, textEnabled: true,/.test(UI));
+  t('굽기: 요청마다 그 장의 자리를 보낸다 — 보고 있던 자리와 다르면 그 자리의 기본값으로', /var lay = layFor\(picked\[idxs\[0\]\]\), o = opts, k0;\s*if\(lay !== layNow\)\{ o = \{\}; for\(k0 in opts\) o\[k0\] = opts\[k0\]; var lv = layVals\(lay\); for\(k0 in lv\) o\[k0\] = lv\[k0\]; \}/.test(UI)
+    && /media: kind, layoutMedia: lay, logoVariant: logoVar,/.test(UI) && /logoPct: o\.logoPct, padPct: o\.padPct, padXPct: o\.padXPct,/.test(UI));
+  {
+    const BL2 = require(path.join(ROOT, 'api/_lib/brandLayout.js'));
+    const a = BL2.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image', layoutMedia: 'video' }), b = BL2.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image' }), c = BL2.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', layoutMedia: 'image' });
+    t('서버: 사진에 본문용 자리 · 영상에 커버용 자리를 줄 수 있다', a.logoPct !== b.logoPct && Math.abs(a.logoPct - 13.18) < 0.01 && Math.abs(b.logoPct - 15.92) < 0.01 && Math.abs(c.logoPct - 15.92) < 0.01, [a.logoPct, b.logoPct, c.logoPct].join(' '));
+  }
+
+  console.log('  · 릴스에서 하나만 굽기');
+  t('단추: 영상 + 썸네일 · 영상만 · 썸네일만', /\{ key:'both', label:'영상 \+ 썸네일' \}, \{ key:'video', label:'영상만 \(본문\)' \}, \{ key:'cover', label:'썸네일만 \(커버\)' \}\], reelMake,/.test(UI) && /var reelMake = 'both';/.test(UI));
+  t('안 쓰는 쪽은 올리지 않는다', /if\(isReel\(\) && \(\(reelMake === 'cover' && !p\.reelCover\) \|\| \(reelMake === 'video' && p\.reelCover\)\)\) return;/.test(UI));
+  t('썸네일만: 사진 한 번만 굽는다 · 그림이 없으면 알려 준다', /if\(reelMake === 'cover'\)\{\s*if\(ci < 0\) return \{ ok:false, j:\{ message:'썸네일로 쓸 그림이 아직 없어요[^']*' \} \};\s*var only = await renderReq\('image', \[ci\]\);\s*if\(only\.ok\) only\.j\.coverOnly = true;\s*return only;/.test(UI));
+  t('영상만: 썸네일을 굽지 않는다', /if\(!rr\.ok \|\| ci < 0 \|\| reelMake === 'video'\) return rr;/.test(UI));
+  t('썸네일만 만든 것은 게시 단추를 감춘다 (9:16 그림 한 장은 피드에 못 올린다) · 이름은 -thumbnail', /var noPub = hasPng \|\| !!\(rendered && rendered\.coverOnly\);\s*\$\('btnPub'\)\.classList\.toggle\('hide', !rendered \|\| !canPub \|\| noPub\);/.test(UI)
+    && /var name = \(\(r\.cover && it === r\.cover\) \|\| r\.coverOnly\) \? brandKey/.test(UI));
+
+  console.log('  · 인스타로 보내기');
+  t('단추가 있다 — 공유 창을 열 수 있는 기기에서, 만든 뒤에만 (투명 PNG 는 빼고)', /<button class="btn hide" id="btnShare" type="button">인스타로 보내기<\/button>/.test(UI) && /\$\('btnShare'\)\.classList\.toggle\('hide', !rendered \|\| hasPng \|\| !navigator\.share\);/.test(UI));
+  {
+    const m = UI.match(/\$\('btnShare'\)\.addEventListener\('click', async function\(\)\{([\s\S]*?)\n\}\);/);
+    const body = m ? m[1] : '';
+    t('누르면 만든 파일을 기기의 공유 창으로 넘긴다', /await navigator\.share\(\{ files: files \}\);/.test(body) && /공유 창에서 Instagram 을 고르세요/.test(body));
+    t('우리가 대신 올리지 않는다 — 게시 API 를 부르지 않는다', !!body && !/\/api\//.test(body) && !/publish/.test(body));
+    t('공유 창을 닫으면 조용히 · 준비 중이었으면 한 번 더 누르라고 알린다', /e\.name === 'AbortError'/.test(body) && /e\.name === 'NotAllowedError' && !wasReady/.test(body));
+  }
+  t('설정을 바꾸면 보내기 단추도 거둔다', /\$\('btnDown'\)\.classList\.add\('hide'\); \$\('btnShare'\)\.classList\.add\('hide'\);/.test(UI));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);
