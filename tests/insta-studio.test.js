@@ -2105,13 +2105,15 @@ console.log('\n[32] 켤 때 흰 화면 없이 · 여는 소리');
   const n = wav.readUInt32LE(dataAt - 4) / 2, dur = n / sr;                                   // data 덩어리 길이로 센다 (뒤에 다른 덩어리가 붙을 수 있다)
   t('소리 파일: WAV · 모노 16비트 · 1초 남짓 · 100KB 안쪽', wav.toString('ascii', 0, 4) === 'RIFF' && wav.toString('ascii', 8, 12) === 'WAVE' && ch === 1 && bits === 16 && dur > 0.8 && dur < 1.5 && wav.length < 100000, ch + '/' + bits + '/' + dur.toFixed(2) + 's/' + wav.length);
   {
-    /* 10ms 씩 잘라 세기를 본다 — '파'(0.10초쯤)와 '팝'(0.36초쯤) 두 번 터지고, 끝은 조용하다. 깨지는 음(최대치)은 없다. */
+    /* 10ms 씩 잘라 세기를 본다 — 아주 빠른 말소리 '파팝': '파'(0.07~0.14초) · '팝'(0.22~0.32초), 끝은 조용하다. 깨지는 음(최대치)은 없다.
+       (도메니코 2026-12-10: "카톡~ 이느낌으로 엄청빠르게 파팝~" · 시안 중 '세번째껄로' = 맑은 말소리 + 유리 종. 종이 사이를 잇기 때문에 사이가 완전히 조용하지는 않다.) */
     const win = Math.round(sr * 0.01), en = [];
     let peak = 0;
     for (let i = 0; i + win <= n; i += win) { let s = 0; for (let k = 0; k < win; k++) { const v = wav.readInt16LE(dataAt + (i + k) * 2) / 32768; s += v * v; if (Math.abs(v) > peak) peak = Math.abs(v); } en.push(Math.sqrt(s / win)); }
     const top = Math.max(...en), at = (a, b) => Math.max(...en.slice(Math.round(a * 100), Math.round(b * 100)));
-    t('두 번 터진다: 파(0.08~0.16초) · 팝(0.34~0.42초), 사이는 잦아든다', at(0.08, 0.16) > top * 0.4 && at(0.34, 0.42) > top * 0.6 && at(0.24, 0.33) < at(0.08, 0.16) * 0.5, [at(0.08, 0.16), at(0.24, 0.33), at(0.34, 0.42)].map((v) => v.toFixed(3)).join(' '));
-    t('처음은 조용히 시작하고 끝은 사그라든다 · 깨지지 않는다', at(0, 0.07) < top * 0.05 && en.slice(-8).every((v) => v < top * 0.05) && peak < 0.95, peak.toFixed(2));
+    t('두 음절이다: 파(0.07~0.14초) · 팝(0.22~0.32초), 사이는 잦아든다 · 팝이 더 크다', at(0.07, 0.14) > top * 0.3 && at(0.22, 0.32) > top * 0.8 && at(0.16, 0.20) < at(0.07, 0.14) * 0.6 && at(0.22, 0.32) > at(0.07, 0.14), [at(0.07, 0.14), at(0.16, 0.20), at(0.22, 0.32)].map((v) => v.toFixed(3)).join(' '));
+    t('아주 빠르다 — 말소리는 0.35초 안에 끝나고 뒤는 종의 여운뿐', at(0.40, 0.60) < top * 0.6 && at(0.80, 1.0) < top * 0.3);
+    t('처음은 조용히 시작하고 끝은 사그라든다 · 깨지지 않는다', at(0, 0.03) < top * 0.05 && en.slice(-8).every((v) => v < top * 0.05) && peak < 0.95, peak.toFixed(2));
   }
   t('여는 화면이 뜰 때만 튼다 (새로고침에는 안 튼다)', /else \{\s*sessionStorage\.setItem\('pap-edit-splash', '1'\);[\s\S]{0,700}window\.__splashSound = new Audio\('\/pap-edit-open\.wav'\);/.test(UI)
     && /className\)\)\{ done\(\); return; \}\s*setTimeout\(done, 2950\);\s*try \{ var pr = window\.__splashSound && window\.__splashSound\.play\(\);/.test(UI));
