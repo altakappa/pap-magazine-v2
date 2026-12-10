@@ -10,6 +10,7 @@
  *           (마스크를 빼고 읽으면 네모난 판으로 보인다 — 처음에 그렇게 읽었다가 합성본 ÷ 사진으로 바로잡았다.)
  *   stacks  글 뭉치. 블록 사이 간격(gap = 앞 블록 마지막 줄 기준선 → 이 블록 첫 줄 기준선)이 고정이고
  *           뭉치 전체가 한 블록의 한 줄(hold)에 매달린다. 줄 수가 바뀌면 그 줄을 기준으로 위아래로 자란다.
+ *   thumb   썸네일로 쓰는 틀 — 화면이 맨 처음 '썸네일 틀' 목록에 견본 그림과 함께 내놓는다.
  *   pin     판형이 달라질 때 어디에 붙나 — top · bottom · mid. 틀은 1080 폭(H0 = 1350 또는 1920)에서 쟀다.
  *
  * 글자 값(글꼴 · 크기 · 행간 · 자간 · 세로 배율 · 자리)은 PSD 글자 레이어에서 읽고,
@@ -35,7 +36,7 @@ const SHEETS = {
   pap: {
     /* (시사) 썸네일.psb — '한글 + 한글' 폴더. 제목 한 줄 + 양쪽 맞춤 설명. */
     news: {
-      label: '시사 썸네일', short: '시사썸', group: '시사', H0: 1350,
+      label: '시사 썸네일', short: '시사썸', group: '시사', H0: 1350, thumb: true,
       fields: [
         { key: 'title', label: '제목 · 2줄까지', rows: 2, placeholder: '나나 자택에 흉기 강도 침입' },
         { key: 'desc', label: '설명 · 4줄까지', rows: 4, placeholder: '사건을 두세 줄로 풀어 적어 주세요' },
@@ -52,7 +53,7 @@ const SHEETS = {
     },
     /* (시사, 컬쳐) 썸네일 및 내용.psb — '커버 / 국문 + 영문'. 사진 전체 검정 60% + 위쪽 막. */
     culture: {
-      label: '시사·컬쳐 커버', short: '컬쳐', group: '시사', H0: 1350,
+      label: '시사·컬쳐 커버', short: '컬쳐', group: '시사', H0: 1350, thumb: true,
       fields: [
         { key: 'ko', label: '제목 · 2줄까지', rows: 2, placeholder: '슈퍼히어로는 지겨운데,\n왜 스파이더맨은 살아남았을까' },
         { key: 'en', label: '영문 제목 · 2줄까지', rows: 2, placeholder: 'English title', from: 'ko' },
@@ -77,7 +78,7 @@ const SHEETS = {
     },
     /* Backstage.psd — 가운데 큰 낱말을 괄호가 감싼다. 괄호는 따로 놓인 글자 레이어다(크기 · 기준선이 다르다). */
     backstage: {
-      label: '백스테이지', short: '백스', group: '패션위크', H0: 1350,
+      label: '백스테이지', short: '백스', group: '패션위크', H0: 1350, thumb: true,
       fields: [
         { key: 'word', label: '큰 글자 (대문자로 나가요)', rows: 1, type: 'line', placeholder: 'Backstage' },
         { key: 'line1', label: '윗줄 · 기울임', rows: 1, type: 'line', placeholder: 'MFW Men’s 2027 s/s' },
@@ -93,7 +94,7 @@ const SHEETS = {
     },
     /* Runway.psd — 왼쪽 큰 글자(MFW · PFW) + 기울임 두 줄. 사진 레이어가 70% 다 = 검정 30%. */
     runway: {
-      label: '런웨이', short: '런웨이', group: '패션위크', H0: 1350,
+      label: '런웨이', short: '런웨이', group: '패션위크', H0: 1350, thumb: true,
       fields: [
         { key: 'word', label: '큰 글자 (대문자로 나가요)', rows: 1, type: 'line', placeholder: 'MFW' },
         { key: 'sub', label: '아래 글 · 2줄까지', rows: 2, placeholder: 'Men’s 2027 s/s\nIris van Herpen' },
@@ -106,7 +107,7 @@ const SHEETS = {
     },
     /* (패션위크) TOP5.psb — 위 한 줄 · 가운데 큰 글자 · 아래 브랜드 이름. 위아래 줄은 '모두 맞춤'(낱말이 폭에 퍼진다). */
     top5: {
-      label: '패션위크 TOP5', short: 'TOP5', group: '패션위크', H0: 1350,
+      label: '패션위크 TOP5', short: 'TOP5', group: '패션위크', H0: 1350, thumb: true,
       fields: [
         { key: 'top', label: '윗줄 (낱말이 폭에 퍼져요)', rows: 1, type: 'line', placeholder: 'Men’s FW 2026 Day1' },
         { key: 'word', label: '큰 글자', rows: 1, type: 'line', placeholder: 'MFW' },
@@ -127,7 +128,7 @@ const SHEETS = {
     },
     /* (시사).psb — 큰 영문 제목 + 가운데 본문. R = 빨간 바탕, B = 사진에 검정 60%. */
     issue: {
-      label: '시사 (큰 제목)', short: '시사', group: '시사', H0: 1350, choice: 'bg',
+      label: '시사 (큰 제목)', short: '시사', group: '시사', H0: 1350, thumb: true, choice: 'bg',
       fields: [
         { key: 'title', label: '큰 제목 · 3줄까지 (대문자로 나가요)', rows: 3, placeholder: 'The\nTension\nFencing' },
         { key: 'body', label: '본문 · 5줄까지', rows: 3, placeholder: '가운데 정렬로 나가는 짧은 본문' },
@@ -216,7 +217,7 @@ const SHEETS = {
     /* (패션위크) 타입2.psd — '썸네일'. 고정폭 글 세 줄 + 줄마다 빨간 상자가 깔린 굵은 글.
        상자는 '어두운 색' 혼합이라 사진의 어두운 곳이 비친다 — 그래서 미리보기도 사진이 있어야 한다(needsPhoto). */
     fwType2: {
-      label: '패션위크 타입2', short: '타입2', group: '패션위크', H0: 1350, needsPhoto: true,
+      label: '패션위크 타입2', short: '타입2', group: '패션위크', H0: 1350, thumb: true, needsPhoto: true,
       fields: [
         { key: 'pre', label: '윗글 · 3줄까지', rows: 3, placeholder: 'Milan\nFashion\nWeek:' },
         { key: 'main', label: '빨간 상자 글 · 한 줄에 한 낱말, 5줄까지', rows: 5, placeholder: 'Bottega\nVeneta\nSpring\n2026\nReview' },
@@ -291,7 +292,7 @@ const SHEETS = {
     },
     /* (패션위크) 전체.psd — '시사 - 썸네일'. 사진 위 상자(흰 · 빨강)에 큰 고정폭 제목 + 설명. */
     fwBreaking: {
-      label: '속보 상자', short: '속보', group: '패션위크 전체', H0: 1350, choice: 'box',
+      label: '속보 상자', short: '속보', group: '패션위크 전체', H0: 1350, thumb: true, choice: 'box',
       fields: [
         { key: 'title', label: '큰 제목 · 한 줄', rows: 1, type: 'line', placeholder: 'PAP Breaking' },
         { key: 'body', label: '설명 · 3줄까지', rows: 3, placeholder: '설명 두세 줄' },
@@ -414,7 +415,7 @@ const SHEETS = {
     },
     /* 인터뷰.psd — '썸네일'. 왼쪽 위 고정폭 두 줄 + 아래 PAPTALK 띠. */
     ivCover: {
-      label: '인터뷰 썸네일', short: '인터뷰', group: '인터뷰', H0: 1350,
+      label: '인터뷰 썸네일', short: '인터뷰', group: '인터뷰', H0: 1350, thumb: true,
       fields: [
         { key: 'l1', label: '윗줄 · 가늘게 (대문자로 나가요)', rows: 1, type: 'line', placeholder: 'Interview' },
         { key: 'l2', label: '아랫줄 · 굵게', rows: 1, type: 'line', placeholder: 'Sung Si Kyung X Raisa' },
@@ -498,7 +499,7 @@ const SHEETS = {
     /* (스토리) 후킹.psb — 9:16. ver.2 = 양쪽에 꽉 채운 세 줄, ver.1 = 왼쪽 정렬 두 줄. 자리는 가운데 · 아래.
        영문은 Inter(대문자), 한글이 섞이면 PSD 의 국문 폴더 값(Pretendard)으로 바뀐다. */
     hook: {
-      label: '스토리 후킹', short: '후킹', group: '스토리', H0: 1920, choice: ['style', 'pos'],
+      label: '스토리 후킹', short: '후킹', group: '스토리', H0: 1920, thumb: true, choice: ['style', 'pos'],
       fields: [
         { key: 'text', label: '글 · 3줄까지 (줄마다 폭에 꽉 차요)', rows: 3, placeholder: 'The Impact:\nRosalia’s ‘Lux’ lead\n“Berghain”' },
         { key: 'style', label: '모양', rows: 1, type: 'choice', options: [{ key: 'left', label: '왼쪽 정렬' }, { key: 'spread', label: '양쪽 맞춤' }] },
@@ -546,7 +547,7 @@ const SHEETS = {
     },
     /* Street style (커버).psd — 9:16. 아래 가운데 네 줄. 첫 줄은 낱말이 폭에 퍼진다. 글자 그림자 25%. */
     street: {
-      label: '스트릿 커버', short: '스트릿', group: '스토리', H0: 1920,
+      label: '스트릿 커버', short: '스트릿', group: '스토리', H0: 1920, thumb: true,
       fields: [
         { key: 'season', label: '첫 줄 · 기울임 (낱말이 퍼져요)', rows: 1, type: 'line', placeholder: 'Men’s 2027 s/s' },
         { key: 'week', label: '둘째 줄', rows: 1, type: 'line', placeholder: 'Paris Fashion Week' },
@@ -578,7 +579,7 @@ const SHEETS = {
   pepperit: {
     /* [Pepperit]Sub_9X16.psd — '본문 바이럴'. 9:16. 위아래를 검게 가리고 가운데에 사진, 위 검은 띠에 두 줄(분홍 + 흰색). */
     viral: {
-      label: '위아래 검은 띠', short: '검은띠', group: '세로', H0: 1920,
+      label: '위아래 검은 띠', short: '검은띠', group: '세로', H0: 1920, thumb: true,
       fields: [
         { key: 'l1', label: '첫 줄 · 분홍', rows: 1, type: 'line', placeholder: '2 AM Where you at?' },
         { key: 'l2', label: '둘째 줄 · 흰색', rows: 1, type: 'line', placeholder: '샷티 어디 있었어요?' },

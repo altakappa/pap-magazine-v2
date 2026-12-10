@@ -48,7 +48,7 @@ const TEMPLATES = {
     /* (아카이브) 썸네일.psd — 가운데 정렬 제목, 고른 말 뒤에 빨간 상자. '국문 크게' 쪽만 넣었다
        (@pap_magazine 의 실제 게시물이 이쪽이다). 틀 이름은 PSD 파일 이름을 따랐다. */
     archive: {
-      label: '아카이브', short: '아카이브', photo: true, logo: 'pap',
+      label: '아카이브', short: '아카이브', photo: true, logo: 'pap', thumb: true,
       fields: [
         { key: 'ko', label: '큰 제목 · 2줄까지', rows: 2, placeholder: '눌러 담은\n사랑의 기록' },
         /* from: 이 칸은 저 칸(국문)을 번역해 채운다 — 화면이 타자를 멈추면 번역을 청한다.
@@ -61,7 +61,7 @@ const TEMPLATES = {
     /* (카드) 썸네일.psb — 사진 아래쪽의 테두리 상자. 제목 · 영문 부제 · 해시태그 · 로고가 한 틀 안에 있다.
        로고가 상자의 일부라(오른쪽 아래 귀) 미리보기 덮개에 같이 그려 보낸다(logo: 'overlay'). */
     card: {
-      label: '카드', short: '카드', photo: true, needsPhoto: true, logo: 'overlay',
+      label: '카드', short: '카드', photo: true, needsPhoto: true, logo: 'overlay', thumb: true,
       fields: [
         { key: 'ko', label: '제목 · 2줄까지', rows: 2, placeholder: '버섯 가죽 드레스를 입은\n플로렌스 퓨' },
         { key: 'en', label: '영문 부제 · 2줄까지', rows: 2, placeholder: 'English subtitle', from: 'ko' },
@@ -95,7 +95,8 @@ for (const brand of Object.keys(PS.SHEETS)) {
   for (const k of Object.keys(PS.SHEETS[brand])) {
     const s = PS.SHEETS[brand][k];
     if (Object.prototype.hasOwnProperty.call(TEMPLATES[brand], k)) throw new Error('틀 이름이 겹칩니다: ' + brand + '/' + k);
-    TEMPLATES[brand][k] = { label: s.label, short: s.short, group: s.group, photo: !s.noPhoto, needsPhoto: !!s.needsPhoto, sheet: true, fields: s.fields };
+    TEMPLATES[brand][k] = { label: s.label, short: s.short, group: s.group, photo: !s.noPhoto, needsPhoto: !!s.needsPhoto, sheet: true, fields: s.fields,
+      thumb: !!s.thumb, aspect: s.H0 === 1920 ? '9:16' : '' };
   }
 }
 
@@ -109,6 +110,8 @@ function listTemplates(brand) {
   const b = TEMPLATES[String(brand || '').toLowerCase()] || {};
   return Object.keys(b).map((k) => ({
     key: k, label: b[k].label, short: b[k].short, group: b[k].group || '', photo: b[k].photo, once: !!b[k].once, needsPhoto: !!b[k].needsPhoto,
+    /* thumb: 썸네일로 쓰는 틀(화면의 첫 목록). aspect: 세로(9:16)로 잰 틀 — 고르면 판형도 같이 옮긴다. */
+    thumb: !!b[k].thumb, aspect: b[k].aspect || '',
     /* 로고를 서버가 덮개에 그려 주는 틀 — 화면은 로고 켬/끔과 로고 색을 미리보기 요청에 실어 보낸다. */
     logoInOverlay: b[k].logo === 'overlay',
     /* 로고는 화면이 직접 그린다(고른 로고 파일을 이미 들고 있다). 자리만 내려 준다 — 폭 비율(%). */

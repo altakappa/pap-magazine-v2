@@ -1424,7 +1424,8 @@ console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로�
     /* 도메니코 2026-12-09: "영상도 여러편 고를수있게 해줘" → 한 게시물로 묶기(사진과 섞을 수 있다). */
     t('화면: 사진과 영상을 섞어 10개까지', /var list = files\.filter\(function\(f\)\{ return \/\^\(image\|video\)\\\/\/\.test\(f\.type\); \}\);/.test(UI) && /if\(list\.length > 10\)/.test(UI)
       && !/섞을 수 없어요|한 번에 한 편만 올립니다\./.test(UI));
-    t('화면: 영상 한 편만이면 릴스, 그 밖은 묶음', /function isReel\(\)\{ return picked\.length === 1 && picked\[0\]\.kind === 'video'; \}/.test(UI));
+    /* 2026-12-10: 릴스에는 썸네일 장이 딸린다 — 셀 때는 그 장을 뺀다([29]). */
+    t('화면: 영상 한 편만이면 릴스, 그 밖은 묶음', /function isReel\(\)\{ var m = mainPages\(\); return m\.length === 1 && m\[0\]\.kind === 'video'; \}/.test(UI));
     t('화면: 영상은 한 편씩 따로 굽는다 (함수 시간)', /var rv = await renderReq\('video', \[vid\[k\]\]\);/.test(UI) && /out\[vid\[k\]\] = rv\.j\.items\[0\];/.test(UI));
     t('화면: 결과물을 장 순서대로 다시 맞춘다', /img\.forEach\(function\(i, k\)\{ out\[i\] = ri\.j\.items\[k\]; \}\);/.test(UI));
     t('화면: 묶음 안의 영상은 사진 장과 같은 자리를 쓴다', /if\(kind === 'video' && !isReel\(\)\) body\.layoutMedia = 'image';/.test(UI));
@@ -1471,7 +1472,7 @@ console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로�
     t('마지막 장은 옮기지 못하고, 그 뒤로도 못 간다', /return !!it && !fixedPage\(it\) && j >= 0 && j < picked\.length && !fixedPage\(picked\[j\]\);/.test(mv));
     t('표지는 자리의 것이다 — 표지와 사진만이 자리를 바꾸면 틀은 제자리', /if\(\(a\.tpl === 'cover' && b\.tpl === 'photo'\) \|\| \(a\.tpl === 'photo' && b\.tpl === 'cover'\)\)\{ var t = a\.tpl; a\.tpl = b\.tpl; b\.tpl = t; \}/.test(mv));
     t('옮기면 만든 결과물을 버린다', /picked\[active\] = b; picked\[j\] = a; active = j;\s*invalidate\(\); syncPage\(\);/.test(mv));
-    t('어느 장이든 뺄 수 있다 (한 장만 남으면 못 뺀다)', /if\(!it \|\| picked\.length < 2\) return;/.test(UI));
+    t('어느 장이든 뺄 수 있다 (한 장만 남으면 못 뺀다 · 릴스 썸네일 장은 못 뺀다)', /if\(!it \|\| picked\.length < 2 \|\| it\.reelCover\) return;/.test(UI));
     t('표지를 빼면 맨 앞 장이 표지를 물려받는다', /picked\[0\]\.tpl === 'photo'\) picked\[0\]\.tpl = 'cover';/.test(UI));
     t('빼고 나서 영상 한 편만 남으면 릴스로 돌아간다', /syncMedia\(\); invalidate\(\); syncPage\(\); updateBar\(\);\s*\}\);/.test(UI));
   }
@@ -1920,10 +1921,68 @@ console.log('\n[28] 레이아웃 폴더의 나머지 틀 — 값의 표(pageShee
   t('묶음 이름은 서버 표에서 온다 (화면에 다시 적지 않는다)', !/패션위크|인터뷰|스토리|시사/.test(UI.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')));
   t('사진 없는 장: 마지막 장은 하나만, 글만 있는 장은 여러 장', /\(!ed\.once \|\| !hasEnd\(\)\)/.test(UI) && /\(ed\.once \? ed\.label : '글만 있는 장'\)/.test(UI)
     && PT.listTemplates('pepperit').filter((x) => x.once).map((x) => x.key).join(',') === 'end' && PT.listTemplates('pap').every((x) => !x.once));
-  t('글만 있는 장은 자리를 옮길 수 있다 (마지막 장만 못 옮긴다)', /function fixedPage\(p\)\{ var d = p && p\.noPhoto \? pageDef\(p\.tpl\) : null; return !!\(d && d\.once\); \}/.test(UI)
+  t('글만 있는 장은 자리를 옮길 수 있다 (마지막 장만 못 옮긴다)', /function fixedPage\(p\)\{ if\(p && p\.reelCover\) return true; var d = p && p\.noPhoto \? pageDef\(p\.tpl\) : null; return !!\(d && d\.once\); \}/.test(UI)
     && /return !!it && !fixedPage\(it\) && j >= 0 && j < picked\.length && !fixedPage\(picked\[j\]\);/.test(UI));
   t('사진 없는 장도 글을 실어 보낸다', /if\(p\.noPhoto\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\} \};/.test(UI));
   t('서버: 사진 없는 표 틀은 바탕색 위에 굽는다 (마지막 장 그림이 아니다)', /if \(!tpl\.photo\) return tpl\.sheet \? sheetPage\(p\.brand, p\.template, W, H, text\) : endPage\(W, H\)\.png\(\)\.toBuffer\(\);/.test(R('api/_lib/pageTemplates.js')));
+}
+
+console.log('\n[29] 썸네일 틀부터 고른다 · 릴스 썸네일은 따로 만든다');
+{
+  /* 도메니코 2026-12-10: "기사를 만들때 섬네일을 먼저 고르고 시작하면 좋을것같아.
+     릴스 영상 기사의 경우 섬네일은 크기에 맞게 별도로 만들어야해".
+     고른 답: 썸네일 틀 → 사진 순서 · 릴스 썸네일 그림은 영상의 한 장면과 따로 고른 사진 둘 다 ·
+     영상 위 제목 · 로고는 지금처럼 켜고 끈다. */
+  const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
+  const PUB = R('api/admin/studio/publish.js');
+  const IGP = R('api/_lib/igPublish.js');
+  const papT = PT.listTemplates('pap'), pepT = PT.listTemplates('pepperit');
+
+  console.log('  · 썸네일로 쓰는 틀');
+  t('PAP: 아카이브 · 카드 · 시사 썸네일 · 컬쳐 커버 · 백스테이지 · 런웨이 · TOP5 · 시사 · 타입2 · 속보 상자 · 인터뷰 · 후킹 · 스트릿',
+    papT.filter((x) => x.thumb).map((x) => x.key).join(',') === 'archive,card,news,culture,backstage,runway,top5,issue,fwType2,fwBreaking,ivCover,hook,street', papT.filter((x) => x.thumb).map((x) => x.key).join(','));
+  t('페퍼릿: 위아래 검은 띠', pepT.filter((x) => x.thumb).map((x) => x.key).join(',') === 'viral');
+  t('썸네일 틀은 전부 사진 위에 얹는 틀이다', papT.concat(pepT).filter((x) => x.thumb).every((x) => x.photo === true));
+  t('세로로 잰 틀은 판형(9:16)을 같이 내려 준다', papT.concat(pepT).filter((x) => x.aspect).map((x) => x.key + x.aspect).join(',') === 'hook9:16,story9:16,street9:16,streetIn9:16,viral9:16', papT.concat(pepT).filter((x) => x.aspect).map((x) => x.key + x.aspect).join(','));
+  t('견본 그림이 틀마다 있다 (기본 썸네일 포함)', [['pap', papT], ['pepperit', pepT]].every(([b, l]) => ['cover'].concat(l.filter((x) => x.thumb).map((x) => x.key))
+    .every((k) => { const f = path.join(ROOT, 'frontend/studio-thumbs', b + '-' + k + '.jpg'); return fs.existsSync(f) && fs.statSync(f).size > 3000 && fs.statSync(f).size < 80000; })));
+
+  console.log('  · 화면: 썸네일 먼저');
+  t('첫 목록 = 기본 썸네일 + 서버 표의 thumb 틀', /function thumbDefs\(\)\{\s*return \[\{ key:'cover', label:'기본 썸네일', aspect:'' \}\]\.concat\(pageDefs\(\)\.filter\(function\(p\)\{ return p\.thumb && p\.photo; \}\)\);/.test(UI));
+  t('고르기 전에는 판형 · 원본 · 글자를 감춘다', /var wait = !startTpl && !picked\.length;\s*\$\('secAspect'\)\.classList\.toggle\('hide', wait\);\s*\$\('secSource'\)\.classList\.toggle\('hide', wait\);/.test(UI)
+    && /if\(!spec \|\| !onCover \|\| \(!startTpl && !picked\.length\)\)\{ \$\('secText'\)\.classList\.add\('hide'\); return; \}/.test(UI));
+  t('고른 틀은 첫 장(사진)에 들어간다', /if\(i === 0 && it\.kind === 'image' && startTpl && startTpl !== 'cover' && pageDef\(startTpl\) && pageDef\(startTpl\)\.photo\) it\.tpl = startTpl;/.test(UI));
+  t('나중에 바꾸면 첫 장(릴스면 썸네일 장)의 틀이 바뀐다', /var fp = firstPage\(\);\s*if\(fp\)\{ fp\.tpl = k; fp\.grp = ''; \}/.test(UI) && /function firstPage\(\)\{\s*var rc = reelCover\(\);\s*if\(rc\) return rc;/.test(UI));
+  t('세로 틀을 고르면 판형도 옮긴다 — 아직 아무것도 안 골랐을 때만', /if\(d\.aspect && !picked\.length && CFG\.aspects\.some\(function\(a\)\{ return a\.key === d\.aspect; \}\)\) aspect = d\.aspect;/.test(UI));
+  t('브랜드에 없는 틀이면 다시 고르게 한다', /if\(startTpl && !defs\.some\(function\(d\)\{ return d\.key === startTpl; \}\)\)\{ startTpl = ''; startOpen = true; \}/.test(UI));
+  t('견본 그림은 우리 파일이다 (바깥 주소가 아니다)', /function thumbSrc\(k\)\{ return '\/studio-thumbs\/' \+ brandKey \+ '-' \+ k \+ '\.jpg'; \}/.test(UI));
+
+  console.log('  · 화면: 릴스 썸네일');
+  t('릴스인지 셀 때 썸네일 장은 뺀다', /function mainPages\(\)\{ return picked\.filter\(function\(p\)\{ return !p\.reelCover; \}\); \}/.test(UI)
+    && /function isReel\(\)\{ var m = mainPages\(\); return m\.length === 1 && m\[0\]\.kind === 'video'; \}/.test(UI));
+  t('릴스가 되면 썸네일 장이 생기고, 아니게 되면 없어진다', /function ensureReelCover\(\)\{[\s\S]{0,700}rc\.reelCover = true; rc\.kind = 'image';[\s\S]{0,500}\} else if\(rc\)\{[\s\S]{0,200}picked\.splice\(picked\.indexOf\(rc\), 1\);/.test(UI)
+    && /function syncPage\(\)\{\s*ensureReelCover\(\);/.test(UI) && /function syncAll\(\)\{\s*ensureReelCover\(\);/.test(UI));
+  t('썸네일 장의 틀 = 먼저 고른 썸네일 틀', /rc\.tpl = \(startTpl && \(startTpl === 'cover' \|\| \(pageDef\(startTpl\) && pageDef\(startTpl\)\.photo\)\)\) \? startTpl : 'cover';/.test(UI));
+  t('그림은 둘 중 하나: 영상의 한 장면 · 사진 고르기', /\[\{ key:'frame', label:'영상의 한 장면' \}, \{ key:'photo', label:'사진 고르기' \}\]/.test(UI) && /id="fileCover" accept="image\/\*" hidden/.test(UI));
+  t('장면은 캔버스에 찍어 JPEG 파일로 만든다 (다른 사진처럼 올린다)', /c\.getContext\('2d'\)\.drawImage\(v, 0, 0\);/.test(UI) && /rc\.file = new File\(\[b\], 'reel-thumb\.jpg', \{ type:'image\/jpeg' \}\);/.test(UI)
+    && /rc\.url = URL\.createObjectURL\(b\); rc\.path = '';/.test(UI));
+  t('끄는 동안은 보기만, 손을 떼면 파일로', /r\.addEventListener\('input', function\(\)\{[^}]*grabFrame\(it, Number\(r\.value\), false\); \}\);\s*r\.addEventListener\('change', function\(\)\{ grabFrame\(it, Number\(r\.value\), true\); \}\);/.test(UI));
+  t('썸네일 장은 빼거나 옮기지 못한다', /function fixedPage\(p\)\{ if\(p && p\.reelCover\) return true;/.test(UI) && /if\(!it \|\| picked\.length < 2 \|\| it\.reelCover\) return;/.test(UI));
+  t('릴스는 판형을 9:16 으로 옮긴다 (영상 한 편을 골랐을 때)', /if\(media === 'video' && aspect !== '9:16' && CFG\.aspects\.some\(function\(a\)\{ return a\.key === '9:16'; \}\)\)\{ aspect = '9:16'; drawAspectSegs\(\); \}/.test(UI));
+  t('굽기: 영상 먼저, 그다음 썸네일을 사진 장으로', /var rr = await renderReq\('video', \[vi\]\);\s*if\(!rr\.ok \|\| ci < 0\) return rr;[\s\S]{0,120}var rcv = await renderReq\('image', \[ci\]\);\s*if\(!rcv\.ok\) return rcv;\s*rr\.j\.cover = rcv\.j\.items\[0\];/.test(UI));
+  t('썸네일은 사진이지만 자리는 릴스의 것', /if\(kind === 'image' && isReel\(\)\) body\.layoutMedia = 'video';/.test(UI));
+  {
+    const a = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image', layoutMedia: 'video' }), v = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video' }), i = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image' });
+    const same = (x, y) => ['logoPct', 'padPct', 'scrimPct', 'scrimAlpha'].every((k) => x[k] === y[k]);
+    t('서버: 사진을 릴스 자리로 구우면 영상과 같은 자리(사진 본문 자리와 다르다) · 크기는 9:16', same(a, v) && !same(a, i) && a.W * 16 === a.H * 9 && a.W === i.W, JSON.stringify([a.W, a.H, a.logoPct, a.padPct, v.logoPct, v.padPct, i.logoPct, i.padPct]));
+  }
+  t('영상에도 제목을 얹을지 고른다 (기본은 얹는다)', /var vidText = true;/.test(UI) && /textEnabled: textOn && \(kind !== 'video' \|\| !isReel\(\) \|\| vidText\),/.test(UI)
+    && /if\(it\.kind === 'video' && isReel\(\) && !vidText\) return false;/.test(UI) && /\$\('segVidText'\)\.classList\.toggle\('hide', !\(isReel\(\) && textOn\)\);/.test(UI));
+  t('내려받기: 썸네일도 같이 받는다', /var outs = r\.cover \? r\.items\.concat\(\[r\.cover\]\) : r\.items;/.test(UI) && /'-thumbnail\.jpg'/.test(UI));
+  t('게시: 썸네일 주소를 릴스 표지로 보낸다', /coverUrl: \(rendered\.media === 'video' && rendered\.cover\) \? rendered\.cover\.url : '',/.test(UI));
+  t('서버: 표지 주소도 우리 결과물인지 확인한다 · 릴스 표지(cover_url)로 넘긴다', /const coverUrl = body\.coverUrl && isOurOutput\(body\.coverUrl\) \? body\.coverUrl : '';/.test(PUB)
+    && /publishReel\(urls\[0\], caption, coverUrl\)/.test(PUB) && /if \(coverUrl\) params\.cover_url = coverUrl;/.test(IGP));
+  t('게시 단추는 여전히 사람이 누른다 (자동 경로 없음)', !/btnPub'\)\.click\(\)/.test(UI) && /window\.confirm\(/.test(UI));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);
