@@ -42,8 +42,12 @@ const SHEETS = {
       ],
       shades: [{ pin: 'bottom', pts: [[481, 0], [548, 0.019], [609, 0.049], [681, 0.103], [814, 0.23], [939, 0.284], [1028, 0.302], [1350, 0.302]] }],
       stacks: [{ pin: 'bottom', hold: 'desc', y: 990, items: [
-        { f: 'title', font: 'pretendardBold', px: 64, lead: 70, align: 'justify', x: 96, w: 888.4, n: 2 },
-        { f: 'desc', font: 'pretendardRegular', px: 32, lead: 42, align: 'justify', x: 99, w: 884.3, n: 4, gap: 67 },
+        /* 한글이 없는 글은 PSD 의 영문 폴더 값으로 나간다('영문 + 영문' · '한글 + 영문' · '영문 + 한글' 은 이 둘의 조합이다):
+           제목 Inter Bold 대문자 · 세로 130% · 모두 맞춤(낱말이 폭에 퍼진다), 설명 Inter Light Italic 왼쪽 정렬. */
+        { f: 'title', font: 'pretendardBold', px: 64, lead: 70, align: 'justify', x: 96, w: 888.4, n: 2,
+          en: { font: 'interBold', fb: 'pretendardBold', px: 58, lead: 68, tr: -80, sy: 1.3, caps: true, jl: true, x: 99, w: 883.3, dy: 5 } },
+        { f: 'desc', font: 'pretendardRegular', px: 32, lead: 42, align: 'justify', x: 99, w: 884.3, n: 4, gap: 67,
+          en: { font: 'en', fb: 'pretendardRegular', tr: -40, align: 'left', w: 882.8, dy: -7 } },
       ] }],
     },
     /* (시사, 컬쳐) 썸네일 및 내용.psb — '커버 / 국문 + 영문'. 사진 전체 검정 60% + 위쪽 막. */
@@ -52,15 +56,24 @@ const SHEETS = {
       fields: [
         { key: 'ko', label: '제목 · 2줄까지', rows: 2, placeholder: '슈퍼히어로는 지겨운데,\n왜 스파이더맨은 살아남았을까' },
         { key: 'en', label: '영문 제목 · 2줄까지', rows: 2, placeholder: 'English title', from: 'ko' },
+        { key: 'big', label: '크게 나갈 쪽', rows: 1, type: 'choice', options: [{ key: 'en', label: '영문 크게' }, { key: 'ko', label: '국문 크게' }] },
       ],
+      choice: 'big',
       shades: [
         { pin: 'top', pts: [[0, 0.6], [1350, 0.6]], fill: true },
         { pin: 'top', pts: [[0, 0.851], [304, 0.851], [349, 0.834], [397, 0.798], [455, 0.733], [516, 0.65], [540, 0.589], [620, 0.364], [652, 0.28], [689, 0.195], [721, 0.135], [750, 0.09], [782, 0.051], [811, 0.025], [846, 0]] },
       ],
-      stacks: [{ pin: 'top', hold: 'ko', y: 208, items: [
-        { f: 'ko', font: 'ko', px: 64, lead: 78, x: 99, w: 880, n: 2 },
-        { f: 'en', font: 'en', fb: 'pretendardRegular', px: 42, lead: 50, tr: -40, x: 100, w: 880, n: 2, gap: 60 },
-      ] }],
+      by: {
+        ko: { stacks: [{ pin: 'top', hold: 'ko', y: 208, items: [
+          { f: 'ko', font: 'ko', px: 64, lead: 78, x: 99, w: 880, n: 2 },
+          { f: 'en', font: 'en', fb: 'pretendardRegular', px: 42, lead: 50, tr: -40, x: 100, w: 880, n: 2, gap: 60 },
+        ] }] },
+        /* '커버 / 영문 + 국문' 폴더 — 국문이 위에 작게 한 줄, 영문이 아래에 크게(대문자). */
+        en: { stacks: [{ pin: 'top', hold: 'ko', y: 191.5, items: [
+          { f: 'ko', font: 'pretendardRegular', px: 44, lead: 78, x: 98, w: 880, n: 1, fit: true },
+          { f: 'en', font: 'interSemiBold', fb: 'pretendardBold', px: 64, lead: 74, tr: -26.8, caps: true, x: 99, w: 866.2, n: 2, gap: 82.5 },
+        ] }] },
+      },
     },
     /* Backstage.psd — 가운데 큰 낱말을 괄호가 감싼다. 괄호는 따로 놓인 글자 레이어다(크기 · 기준선이 다르다). */
     backstage: {
@@ -129,17 +142,19 @@ const SHEETS = {
         { f: 'body', font: 'pretendardRegular', px: 34, lead: 54, align: 'center', x: 540, w: 852.4, n: 5, gap: 264.5 },
       ] }],
     },
-    /* (시사, 컬쳐) — '시사' 폴더. 사진에 검정 87%, 영문 본문(양쪽 맞춤) 아래 국문 본문. PSD 의 굵은 강조 낱말은 옮기지 않았다. */
+    /* (시사, 컬쳐) — '시사' 폴더. 사진에 검정 87%, 영문 본문(양쪽 맞춤) 아래 국문 본문.
+       본문 속 굵은 낱말은 '굵게 할 말' 칸에 적는다(영문 Inter ExtraBold · 국문 Pretendard Bold). */
     brief: {
       label: '시사 본문', short: '시사글', group: '시사', H0: 1350,
       fields: [
         { key: 'ko', label: '국문 본문 · 7줄까지 (아래에 가늘게)', rows: 5, placeholder: '국문 본문' },
         { key: 'en', label: '영문 본문 · 8줄까지 (위에 크게)', rows: 5, placeholder: 'English text', from: 'ko', multiline: true },
+        { key: 'bold', label: '굵게 할 말 · 쉼표로 여러 개 (국문 · 영문 다 적어요)', rows: 1, type: 'line', placeholder: '강도가 침입, a robber with a weapon' },
       ],
       shades: [{ pin: 'top', pts: [[0, 0.871], [1350, 0.871]], fill: true }],
       stacks: [{ pin: 'mid', hold: 'en', y: 666.5, items: [
-        { f: 'en', font: 'interMedium', fb: 'pretendardMedium', px: 40, lead: 47, tr: -40, align: 'justify', x: 82, w: 914.7, n: 8 },
-        { f: 'ko', font: 'pretendardExtraLight', px: 34, lead: 49, tr: -20, align: 'justify', x: 82, w: 913.7, n: 7, gap: 94.5 },
+        { f: 'en', font: 'interMedium', fb: 'pretendardMedium', px: 40, lead: 47, tr: -40, align: 'justify', x: 82, w: 914.7, n: 8, bf: 'interExtraBold', bfb: 'pretendardBold' },
+        { f: 'ko', font: 'pretendardExtraLight', px: 34, lead: 49, tr: -20, align: 'justify', x: 82, w: 913.7, n: 7, gap: 94.5, bf: 'pretendardBold' },
       ] }],
     },
     /* (시사, 컬쳐) — 'Medium / 한글+영문'. 제목은 사진 위 왼쪽 위, 본문은 아래 막 위. */
@@ -149,15 +164,28 @@ const SHEETS = {
         { key: 'title', label: '제목 · 2줄까지', rows: 2, placeholder: '넘쳐나는 히어로 속에서\n살아남은 스파이더맨' },
         { key: 'ko', label: '본문 · 5줄까지', rows: 4, placeholder: '국문 본문' },
         { key: 'en', label: '영문 본문 · 5줄까지', rows: 4, placeholder: 'English text', from: 'ko', multiline: true },
+        { key: 'bold', label: '굵게 할 말 · 쉼표로 여러 개', rows: 1, type: 'line', placeholder: '오늘을 버텨내는 평범한 청년' },
+        { key: 'big', label: '크게 나갈 쪽', rows: 1, type: 'choice', options: [{ key: 'en', label: '영문 크게' }, { key: 'ko', label: '국문 크게' }] },
       ],
+      choice: 'big',
       shades: [{ pin: 'bottom', pts: [[529, 0], [564, 0.026], [593, 0.052], [625, 0.092], [654, 0.138], [686, 0.2], [723, 0.287], [755, 0.372], [835, 0.603], [859, 0.665], [920, 0.75], [978, 0.816], [1026, 0.853], [1071, 0.87], [1350, 0.871]] }],
-      stacks: [
-        { pin: 'top', hold: 'title', y: 126, items: [{ f: 'title', font: 'pretendardExtraBold', px: 42, lead: 50, tr: -40, x: 100, w: 880, n: 2 }] },
-        { pin: 'bottom', hold: '$end', y: 1239.5, items: [
-          { f: 'ko', font: 'pretendardMedium', px: 42, lead: 62, tr: -20, x: 91, w: 930, n: 5 },
-          { f: 'en', font: 'interExtraLight', fb: 'pretendardExtraLight', px: 38, lead: 50, tr: -40, x: 91, w: 930, n: 5, gap: 81.5 },
+      by: {
+        ko: { stacks: [
+          { pin: 'top', hold: 'title', y: 126, items: [{ f: 'title', font: 'pretendardExtraBold', px: 42, lead: 50, tr: -40, x: 100, w: 880, n: 2 }] },
+          { pin: 'bottom', hold: '$end', y: 1239.5, items: [
+            { f: 'ko', font: 'pretendardMedium', px: 42, lead: 62, tr: -20, x: 91, w: 930, n: 5, bf: 'pretendardExtraBold' },
+            { f: 'en', font: 'interExtraLight', fb: 'pretendardExtraLight', px: 38, lead: 50, tr: -40, x: 91, w: 930, n: 5, gap: 81.5 },
+          ] },
         ] },
-      ],
+        /* 'Medium / 영문+한글' 폴더 — 영문 본문이 크게, 국문이 아래에 가늘게. 제목은 Inter ExtraBold(한글이면 Pretendard). */
+        en: { stacks: [
+          { pin: 'top', hold: 'title', y: 129, items: [{ f: 'title', font: 'interExtraBold', fb: 'pretendardExtraBold', px: 45, lead: 50, tr: -40, x: 100, w: 880, n: 2 }] },
+          { pin: 'bottom', hold: '$end', y: 1238.5, items: [
+            { f: 'en', font: 'interMedium', fb: 'pretendardMedium', px: 50, lead: 62, tr: -40, x: 101, w: 866.2, n: 5, bf: 'interExtraBold', bfb: 'pretendardExtraBold' },
+            { f: 'ko', font: 'pretendardExtraLight', px: 32, lead: 45, tr: -20, x: 101, w: 866.2, n: 5, gap: 91.5 },
+          ] },
+        ] },
+      },
     },
     /* (시사, 컬쳐) — 'Long / 한글+영문'. 사진에 검정 79%, 굵은 제목 + 큰 국문 본문 + 가는 영문 본문. */
     cultureLong: {
@@ -166,13 +194,24 @@ const SHEETS = {
         { key: 'title', label: '제목 · 2줄까지', rows: 2, placeholder: '우리 주변의\n흔한 이웃같은 영웅' },
         { key: 'ko', label: '본문 · 8줄까지', rows: 6, placeholder: '국문 본문' },
         { key: 'en', label: '영문 본문 · 7줄까지', rows: 4, placeholder: 'English text', from: 'ko', multiline: true },
+        { key: 'bold', label: '굵게 할 말 · 쉼표로 여러 개', rows: 1, type: 'line', placeholder: '동네 스파이더맨' },
+        { key: 'big', label: '크게 나갈 쪽', rows: 1, type: 'choice', options: [{ key: 'en', label: '영문 크게' }, { key: 'ko', label: '국문 크게' }] },
       ],
+      choice: 'big',
       shades: [{ pin: 'top', pts: [[0, 0.788], [1350, 0.788]], fill: true }],
-      stacks: [{ pin: 'top', hold: 'title', y: 126, items: [
-        { f: 'title', font: 'pretendardExtraBold', px: 42, lead: 50, tr: -40, x: 100, w: 880, n: 2 },
-        { f: 'ko', font: 'pretendardMedium', px: 50, lead: 70, tr: -20, x: 99, w: 871.3, n: 8, gap: 143 },
-        { f: 'en', font: 'interExtraLight', fb: 'pretendardExtraLight', px: 38, lead: 58, tr: -40, x: 99, w: 871.3, n: 7, gap: 125.5 },
-      ] }],
+      by: {
+        ko: { stacks: [{ pin: 'top', hold: 'title', y: 126, items: [
+          { f: 'title', font: 'pretendardExtraBold', px: 42, lead: 50, tr: -40, x: 100, w: 880, n: 2 },
+          { f: 'ko', font: 'pretendardMedium', px: 50, lead: 70, tr: -20, x: 99, w: 871.3, n: 8, gap: 143, bf: 'pretendardExtraBold' },
+          { f: 'en', font: 'interExtraLight', fb: 'pretendardExtraLight', px: 38, lead: 58, tr: -40, x: 99, w: 871.3, n: 7, gap: 125.5 },
+        ] }] },
+        /* 'Long / 영문+한글' 폴더. 제목 상자는 PSD 에서 두 줄까지만 보인다(견본의 셋째 줄은 상자 밖으로 잘려 있다). */
+        en: { stacks: [{ pin: 'top', hold: 'title', y: 129, items: [
+          { f: 'title', font: 'interExtraBold', fb: 'pretendardExtraBold', px: 45, lead: 50, tr: -40, x: 100, w: 880, n: 2 },
+          { f: 'en', font: 'interMedium', fb: 'pretendardMedium', px: 58, lead: 78, tr: -40, x: 99, w: 871.4, n: 8, gap: 146.5, bf: 'interExtraBold', bfb: 'pretendardExtraBold' },
+          { f: 'ko', font: 'pretendardExtraLight', px: 34, lead: 54, tr: -20, x: 99, w: 871.4, n: 6, gap: 120.5 },
+        ] }] },
+      },
     },
     /* (패션위크) 타입2.psd — '썸네일'. 고정폭 글 세 줄 + 줄마다 빨간 상자가 깔린 굵은 글.
        상자는 '어두운 색' 혼합이라 사진의 어두운 곳이 비친다 — 그래서 미리보기도 사진이 있어야 한다(needsPhoto). */
@@ -236,14 +275,17 @@ const SHEETS = {
       ],
       stacks: [{ pin: 'mid', hold: 'big', y: 320.5, items: [
         { f: 'big', font: 'plexSemiBold', fb: 'pretendardBold', px: 76, lead: 80, x: 136, w: 820, n: 5 },
-        { f: 'body', font: 'pretendardRegular', px: 34, lead: 44, tr: -40, x: 137, w: 810, n: 10, gap: 112.5, paras: true },
+        /* 한글이 없는 본문은 PSD '영어' 폴더처럼 고정폭 24/28 로 나간다. */
+        { f: 'body', font: 'pretendardRegular', px: 34, lead: 44, tr: -40, x: 137, w: 810, n: 10, gap: 112.5, paras: true,
+          en: { font: 'plexRegular', px: 24, lead: 28, n: 14 } },
       ] }],
       by: {
         red: { bg: '#971616', images: [{ file: 'pap/arrow.png', x: 881, y: 1141, w: 55, pin: 'bottom' }] },
         black: { bg: '#1b1b1b', images: [{ file: 'pap/arrow.png', x: 881, y: 1141, w: 55, pin: 'bottom' }] },
         white: { bg: '#ffffff', stacks: [{ pin: 'mid', hold: 'big', y: 442.5, items: [
           { f: 'big', font: 'plexSemiBold', fb: 'pretendardBold', px: 76, lead: 80, tr: -20, x: 136, w: 795, n: 5, color: '#000000' },
-          { f: 'body', font: 'pretendardRegular', px: 24, lead: 34, tr: -40, x: 138, w: 760, n: 12, gap: 107.5, paras: true, color: '#000000' },
+          { f: 'body', font: 'pretendardRegular', px: 24, lead: 34, tr: -40, x: 138, w: 760, n: 12, gap: 107.5, paras: true, color: '#000000',
+            en: { font: 'plexRegular', lead: 28, x: 137, w: 805.2, n: 14, dy: 1.5 } },
         ] }] },
       },
     },
@@ -308,7 +350,7 @@ const SHEETS = {
       fields: [
         { key: 'ko', label: '국문 · 작게', rows: 3, placeholder: '국문 설명' },
         { key: 'en', label: '영문 · 크게', rows: 3, placeholder: 'English text', from: 'ko', multiline: true },
-        { key: 'pos', label: '자리', rows: 1, type: 'choice', options: [{ key: 'left', label: '왼쪽 위' }, { key: 'center', label: '가운데' }] },
+        { key: 'pos', label: '자리', rows: 1, type: 'choice', options: [{ key: 'left', label: '왼쪽 위' }, { key: 'center', label: '가운데' }, { key: 'right', label: '오른쪽 위' }] },
       ],
       by: {
         center: {
@@ -324,6 +366,14 @@ const SHEETS = {
           stacks: [{ pin: 'top', hold: 'en', y: 139, shadow: { op: 0.44, dy: 4, sigma: 2 }, items: [
             { f: 'en', font: 'interMedium', fb: 'pretendardMedium', px: 48, lead: 58, tr: -40, x: 99, w: 478.4, n: 7 },
             { f: 'ko', font: 'pretendardRegular', px: 28, lead: 40, x: 98, w: 449.8, n: 6, gap: 102 },
+          ] }],
+        },
+        /* PSD 의 'Right' 폴더에는 막만 있고 글자 레이어가 없다 — 왼쪽 자리를 좌우로 뒤집어 놓았다(오른쪽 정렬). */
+        right: {
+          shades: [{ axis: 'x', pts: [[60, 0], [240, 0.02], [360, 0.04], [480, 0.07], [600, 0.12], [720, 0.18], [840, 0.25], [960, 0.32], [1080, 0.37]] }],
+          stacks: [{ pin: 'top', hold: 'en', y: 139, shadow: { op: 0.44, dy: 4, sigma: 2 }, items: [
+            { f: 'en', font: 'interMedium', fb: 'pretendardMedium', px: 48, lead: 58, tr: -40, align: 'right', x: 981, w: 478.4, n: 7 },
+            { f: 'ko', font: 'pretendardRegular', px: 28, lead: 40, align: 'right', x: 982, w: 449.8, n: 6, gap: 102 },
           ] }],
         },
       },
@@ -398,12 +448,22 @@ const SHEETS = {
       fields: [
         { key: 'q', label: '질문 · 2줄까지', rows: 2, placeholder: '질문' },
         { key: 'qen', label: '질문 영문 · 3줄까지 (대문자로 나가요)', rows: 2, placeholder: 'Question', from: 'q' },
+        { key: 'marks', label: '양옆 따옴표', rows: 1, type: 'choice', options: [{ key: 'on', label: '넣기' }, { key: 'off', label: '빼기' }] },
       ],
+      choice: 'marks',
       shades: [{ pin: 'bottom', pts: [[916, 0], [932, 0.025], [976, 0.153], [994, 0.197], [1012, 0.227], [1029, 0.244], [1053, 0.251], [1350, 0.251]] }],
-      stacks: [{ pin: 'bottom', hold: 'q', y: 1077.5, shadow: { op: 0.25, dy: 3, sigma: 1 }, items: [
-        { f: 'q', font: 'ko', px: 34, lead: 40, tr: -40, x: 147, w: 800, n: 2, mark: { t: 'Q', font: 'plexSemiBold', px: 110, x: 64, dy: -24 } },
-        { f: 'qen', font: 'plexRegular', fb: 'pretendardRegular', px: 25.2, lead: 34, tr: -40, sy: 1.111, caps: true, x: 148, w: 800, n: 3, gap: 64 },
-      ] }],
+      by: {
+        off: { stacks: [{ pin: 'bottom', hold: 'q', y: 1077.5, shadow: { op: 0.25, dy: 3, sigma: 1 }, items: [
+          { f: 'q', font: 'ko', px: 34, lead: 40, tr: -40, x: 147, w: 800, n: 2, mark: { t: 'Q', font: 'plexSemiBold', px: 110, x: 64, dy: -24 } },
+          { f: 'qen', font: 'plexRegular', fb: 'pretendardRegular', px: 25.2, lead: 34, tr: -40, sy: 1.111, caps: true, x: 148, w: 800, n: 3, gap: 64 },
+        ] }] },
+        /* PSD 의 'A' 폴더(꺼져 있다) — 질문 첫 줄 위, 양옆에 놓이는 큰 따옴표 두 개. */
+        on: { stacks: [{ pin: 'bottom', hold: 'q', y: 1077.5, shadow: { op: 0.25, dy: 3, sigma: 1 }, items: [
+          { f: 'q', font: 'ko', px: 34, lead: 40, tr: -40, x: 147, w: 800, n: 2, mark: [{ t: 'Q', font: 'plexSemiBold', px: 110, x: 64, dy: -24 },
+            { t: '“', font: 'plexSemiBold', px: 110, x: 164, dy: 6.5 }, { t: '“', font: 'plexSemiBold', px: 110, x: 853, dy: 6.5 }] },
+          { f: 'qen', font: 'plexRegular', fb: 'pretendardRegular', px: 25.2, lead: 34, tr: -40, sy: 1.111, caps: true, x: 148, w: 800, n: 3, gap: 64 },
+        ] }] },
+      },
     },
     /* 인터뷰.psd — '앤딩'. 가운데 흰 상자(아래에 PAPTALK 가 찍혀 있다)에 영문 · 국문 · 이름. */
     ivEnd: {
@@ -597,13 +657,18 @@ function styleOf(it, text) {
   return o ? { ...it, ...o } : it;
 }
 /* 표의 한 줄 → 글자 블록(결과물 px). 기준선은 나중에 채운다. */
-function itemBlock(it, text, u, maxLines) {
+function parseTerms(v) {
+  return String(v == null ? '' : v).split(/[,\n，、]/).map((t) => t.trim().slice(0, 120)).filter(Boolean).slice(0, 8);      // 굵게 할 말은 구절일 때가 많다
+}
+function itemBlock(it, text, u, maxLines, boldTerms) {
   const b = {
     key: it.f, font: it.font, fallback: it.fb, text,
     x: it.x * u, align: it.align || 'left', justifyLast: !!it.jl, maxW: it.w * u, maxLines: maxLines || it.n || 2,
     px: it.px * u, lead: it.lead * u, trackEm: it.tr || 0, baseline: 0, color: hex(it.color),
     caps: !!it.caps, scaleY: it.sy || 1,
   };
+  /* 굵게 할 말('bold' 칸) — 이 블록에 굵은 글꼴(bf)이 정해져 있을 때만. */
+  if (it.bf && boldTerms && boldTerms.length) { b.bold = boldTerms; b.boldFont = it.bf; b.boldFallback = it.bfb; }
   if (it.box) {
     b.box = { up: it.box.up * u, down: it.box.down * u, padX: it.box.padX * u }; b.boxAll = true;
     if (!it.box.darker) b.highlightColor = it.box.color;      // darker 는 사진과 견줘 따로 칠한다(darkerBoxes)
@@ -633,7 +698,7 @@ function wrapBlocks(it, b, u) {
 /* 글 뭉치 하나를 앉힌다 → 블록 배열. */
 function layoutStack(st, text, W, H, H0) {
   const u = W / 1080;
-  const live = [];
+  const live = [], boldTerms = parseTerms(text.bold);
   for (const it0 of st.items) {
     const t = clean(text[it0.f], it0.max || 900);
     if (!t.trim()) continue;
@@ -643,7 +708,7 @@ function layoutStack(st, text, W, H, H0) {
     let left = it.n || 2;
     parts.forEach((p, pi) => {
       if (left <= 0) return;
-      const b = itemBlock(it, p, u, left);
+      const b = itemBlock(it, p, u, left, boldTerms);
       const n = TL.layoutBlock({ ...b, baseline: 0 }).lines.length;
       if (!n) return;
       left -= n;
@@ -688,9 +753,10 @@ function layoutStack(st, text, W, H, H0) {
     out.push(e.b);
     if (e.it.wrap) wrapBlocks(e.it, e.b, u).forEach((x) => out.push(x));
     if (e.it.mark && e.para === 0) {
-      /* 블록 옆에 붙는 고정 글자(인터뷰의 Q · 따옴표). */
-      const m = e.it.mark;
-      out.push({ key: e.f + '_m', font: m.font, text: m.t, x: m.x * u, align: 'left', maxW: 4000, maxLines: 1, px: m.px * u, lead: m.px * u, trackEm: 0, baseline: e.b.baseline + m.dy * u, color: e.b.color, scaleY: 1 });
+      /* 블록 옆에 붙는 고정 글자(인터뷰의 Q · 따옴표). 여럿이면 배열로 적는다. */
+      (Array.isArray(e.it.mark) ? e.it.mark : [e.it.mark]).forEach((m, mi) => {
+        out.push({ key: e.f + '_m' + mi, font: m.font, text: m.t, x: m.x * u, align: 'left', maxW: 4000, maxLines: 1, px: m.px * u, lead: m.px * u, trackEm: 0, baseline: e.b.baseline + m.dy * u, color: e.b.color, scaleY: 1 });
+      });
     }
   }
   return out;

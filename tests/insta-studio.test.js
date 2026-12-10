@@ -1761,6 +1761,8 @@ console.log('\n[28] 레이아웃 폴더의 나머지 틀 — 값의 표(pageShee
   const CASES = [
     ['시사 썸네일 제목', 'pap', 'news', { title: '나나 자택에 흉기 강도 침입' }, 1350, [99, 871, 758, 929]],
     ['컬쳐 커버 국문 두 줄', 'pap', 'culture', { ko: '슈퍼히어로는 지겨운데,\n왜 스파이더맨은 살아남았을까' }, 1350, [100, 157, 849, 292]],
+    ['시사 썸네일 영문 제목 — 대문자 · 모두 맞춤 (PSD 영문 폴더)', 'pap', 'news', { title: "A robbery at Nana's house" }, 1350, [100, 872, 979, 929]],
+    ['컬쳐 커버 영문 크게 — 국문 한 줄 위, 영문 두 줄 아래', 'pap', 'culture', { ko: '이번 주, 파리에서 주목해야 할 것들', en: 'What to look forward to in Paris this week', big: 'en' }, 1350, [100, 156, 913, 349]],
     ['백스테이지 큰 글자 + 괄호', 'pap', 'backstage', { word: 'Backstage' }, 1350, [94, 597, 987, 754]],
     ['런웨이 큰 글자', 'pap', 'runway', { word: 'MFW' }, 1350, [98, 622, 521, 826]],
     ['TOP5 윗줄 — 낱말이 폭에 퍼진다', 'pap', 'top5', { top: "MEN'S FW 2026 DAY1" }, 1350, [103, 258, 977, 295]],
@@ -1803,7 +1805,7 @@ console.log('\n[28] 레이아웃 폴더의 나머지 틀 — 값의 표(pageShee
     t('시사 큰 제목: 한 줄이면 세 줄 자리의 한가운데에 선다', Math.abs(st[0].baseline - (st3[0].baseline + 179)) < 0.5, st[0].baseline + ' / ' + st3[0].baseline);
     const q = PS.layoutStack(PS.SHEETS.pap.fwQuote.stacks[0], { big: 'A', body: '첫 문단\n\n둘째 문단' }, 1080, 1350, 1350).filter((x) => x.key === 'body');
     t('빈 줄로 나눈 문단: 문단 사이가 한 줄 비는 만큼 벌어진다', q.length === 2 && Math.abs((q[1].baseline - q[0].baseline) - 88) < 0.5, q.map((x) => x.baseline).join(','));
-    const emp = PS.layoutStack(PS.SHEETS.pap.culture.stacks[0], { en: 'Only English' }, 1080, 1350, 1350);
+    const emp = PS.layoutStack(PS.pickVariant(PS.SHEETS.pap.culture, {}).stacks[0], { en: 'Only English' }, 1080, 1350, 1350);
     t('매달 칸이 비고 앞 블록도 없으면 뒤따르는 블록의 첫 줄이 그 자리에 온다', emp.length === 1 && Math.abs(emp[0].baseline - 208) < 0.5, String(emp[0] && emp[0].baseline));
     const pre = PS.layoutStack(PS.SHEETS.pap.news.stacks[0], { title: '제목만' }, 1080, 1350, 1350);
     t('매달 칸이 비어도 앞 블록은 제자리다 (설명 없이 제목만 — 제목이 설명 자리로 내려앉지 않는다)', pre.length === 1 && Math.abs(pre[0].baseline - 923) < 0.5, String(pre[0] && pre[0].baseline));
@@ -1853,6 +1855,35 @@ console.log('\n[28] 레이아웃 폴더의 나머지 틀 — 값의 표(pageShee
     t('타입2: 밝은 사진 위에서는 빨간 상자가 깔린다', onW[0] > 120 && onW[1] < 60, onW.join(','));
     t('타입2: 어두운 사진 위에서는 사진이 비친다', onB[0] < 40, onB.join(','));
     t('타입2: 그래서 미리보기에 사진이 필요하다', PT.getTemplate('pap', 'fwType2').needsPhoto === true);
+  }
+
+  console.log('  · 빠졌던 변형 (2026-12-10: "넣지않은것도 넣어줄수있어?")');
+  {
+    const stk = (key, text) => { const v = PS.pickVariant(PS.SHEETS.pap[key], text); return [].concat(...v.stacks.map((st) => PS.layoutStack(st, text, 1080, 1350, 1350))); };
+    const nk = stk('news', { title: '한글 제목', desc: '한글 설명' }), ne = stk('news', { title: 'English title', desc: 'English description' }), nm = stk('news', { title: '한글 제목', desc: 'English description' });
+    t('시사 썸네일: 한글이면 Pretendard, 영문이면 Inter — 칸마다 따로 (한글 + 영문 조합도 된다)', nk[0].font === 'pretendardBold' && nk[1].font === 'pretendardRegular'
+      && ne[0].font === 'interBold' && ne[0].caps && ne[0].scaleY === 1.3 && ne[0].justifyLast && ne[1].font === 'en' && ne[1].align === 'left'
+      && nm[0].font === 'pretendardBold' && nm[1].font === 'en');
+    const ck = stk('culture', { ko: '국문', en: 'English' }), ce = stk('culture', { ko: '국문', en: 'English', big: 'en' });
+    t('컬쳐 커버: 국문 크게(기본) ↔ 영문 크게', ck[0].px === 64 && ck[1].font === 'en' && ce[0].px === 44 && ce[1].font === 'interSemiBold' && ce[1].caps === true);
+    const me = stk('cultureMid', { title: 'T', ko: '국문', en: 'English', big: 'en' }), le = stk('cultureLong', { title: 'T', ko: '국문', en: 'English', big: 'en' });
+    t('컬쳐 중간 · 긴 글: 영문 크게면 영문 본문이 Inter Medium 으로 앞에 온다', me.filter((b) => b.key === 'en')[0].font === 'interMedium' && me.filter((b) => b.key === 'en')[0].px === 50
+      && le.filter((b) => b.key === 'en')[0].px === 58 && le.filter((b) => b.key === 'ko')[0].font === 'pretendardExtraLight'
+      && le.filter((b) => b.key === 'en')[0].baseline < le.filter((b) => b.key === 'ko')[0].baseline);
+    const qe = stk('fwQuote', { big: 'A', body: 'English body only' }), qk = stk('fwQuote', { big: 'A', body: '한글 본문' });
+    t('글 카드: 영문 본문은 고정폭 24/28 (PSD 영어 폴더)', qe.filter((b) => b.key === 'body')[0].font === 'plexRegular' && qe.filter((b) => b.key === 'body')[0].px === 24 && qk.filter((b) => b.key === 'body')[0].font === 'pretendardRegular');
+    const tr = stk('fwText', { en: 'English', ko: '국문', pos: 'right' });
+    t('사진 위 글: 오른쪽 위 자리 (오른쪽 정렬)', tr.every((b) => b.align === 'right') && tr[0].x > 900 && PS.pickVariant(PS.SHEETS.pap.fwText, { pos: 'right' }).shades[0].axis === 'x');
+    t('인터뷰 질문: 양옆 따옴표를 넣고 뺀다 (안 고르면 뺀다 — PSD 에서 꺼져 있다)', stk('ivQ', { q: '질문', marks: 'on' }).filter((b) => /_m\d$/.test(b.key)).length === 3
+      && stk('ivQ', { q: '질문' }).filter((b) => /_m\d$/.test(b.key)).length === 1);
+    /* 굵은 낱말 */
+    const base = { font: 'pretendardMedium', text: '결국 사람들이 계속 스파이더맨을 기다리는 이유는', x: 0, maxW: 4000, maxLines: 2, px: 42, lead: 62, baseline: 100 };
+    const plain = TL.layoutBlock(base), bold = TL.layoutBlock({ ...base, bold: ['스파이더맨을'], boldFont: 'pretendardExtraBold' });
+    t('굵게 할 말: 그 글자만 굵은 글꼴로 바뀐다 (윤곽이 달라진다 · 글은 그대로)', plain.d !== bold.d && bold.lines.join('|') === plain.lines.join('|') && !/[\uE000-\uF8FF]/.test(bold.lines.join('')));
+    t('굵게 할 말이 없거나 글에 없으면 그대로다', TL.layoutBlock({ ...base, bold: ['없는 말'], boldFont: 'pretendardExtraBold' }).d === plain.d && TL.layoutBlock({ ...base, bold: [], boldFont: 'pretendardExtraBold' }).d === plain.d);
+    const bb = stk('brief', { en: 'A robber with a weapon broke into the residence', ko: '흉기를 소지한 강도가 침입하는 사건', bold: 'a robber with a weapon broke into the residence of nobody, robber, 강도가 침입' });
+    t('시사 본문: 굵게 할 말이 영문 · 국문 블록에 다 걸린다 (긴 구절도 잘리지 않는다)', bb[0].boldFont === 'interExtraBold' && bb[1].boldFont === 'pretendardBold' && bb[0].bold.length === 3 && bb[0].bold[0].length > 40);
+    t('굵은 글꼴이 정해지지 않은 블록은 건드리지 않는다', stk('news', { title: '제목', desc: '설명', bold: '제목' }).every((b) => !b.boldFont));
   }
 
   console.log('  · 전부 구워진다 (두 판형 · 모든 경우)');

@@ -293,15 +293,45 @@ function wrapLines(text, maxW, measure, maxLines) {
  *   highlight 는 강조색으로 칠할 말의 배열 — 그 글자들은 d 가 아니라 dHi 로 간다.
  * @returns {{d:string, dHi:string, lines:string[]}}
  */
+/* ── 굵은 낱말 (2026-12-10) ───────────────────────────────────────────
+   PAP '시사 본문' · '컬쳐 글' 의 본문에는 몇 낱말만 굵은 글꼴로 바뀌어 있다(Medium 속의 ExtraBold).
+   편집자는 굵게 할 말을 적는다(강조색과 같은 방식). 굵은 글자는 폭이 달라 줄바꿈도 달라지므로
+   **재기 전에** 표시해야 한다: 굵게 할 글자를 사용자 영역 문자(U+E000~)로 바꿔 두고, 글꼴을 감싸
+   그 문자를 만나면 굵은 글꼴에서 원래 글자를 꺼낸다. 재기 · 접기 · 그리기가 전부 같은 자리를 본다. */
+function markBold(text, terms) {
+  const fwd = new Map(), rev = new Map();
+  const out = String(text == null ? '' : text).split('\n').map((line) => {
+    const mask = highlightMask(line, terms);
+    return Array.from(line).map((ch, i) => {
+      if (!mask[i] || /\s/.test(ch)) return ch;
+      if (!fwd.has(ch)) { const p = String.fromCharCode(0xE000 + fwd.size); fwd.set(ch, p); rev.set(p, ch); }
+      return fwd.get(ch);
+    }).join('');
+  }).join('\n');
+  return { text: out, rev };
+}
+function boldAware(base, bold, rev) {
+  return {
+    getAdvanceWidth: (ch, size) => (rev.has(ch) ? bold.getAdvanceWidth(rev.get(ch), size) : base.getAdvanceWidth(ch, size)),
+    getPath: (ch, x, y, size) => (rev.has(ch) ? bold.getPath(rev.get(ch), x, y, size) : base.getPath(ch, x, y, size)),
+  };
+}
+
 function layoutBlock(b) {
-  const baseFont = fontOf(b), font = baseFont;
+  let baseFont = fontOf(b), font = baseFont;
   const px = Number(b.px) || 0;
   const baseTrack = (Number(b.trackEm) || 0) / 1000 * px, trackPx = baseTrack;
   if (!(px > 0)) return { d: '', dHi: '', lines: [] };
 
-  const measure = measureWith(font, px, trackPx);
   /* caps: 포토샵 '모두 대문자'. 재기 전에 바꿔야 줄바꿈이 실제 폭을 따른다. */
-  const src = b.caps ? String(b.text == null ? '' : b.text).toUpperCase() : b.text;
+  let src = b.caps ? String(b.text == null ? '' : b.text).toUpperCase() : b.text;
+  let boldRev = null;
+  const boldTerms = (Array.isArray(b.bold) ? b.bold : []).map((t) => String(t || '').trim()).filter(Boolean).map((t) => (b.caps ? t.toUpperCase() : t));
+  if (boldTerms.length && b.boldFont) {
+    const m = markBold(src, boldTerms);
+    if (m.rev.size) { src = m.text; boldRev = m.rev; baseFont = boldAware(baseFont, fontStack([b.boldFont, b.boldFallback || b.fallback].filter(Boolean)), m.rev); font = baseFont; }
+  }
+  const measure = measureWith(font, px, trackPx);
   const justify = b.align === 'justify';
   let lines, paraEnd = null;
   if (justify) {
@@ -372,7 +402,9 @@ function layoutBlock(b) {
     if (part.d) ds.push(part.d);
     if (part.hi) his.push(part.hi);
   });
-  return { d: ds.join(' '), dHi: his.join(' '), lines, rects };
+  /* 굵은 낱말 표시(사용자 영역 문자)는 돌려줄 때 원래 글자로 되돌린다. */
+  const plain = boldRev ? lines.map((l) => Array.from(l).map((ch) => (boldRev.has(ch) ? boldRev.get(ch) : ch)).join('')) : lines;
+  return { d: ds.join(' '), dHi: his.join(' '), lines: plain, rects };
 }
 
 function esc(s) {
