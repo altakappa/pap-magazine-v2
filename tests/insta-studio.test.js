@@ -2064,6 +2064,7 @@ console.log('\n[31] 여는 화면 — 검은 바탕에 PAP 로고, 2~3초 뒤 �
     const gone = Number((UI.match(/else setTimeout\(done, (\d+)\);/) || [])[1]);
     t('2~3초: 로고 ' + logo + '초 · 판은 ' + (out[0] + out[1]).toFixed(2) + '초에 사라지고 ' + gone + 'ms 에 치운다', logo >= 2 && logo <= 3 && out.length === 2 && out[0] + out[1] >= 2 && out[0] + out[1] <= 3 && gone >= (out[0] + out[1]) * 1000 && gone <= 3200);
   }
+  t('로고 크기: 처음의 1/3 (20.7vw · 100px 까지)', /#splash img\{width:20\.7vw;max-width:100px;height:auto;/.test(css));
   t('떠오르고 → 머물고 → 다가오며 사라진다', /0%\{opacity:0;transform:scale\(\.86\)/.test(css) && /20%\{opacity:1;transform:scale\(1\)/.test(css) && /100%\{opacity:0;transform:scale\(2\.6\)/.test(css));
   t('끝나면 판이 눌림을 막지 않는다 (감추고, 치운다)', /@keyframes splashOut\{to\{opacity:0;visibility:hidden\}\}/.test(css) && /var done = function\(\)\{ if\(el\.parentNode\) el\.parentNode\.removeChild\(el\); \};/.test(UI));
   t('앱을 켤 때 한 번만 — 새로고침에는 다시 띄우지 않는다', /if\(sessionStorage\.getItem\('pap-edit-splash'\)\) document\.documentElement\.className \+= ' nosplash';\s*else sessionStorage\.setItem\('pap-edit-splash', '1'\);/.test(UI)
