@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" style="background:#000">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' https: blob:; connect-src 'self' https://*.supabase.co; frame-src;">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
 <title>PAP EDIT</title>
 
 <!-- 홈 화면 앱 (2026-12-09). 도메니코: "아이폰에서 쓰는 앱으로 만들고싶어요" → 홈 화면 앱.
@@ -22,6 +23,24 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PAP EDIT">
+<!-- 켤 때의 흰 화면을 없앤다 (2026-12-10). 도메니코: "처음에 흰화면이 뜨는데 그것도 안뜨게 해주고".
+     아이폰의 홈 화면 앱은 페이지를 받기 전에 '시작 화면'을 띄우는데, 그림을 주지 않으면 흰 판이다.
+     기기 화면 크기와 **딱 맞는** 그림만 쓰므로 아이폰 크기마다 검은 그림을 하나씩 둔다(여는 화면이 검은 판에서 시작한다).
+     아이폰은 이 그림을 홈 화면에 추가할 때 읽어 둔다 — 이미 추가한 앱은 지웠다가 다시 추가해야 바뀔 수 있다.
+     html 의 검은 바탕 · color-scheme 은 사파리에서 스타일을 읽기 전의 흰 깜박임을 막는다. -->
+<link rel="apple-touch-startup-image" media="screen and (device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/studio-launch/launch-640x1136.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/studio-launch/launch-750x1334.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/studio-launch/launch-1242x2208.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/studio-launch/launch-828x1792.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/studio-launch/launch-1242x2688.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/studio-launch/launch-1125x2436.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/studio-launch/launch-1170x2532.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/studio-launch/launch-1284x2778.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/studio-launch/launch-1179x2556.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/studio-launch/launch-1290x2796.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/studio-launch/launch-1206x2622.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/studio-launch/launch-1320x2868.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/studio-launch/launch-1260x2736.png">
 
 <!-- ADMIN GATE — admin.html 과 같은 수법. 토큰의 role 을 /api/auth/me 로 확인하고
      비관리자는 화면을 보기 전에 돌려보낸다. 실제 보안 경계는 서버의 requireAdmin 이다. -->
@@ -35,7 +54,14 @@
 (function(){
   try {
     if(sessionStorage.getItem('pap-edit-splash')) document.documentElement.className += ' nosplash';
-    else sessionStorage.setItem('pap-edit-splash', '1');
+    else {
+      sessionStorage.setItem('pap-edit-splash', '1');
+      /* 여는 소리 '파팝~' (2026-12-10. 도메니코: "파팝~ 이런 효과음도 만들아줘"). 우리가 합성해 만든 1.15초짜리 소리다.
+         여는 화면이 뜰 때 같이 튼다. ⚠️ 브라우저는 사람이 화면을 건드리기 전에는 소리를 막는 경우가 많다
+         (아이폰은 홈 화면 앱도 막는다) — 막히면 조용히 넘어간다. 나중에 뒤늦게 틀지 않는다. */
+      window.__splashSound = new Audio('/pap-edit-open.wav');
+      window.__splashSound.preload = 'auto'; window.__splashSound.volume = 0.8;
+    }
   } catch(_){}
 })();
 </script>
@@ -208,7 +234,9 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
 /* 여는 화면은 끝나면 치운다(남겨 두면 보이지 않는 판이 화면을 덮고 있게 된다). */
 (function(){ var el = document.getElementById('splash'); if(!el) return;
   var done = function(){ if(el.parentNode) el.parentNode.removeChild(el); };
-  if(/(^|\s)nosplash(\s|$)/.test(document.documentElement.className)) done(); else setTimeout(done, 2950);
+  if(/(^|\s)nosplash(\s|$)/.test(document.documentElement.className)){ done(); return; }
+  setTimeout(done, 2950);
+  try { var pr = window.__splashSound && window.__splashSound.play(); if(pr && pr.catch) pr.catch(function(){}); } catch(_){}
 })();
 </script>
 

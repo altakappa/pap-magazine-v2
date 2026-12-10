@@ -2061,17 +2061,62 @@ console.log('\n[31] 여는 화면 — 검은 바탕에 PAP 로고, 2~3초 뒤 �
   t('문지기가 body 를 감춰 둔 동안에도 보인다', /#splash\{[^}]*visibility:visible;/.test(css) && /body\{visibility:hidden!important\}/.test(UI));
   {
     const logo = Number((css.match(/animation:splashLogo ([\d.]+)s/) || [])[1]), out = (css.match(/animation:splashOut ([\d.]+)s ease-out ([\d.]+)s forwards/) || []).slice(1).map(Number);
-    const gone = Number((UI.match(/else setTimeout\(done, (\d+)\);/) || [])[1]);
+    const gone = Number((UI.match(/\bsetTimeout\(done, (\d+)\);/) || [])[1]);
     t('2~3초: 로고 ' + logo + '초 · 판은 ' + (out[0] + out[1]).toFixed(2) + '초에 사라지고 ' + gone + 'ms 에 치운다', logo >= 2 && logo <= 3 && out.length === 2 && out[0] + out[1] >= 2 && out[0] + out[1] <= 3 && gone >= (out[0] + out[1]) * 1000 && gone <= 3200);
   }
   t('로고 크기: 처음의 1/3 (20.7vw · 100px 까지)', /#splash img\{width:20\.7vw;max-width:100px;height:auto;/.test(css));
   t('떠오르고 → 머물고 → 다가오며 사라진다', /0%\{opacity:0;transform:scale\(\.86\)/.test(css) && /20%\{opacity:1;transform:scale\(1\)/.test(css) && /100%\{opacity:0;transform:scale\(2\.6\)/.test(css));
   t('끝나면 판이 눌림을 막지 않는다 (감추고, 치운다)', /@keyframes splashOut\{to\{opacity:0;visibility:hidden\}\}/.test(css) && /var done = function\(\)\{ if\(el\.parentNode\) el\.parentNode\.removeChild\(el\); \};/.test(UI));
-  t('앱을 켤 때 한 번만 — 새로고침에는 다시 띄우지 않는다', /if\(sessionStorage\.getItem\('pap-edit-splash'\)\) document\.documentElement\.className \+= ' nosplash';\s*else sessionStorage\.setItem\('pap-edit-splash', '1'\);/.test(UI)
+  t('앱을 켤 때 한 번만 — 새로고침에는 다시 띄우지 않는다', /if\(sessionStorage\.getItem\('pap-edit-splash'\)\) document\.documentElement\.className \+= ' nosplash';\s*else \{\s*sessionStorage\.setItem\('pap-edit-splash', '1'\);/.test(UI)
     && /html\.nosplash #splash\{display:none\}/.test(css));
   t('그리기 전에 판단한다 (머리에서) — 깜박이지 않게', UI.indexOf("sessionStorage.getItem('pap-edit-splash')") < UI.indexOf('<body>') && UI.indexOf("sessionStorage.getItem('pap-edit-splash')") > 0);
   t('움직임 줄이기 설정을 따른다', /@media \(prefers-reduced-motion: reduce\)\{\s*#splash img\{animation:splashFade/.test(css));
   t('바깥 자원을 부르지 않는다 (우리 파일 · CSS 뿐)', !/https?:\/\//.test(css) && /<link rel="preload" as="image" href="\/pap-logo-white\.png">/.test(UI));
+}
+
+console.log('\n[32] 켤 때 흰 화면 없이 · 여는 소리');
+{
+  /* 도메니코 2026-12-10: "처음에 흰화면이 뜨는데 그것도 안뜨게 해주고 파팝~ 이런 효과음도 만들아줘". */
+  const links = [];
+  UI.replace(/<link rel="apple-touch-startup-image" media="screen and \(device-width: (\d+)px\) and \(device-height: (\d+)px\) and \(-webkit-device-pixel-ratio: (\d)\) and \(orientation: portrait\)" href="(\/studio-launch\/launch-(\d+)x(\d+)\.png)">/g,
+    (m, dw, dh, r, href, pw, ph) => { links.push({ dw: +dw, dh: +dh, r: +r, href, pw: +pw, ph: +ph }); return m; });
+  t('아이폰 시작 화면 그림 13종 (SE 부터 Pro Max 까지)', links.length === 13 && links.some((l) => l.dw === 375 && l.dh === 667) && links.some((l) => l.dw === 440 && l.dh === 956), String(links.length));
+  t('그림 크기 = 기기 화면의 실제 화소 (딱 맞아야 아이폰이 쓴다)', links.every((l) => l.pw === l.dw * l.r && l.ph === l.dh * l.r));
+  t('파일이 있고, 적힌 크기 그대로이고, 전부 검다', links.every((l) => {
+    const f = path.join(ROOT, 'frontend', l.href);
+    if (!fs.existsSync(f)) return false;
+    const b = fs.readFileSync(f);
+    return b.readUInt32BE(16) === l.pw && b.readUInt32BE(20) === l.ph && b.length < 20000;       // 단색이라 몇 KB 다 (출처 표시가 붙어도 10KB 안팎)
+  }));
+  {
+    const sharp = require('sharp');
+    const st = await sharp(path.join(ROOT, 'frontend/studio-launch/launch-1170x2532.png')).stats();
+    t('시작 화면 그림은 검정이다 (여는 화면이 검은 판에서 시작한다)', st.channels.every((c) => c.max === 0));
+  }
+  t('스타일을 읽기 전에도 바탕이 검다 (html 에 직접 · color-scheme)', /<html lang="ko" style="background:#000">/.test(UI) && /<meta name="color-scheme" content="dark">/.test(UI));
+  {
+    const mf = JSON.parse(R('frontend/insta-studio-manifest.json'));
+    t('안드로이드 시작 화면 바탕도 어둡다 (manifest)', /^#0a0a0a$|^#000000$/i.test(mf.background_color));
+  }
+
+  console.log('  · 여는 소리');
+  const wav = fs.readFileSync(path.join(ROOT, 'frontend/pap-edit-open.wav'));
+  const ch = wav.readUInt16LE(22), sr = wav.readUInt32LE(24), bits = wav.readUInt16LE(34), dataAt = wav.indexOf(Buffer.from('data')) + 8;
+  const n = wav.readUInt32LE(dataAt - 4) / 2, dur = n / sr;                                   // data 덩어리 길이로 센다 (뒤에 다른 덩어리가 붙을 수 있다)
+  t('소리 파일: WAV · 모노 16비트 · 1초 남짓 · 100KB 안쪽', wav.toString('ascii', 0, 4) === 'RIFF' && wav.toString('ascii', 8, 12) === 'WAVE' && ch === 1 && bits === 16 && dur > 0.8 && dur < 1.5 && wav.length < 100000, ch + '/' + bits + '/' + dur.toFixed(2) + 's/' + wav.length);
+  {
+    /* 10ms 씩 잘라 세기를 본다 — '파'(0.10초쯤)와 '팝'(0.36초쯤) 두 번 터지고, 끝은 조용하다. 깨지는 음(최대치)은 없다. */
+    const win = Math.round(sr * 0.01), en = [];
+    let peak = 0;
+    for (let i = 0; i + win <= n; i += win) { let s = 0; for (let k = 0; k < win; k++) { const v = wav.readInt16LE(dataAt + (i + k) * 2) / 32768; s += v * v; if (Math.abs(v) > peak) peak = Math.abs(v); } en.push(Math.sqrt(s / win)); }
+    const top = Math.max(...en), at = (a, b) => Math.max(...en.slice(Math.round(a * 100), Math.round(b * 100)));
+    t('두 번 터진다: 파(0.08~0.16초) · 팝(0.34~0.42초), 사이는 잦아든다', at(0.08, 0.16) > top * 0.4 && at(0.34, 0.42) > top * 0.6 && at(0.24, 0.33) < at(0.08, 0.16) * 0.5, [at(0.08, 0.16), at(0.24, 0.33), at(0.34, 0.42)].map((v) => v.toFixed(3)).join(' '));
+    t('처음은 조용히 시작하고 끝은 사그라든다 · 깨지지 않는다', at(0, 0.07) < top * 0.05 && en.slice(-8).every((v) => v < top * 0.05) && peak < 0.95, peak.toFixed(2));
+  }
+  t('여는 화면이 뜰 때만 튼다 (새로고침에는 안 튼다)', /else \{\s*sessionStorage\.setItem\('pap-edit-splash', '1'\);[\s\S]{0,700}window\.__splashSound = new Audio\('\/pap-edit-open\.wav'\);/.test(UI)
+    && /className\)\)\{ done\(\); return; \}\s*setTimeout\(done, 2950\);\s*try \{ var pr = window\.__splashSound && window\.__splashSound\.play\(\);/.test(UI));
+  t('브라우저가 소리를 막으면 조용히 넘어간다 (던지지 않고, 뒤늦게 틀지도 않는다)', /if\(pr && pr\.catch\) pr\.catch\(function\(\)\{\}\); \} catch\(_\)\{\}/.test(UI) && (UI.match(/__splashSound/g) || []).length === 5);
+  t('소리도 우리 파일이다', !/new Audio\('https?:/.test(UI));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);
