@@ -58,8 +58,8 @@
       sessionStorage.setItem('pap-edit-splash', '1');
       /* 여는 소리 '파팝~' (도메니코 2026-12-10: "카톡~ 이느낌으로 엄청빠르게 파팝~" · 시안 중 '세번째껄로').
          우리가 합성해 만든 1.1초짜리 소리: 빠르고 맑은 말소리 '파팝' + '팝' 에서 올라가는 유리 종.
-         ⚠️ 브라우저는 사람이 화면을 건드리기 전에는 소리를 막는다(아이폰은 홈 화면 앱도). 막히면 여는 화면이
-         로고를 띄운 채 한 번 누르기를 기다렸다가, 누르는 순간 소리와 함께 연다 — body 맨 앞 스크립트. */
+         ⚠️ 아이폰은 사람이 화면을 건드리기 전의 소리를 막는다(홈 화면 앱도 · 애플의 규칙). 막히면 화면을 처음
+         건드리는 순간 한 번 튼다 — body 맨 앞 스크립트. */
       window.__splashSound = new Audio('/pap-edit-open.wav');
       window.__splashSound.preload = 'auto'; window.__splashSound.volume = 0.8;
     }
@@ -81,26 +81,9 @@
 }
 @keyframes splashOut{to{opacity:0;visibility:hidden}}
 html.nosplash #splash{display:none}
-/* 소리가 막힌 브라우저(아이폰 등 — 도메니코 2026-12-10: "파팝소리가 안나"): 로고를 띄워 둔 채 한 번 누르기를 기다리고(.wait),
-   누르면 소리 '파팝' 에 맞춰 로고가 통 튀었다 다가오며 열린다(.go · '팝' 이 0.22초에 온다 = 1.25초의 18%). */
-#splash.wait{animation:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
-#splash.wait img{animation:splashHold .5s ease-out forwards}
-#splash.go{animation:splashOut .35s ease-out 1s forwards}
-#splash.go img{opacity:1;animation:splashGo 1.25s cubic-bezier(.3,.6,.2,1) forwards}
-#splash .tap{position:absolute;left:0;right:0;bottom:calc(20% + env(safe-area-inset-bottom));text-align:center;color:#fff;
-             font:500 11px/1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:.42em;text-indent:.42em;
-             opacity:0;animation:splashTap 2.2s ease-in-out .7s infinite}
-#splash.go .tap{animation:none;opacity:0}
-@keyframes splashHold{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:scale(1);filter:drop-shadow(0 0 7px rgba(255,255,255,.28))}}
-@keyframes splashGo{from{opacity:1;transform:scale(1)}18%{opacity:1;transform:scale(1.1)}45%{opacity:1;transform:scale(1.04)}to{opacity:0;transform:scale(2.6)}}
-@keyframes splashTap{from,to{opacity:.25}50%{opacity:.7}}
 /* 움직임을 줄이라는 설정이면 다가오지 않고 그냥 떴다 사라진다. */
 @media (prefers-reduced-motion: reduce){
   #splash img{animation:splashFade 2.6s ease forwards}
-  #splash.wait img{animation:splashShow .5s ease forwards}
-  #splash.go img{animation:splashHide 1.25s ease forwards}
-  @keyframes splashShow{from{opacity:0}to{opacity:1}}
-  @keyframes splashHide{from{opacity:1}60%{opacity:1}to{opacity:0}}
   @keyframes splashFade{0%{opacity:0}20%{opacity:1}80%{opacity:1}100%{opacity:0}}
 }
 </style>
@@ -253,22 +236,18 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
 (function(){ var el = document.getElementById('splash'); if(!el) return;
   var done = function(){ if(el.parentNode) el.parentNode.removeChild(el); };
   if(/(^|\s)nosplash(\s|$)/.test(document.documentElement.className)){ done(); return; }
-  var timer = setTimeout(done, 2950);
-  var snd = window.__splashSound, went = false, giveUp = 0;
-  /* 누른 순간: 소리를 틀고(누르는 그 자리에서 불러야 아이폰이 허락한다) 로고가 다가오며 열린다. */
-  var go = function(sound){ if(went) return; went = true; clearTimeout(giveUp);
-    if(sound){ try { var p = snd.play(); if(p && p.catch) p.catch(function(){}); } catch(_){} }
-    el.className = 'go'; setTimeout(done, 1400); };
-  var tap = function(){ go(true); };
-  /* 소리가 막혔을 때만: 로고를 띄워 둔 채 한 번 누르기를 기다린다. 15초 동안 안 누르면 소리 없이 연다(갇히지 않게). */
-  var wait = function(){ if(went) return; clearTimeout(timer); el.className = 'wait';
-    el.removeAttribute('aria-hidden'); el.setAttribute('role', 'button'); el.setAttribute('aria-label', '눌러서 열기'); el.tabIndex = 0;
-    var tip = document.createElement('span'); tip.className = 'tap'; tip.textContent = 'TAP'; el.appendChild(tip);
-    el.addEventListener('touchend', tap); el.addEventListener('click', tap);
-    document.addEventListener('keydown', tap, { once: true });
-    giveUp = setTimeout(function(){ go(false); }, 15000); };
-  try { var pr = snd && snd.play();
-    if(pr && pr.catch) pr.catch(function(e){ if(e && e.name === 'NotAllowedError') wait(); }); } catch(_){}
+  setTimeout(done, 2950);
+  /* 소리 '파팝': 여는 순간 튼다. 브라우저가 막으면(아이폰 — 건드리기 전의 소리는 애플이 막는다) 기다리게 하지 않고
+     그대로 열고, 화면을 처음 건드리는 순간 한 번 튼다. (도메니코 2026-12-10: "탭을 안눌러도 여는 순간 소리 나게해줘 탭은 지워줘"
+     → 아이폰에서는 여는 순간이 불가능해 '첫 터치 때 소리' 를 골랐다.) 밀어 올리는 손짓은 아이폰이 '건드림' 으로 치지 않아
+     또 막힐 수 있다 — 그러면 다음 건드림에 다시 해 본다. 한 번 나면 끝. */
+  var snd = window.__splashSound; if(!snd) return;
+  var EV = ['touchend', 'click', 'keydown'], busy = false;
+  var off = function(){ EV.forEach(function(n){ document.removeEventListener(n, first, true); }); };
+  var first = function(){ if(busy) return; busy = true;
+    try { var p = snd.play(); if(p && p.then) p.then(off, function(){ busy = false; }); else off(); } catch(_){ busy = false; } };
+  try { var pr = snd.play();
+    if(pr && pr.catch) pr.catch(function(e){ if(e && e.name === 'NotAllowedError') EV.forEach(function(n){ document.addEventListener(n, first, true); }); }); } catch(_){}
 })();
 </script>
 

@@ -2116,27 +2116,20 @@ console.log('\n[32] 켤 때 흰 화면 없이 · 여는 소리');
     t('처음은 조용히 시작하고 끝은 사그라든다 · 깨지지 않는다', at(0, 0.03) < top * 0.05 && en.slice(-8).every((v) => v < top * 0.05) && peak < 0.95, peak.toFixed(2));
   }
   t('여는 화면이 뜰 때만 튼다 (새로고침에는 안 튼다)', /else \{\s*sessionStorage\.setItem\('pap-edit-splash', '1'\);[\s\S]{0,700}window\.__splashSound = new Audio\('\/pap-edit-open\.wav'\);/.test(UI)
-    && /className\)\)\{ done\(\); return; \}\s*var timer = setTimeout\(done, 2950\);\s*var snd = window\.__splashSound,/.test(UI)
-    && /try \{ var pr = snd && snd\.play\(\);/.test(UI) && (UI.match(/__splashSound/g) || []).length === 4);
+    && /className\)\)\{ done\(\); return; \}\s*setTimeout\(done, 2950\);/.test(UI)
+    && /var snd = window\.__splashSound; if\(!snd\) return;/.test(UI) && /try \{ var pr = snd\.play\(\);/.test(UI) && (UI.match(/__splashSound/g) || []).length === 4);
 
-  console.log('  · 소리가 막힌 브라우저 (아이폰) — 한 번 누르면 소리와 함께 열린다');
-  /* 도메니코 2026-12-10: "파팝소리가 안나" — 아이폰은 화면을 건드리기 전의 소리를 막는다(홈 화면 앱도).
-     그래서 막혔을 때만 로고를 띄워 둔 채 한 번 누르기를 기다리고, 누르는 그 순간에 튼다. */
+  console.log('  · 소리가 막힌 브라우저 (아이폰) — 기다리게 하지 않고, 처음 건드릴 때 한 번 튼다');
+  /* 도메니코 2026-12-10: "파팝소리가 안나" → (한 번 눌러 여는 방식을 넣었다가) "탭을 안눌러도 여는 순간 소리 나게해줘 탭은 지워줘".
+     아이폰은 화면을 건드리기 전의 소리를 막는다(애플의 규칙) — 여는 순간은 불가능해, 물어보고 '첫 터치 때 소리' 로 정했다. */
   const css32 = (UI.match(/<style id="splash-css">([\s\S]*?)<\/style>/) || [])[1] || '';
-  t('막힌 경우(NotAllowedError)에만 기다린다 — 다른 오류(파일 없음 등)로는 사람을 세워 두지 않는다', /pr\.catch\(function\(e\)\{ if\(e && e\.name === 'NotAllowedError'\) wait\(\); \}\); \} catch\(_\)\{\}/.test(UI));
-  t('기다릴 때는 자동으로 치우던 시계를 멈추고, 로고를 띄워 둔다', /var wait = function\(\)\{ if\(went\) return; clearTimeout\(timer\); el\.className = 'wait';/.test(UI)
-    && /#splash\.wait\{animation:none;/.test(css32) && /#splash\.wait img\{animation:splashHold \.5s ease-out forwards\}/.test(css32) && /@keyframes splashHold\{from\{opacity:0;[^}]*\}to\{opacity:1;transform:scale\(1\)/.test(css32));
-  t('누르라는 표시(TAP)가 뜬다 — 스크립트가 만들어 붙인다', /tip\.className = 'tap'; tip\.textContent = 'TAP'; el\.appendChild\(tip\);/.test(UI) && /#splash \.tap\{position:absolute;[^}]*animation:splashTap/.test(css32));
-  t('손가락 · 마우스 · 키보드 어느 것으로든 (touchend · click · keydown)', /el\.addEventListener\('touchend', tap\); el\.addEventListener\('click', tap\);\s*document\.addEventListener\('keydown', tap, \{ once: true \}\);/.test(UI));
-  t('소리는 누르는 그 자리에서 부른다 (나중으로 미루면 아이폰이 다시 막는다)', /var tap = function\(\)\{ go\(true\); \};/.test(UI)
-    && /var go = function\(sound\)\{ if\(went\) return; went = true; clearTimeout\(giveUp\);\s*if\(sound\)\{ try \{ var p = snd\.play\(\); if\(p && p\.catch\) p\.catch\(function\(\)\{\}\); \} catch\(_\)\{\} \}/.test(UI)
-    && !/go = function[\s\S]{0,200}setTimeout\([^)]*snd\.play/.test(UI));
-  t('누르면 로고가 통 튀고 다가오며 열린다 — 1.4초 뒤 치운다 · 두 번 눌러도 한 번만', /el\.className = 'go'; setTimeout\(done, 1400\); \};/.test(UI)
-    && /#splash\.go\{animation:splashOut \.35s ease-out 1s forwards\}/.test(css32) && /#splash\.go img\{opacity:1;animation:splashGo 1\.25s/.test(css32)
-    && /@keyframes splashGo\{from\{opacity:1;transform:scale\(1\)\}18%\{opacity:1;transform:scale\(1\.1\)\}[^@]*to\{opacity:0;transform:scale\(2\.6\)\}\}/.test(css32));
-  t('안 누르고 두면 15초 뒤 소리 없이 연다 (갇히지 않게)', /giveUp = setTimeout\(function\(\)\{ go\(false\); \}, 15000\); \};/.test(UI));
-  t('기다리는 동안은 누를 수 있는 것으로 알린다 (role · 이름 · 초점)', /el\.removeAttribute\('aria-hidden'\); el\.setAttribute\('role', 'button'\); el\.setAttribute\('aria-label', '눌러서 열기'\); el\.tabIndex = 0;/.test(UI));
-  t('움직임 줄이기 설정에서도 기다림 · 열림이 된다', /@media \(prefers-reduced-motion: reduce\)\{[\s\S]*#splash\.wait img\{animation:splashShow[\s\S]*#splash\.go img\{animation:splashHide/.test(css32));
+  t('TAP 표시 · 눌러야 열리는 기다림은 없다 (지웠다)', !/TAP/.test(css32) && !/textContent = 'TAP'/.test(UI) && !/#splash\.wait/.test(css32) && !/#splash \.tap/.test(css32) && !/el\.className = 'wait'/.test(UI));
+  t('소리가 막혀도 여는 화면은 제 시간에 저절로 치운다 (시계를 멈추지 않는다)', !/clearTimeout\(timer\)/.test(UI) && /setTimeout\(done, 2950\);/.test(UI));
+  t('막힌 경우(NotAllowedError)에만 첫 건드림을 기다린다', /pr\.catch\(function\(e\)\{ if\(e && e\.name === 'NotAllowedError'\) EV\.forEach\(function\(n\)\{ document\.addEventListener\(n, first, true\); \}\); \}\); \} catch\(_\)\{\}/.test(UI));
+  t('손가락 · 마우스 · 키보드 어느 것으로든 (touchend · click · keydown) — 화면 어디든', /var EV = \['touchend', 'click', 'keydown'\], busy = false;/.test(UI));
+  t('소리는 건드리는 그 자리에서 부른다 (나중으로 미루면 아이폰이 다시 막는다)', /var first = function\(\)\{ if\(busy\) return; busy = true;\s*try \{ var p = snd\.play\(\);/.test(UI));
+  t('한 번 나면 끝 — 듣기를 거둔다 · 또 막히면(밀어 올리기 등) 다음 건드림에 다시', /if\(p && p\.then\) p\.then\(off, function\(\)\{ busy = false; \}\); else off\(\); \} catch\(_\)\{ busy = false; \} \};/.test(UI)
+    && /var off = function\(\)\{ EV\.forEach\(function\(n\)\{ document\.removeEventListener\(n, first, true\); \}\); \};/.test(UI));
   t('소리도 우리 파일이다', !/new Audio\('https?:/.test(UI));
 }
 
