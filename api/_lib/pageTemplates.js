@@ -96,7 +96,7 @@ for (const brand of Object.keys(PS.SHEETS)) {
     const s = PS.SHEETS[brand][k];
     if (Object.prototype.hasOwnProperty.call(TEMPLATES[brand], k)) throw new Error('틀 이름이 겹칩니다: ' + brand + '/' + k);
     TEMPLATES[brand][k] = { label: s.label, short: s.short, group: s.group, photo: !s.noPhoto, needsPhoto: !!s.needsPhoto, sheet: true, fields: s.fields,
-      thumb: !!s.thumb, aspect: s.H0 === 1920 ? '9:16' : '' };
+      thumb: !!s.thumb, aspect: s.H0 === 1920 ? '9:16' : '', split: s.split || null };
   }
 }
 
@@ -112,6 +112,8 @@ function listTemplates(brand) {
     key: k, label: b[k].label, short: b[k].short, group: b[k].group || '', photo: b[k].photo, once: !!b[k].once, needsPhoto: !!b[k].needsPhoto,
     /* thumb: 썸네일로 쓰는 틀(화면의 첫 목록). aspect: 세로(9:16)로 잰 틀 — 고르면 판형도 같이 옮긴다. */
     thumb: !!b[k].thumb, aspect: b[k].aspect || '',
+    /* split: 사진이 창 안에 드는 틀(분할 배치) — 화면이 미리보기 사진을 창 크기로 앉혀 보내도록 창의 치수를 내려 준다. */
+    split: b[k].split ? { gutter: b[k].split.gutter, top: b[k].split.top, bottom: b[k].split.bottom, half: b[k].split.half } : null,
     /* 로고를 서버가 덮개에 그려 주는 틀 — 화면은 로고 켬/끔과 로고 색을 미리보기 요청에 실어 보낸다. */
     logoInOverlay: b[k].logo === 'overlay',
     /* 로고는 화면이 직접 그린다(고른 로고 파일을 이미 들고 있다). 자리만 내려 준다 — 폭 비율(%). */
@@ -506,7 +508,7 @@ async function layersLabel(W, H, text, logoRaw) {
 }
 
 /* 틀의 겹(layer)들. base = 사진이 앉은 캔버스(PNG) — 유리 상자만 쓴다. */
-async function buildLayers(brand, template, base, W, H, text, logoRaw) {
+async function buildLayers(brand, template, base, W, H, text, logoRaw, photos) {
   if (brand === 'pap' && template === 'long') return layersLong(W, H, text);
   if (brand === 'pap' && template === 'short') return layersShort(W, H, text);
   if (brand === 'pap' && template === 'archive') return layersArchive(W, H, text, logoRaw);
@@ -514,7 +516,7 @@ async function buildLayers(brand, template, base, W, H, text, logoRaw) {
   if (brand === 'pepperit' && template === 'box') return layersBox(base, W, H, text, logoRaw);
   if (brand === 'pepperit' && template === 'label') return layersLabel(W, H, text, logoRaw);
   const sheet = PS.getSheet(brand, template);
-  if (sheet) return PS.layersSheet(sheet, base, W, H, text);
+  if (sheet) return PS.layersSheet(sheet, base, W, H, text, photos);
   throw new Error('구현되지 않은 틀: ' + brand + '/' + template);
 }
 
@@ -543,8 +545,15 @@ async function renderPage(p) {
   if (!tpl.photo) return tpl.sheet ? sheetPage(p.brand, p.template, W, H, text) : endPage(W, H).png().toBuffer();
   if (!p.raw || !p.raw.length) throw new Error('이 틀은 사진이 필요합니다');
 
+  if (tpl.split) {
+    /* 분할 배치 — 사진은 판 전체가 아니라 위 창에 앉힌다(확대 · 이동이 창 안에서 먹는다). 판은 틀이 다 덮는다. */
+    const fr = PS.splitFrames(tpl.split, W, H).top;
+    const inFrame = await photoCanvas(p.raw, fr.w, fr.h, p.adj);
+    const ls = await buildLayers(String(p.brand).toLowerCase(), p.template, inFrame, W, H, text, p.logoRaw, p.photos);
+    return sharp({ create: { width: W, height: H, channels: 3, background: '#000000' } }).composite(ls).png().toBuffer();
+  }
   const base = await photoCanvas(p.raw, W, H, p.adj);
-  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, p.logoRaw);
+  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, p.logoRaw, p.photos);
   return sharp(base).flatten({ background: '#000000' }).composite(layers).png().toBuffer();
 }
 
@@ -572,12 +581,14 @@ async function renderOverlay(p) {
   if (!tpl.photo) return tpl.sheet ? sheetPage(p.brand, p.template, W, H, text) : endPage(W, H).png().toBuffer();
   let base = null;
   if (tpl.needsPhoto) {
+    /* 분할 배치의 base 는 창 크기 사진이다 — 판 크기로 늘리지 않고 그대로 넘긴다(틀이 창에 채워 넣는다). */
     base = (p.base && p.base.length)
-      ? await sharp(p.base, { failOn: 'none' }).resize(W, H, { fit: 'fill' }).flatten({ background: '#000000' }).png().toBuffer()
+      ? (tpl.split ? await sharp(p.base, { failOn: 'none' }).flatten({ background: '#000000' }).png().toBuffer()
+        : await sharp(p.base, { failOn: 'none' }).resize(W, H, { fit: 'fill' }).flatten({ background: '#000000' }).png().toBuffer())
       : await sharp({ create: { width: W, height: H, channels: 3, background: '#808080' } }).png().toBuffer();
   }
   /* 로고는 보통 화면이 그린다. 로고가 틀의 일부인 것(카드)만 여기서 같이 그린다. */
-  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, tpl.logo === 'overlay' ? (p.logoRaw || null) : null);
+  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, tpl.logo === 'overlay' ? (p.logoRaw || null) : null, p.photos);
   return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer();
 }
 

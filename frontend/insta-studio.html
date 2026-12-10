@@ -209,6 +209,7 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
       <button class="btn" id="btnPick" type="button">파일 고르기</button>
       <input type="file" id="file" accept="image/*,video/mp4,video/quicktime" multiple hidden>
       <input type="file" id="fileCover" accept="image/*" hidden>
+      <input type="file" id="fileExtra" accept="image/*" hidden>
     </div>
     <div class="thumbs hide" id="thumbs"></div>
     <div class="note warn hide" id="noteVideo"></div>
@@ -316,6 +317,7 @@ var handOn = false, ptrs = {}, gest = null;     // 손으로 옮기기
 var startTpl = '', startOpen = true;            // 먼저 고른 썸네일 틀 ('' = 아직) · 목록을 펼쳐 두었나
 var vidText = true;                             // 릴스 영상 위에도 제목을 얹나
 var fv = null, frameSeq = 0;                    // 영상에서 장면을 뽑는 숨은 영상
+var extraTarget = null;                         // 둘째 사진을 고르는 중인 칸 { it, tpl, key }
 var enAuto = true, trTimer = null, trSeq = 0, trLast = '';   // 영문 제목 자동 번역
 var opts = {};                  // 조절값
 
@@ -360,6 +362,16 @@ function pageDef(key){
   return null;
 }
 function cur(){ return picked[active] || null; }
+/* 둘째 사진(분할 배치의 아래 사진) — 틀의 칸 표에 type: 'photo' 로 적힌 칸. 장마다 · 틀마다 따로 든다. */
+function photoFields(it){ var d = it ? pageDef(it.tpl) : null; return d ? d.fields.filter(function(f){ return f.type === 'photo'; }) : []; }
+function extraOf(it, key){ return (it && it.extra && it.extra[it.tpl + ':' + key]) || null; }
+function extraData(ex){
+  if(!ex || !ex.img) return null;
+  var k = Math.min(1, PREVIEW_W / ex.w), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(ex.w * k)); c.height = Math.max(1, Math.round(ex.h * k));
+  c.getContext('2d').drawImage(ex.img, 0, 0, c.width, c.height);
+  try { return c.toDataURL('image/jpeg', 0.8); } catch(e){ return null; }
+}
 function defAdj(){ var d = brand().defaults; return { imgScale:d.imgScale, offsetX:d.offsetX, offsetY:d.offsetY }; }
 function adjOf(it){ return (it && it.adj) || defAdj(); }
 function kindsFor(it){
@@ -586,6 +598,18 @@ function drawPage(){
       lab.className = 'lbl'; lab.style.margin = '0 0 6px';
       lab.textContent = f.label;
       wrap.appendChild(lab);
+      if(f.type === 'photo'){
+        /* 사진을 고르는 칸 — 작은 그림과 단추. */
+        var exr = extraOf(it, f.key), rowp = document.createElement('div');
+        rowp.className = 'startnow';
+        var pim = document.createElement('img'); pim.alt = ''; if(exr && exr.url) pim.src = exr.url;
+        var pnm = document.createElement('p'); pnm.textContent = exr ? '골랐어요' : '아직 안 골랐어요';
+        var pbt = document.createElement('button'); pbt.type = 'button'; pbt.className = 'btn'; pbt.id = 'pf_' + f.key; pbt.textContent = exr ? '바꾸기' : '사진 고르기';
+        pbt.addEventListener('click', function(){ extraTarget = { it: it, tpl: it.tpl, key: f.key }; $('fileExtra').click(); });
+        rowp.appendChild(pim); rowp.appendChild(pnm); rowp.appendChild(pbt);
+        wrap.appendChild(rowp); box.appendChild(wrap);
+        return;
+      }
       if(f.type === 'choice'){
         /* 고르는 칸(자리: 위 · 가운데 · 아래). 안 골랐으면 가운데 것이 기본이다. */
         var sg = document.createElement('div');
@@ -676,6 +700,7 @@ function previewKey(it){
   var d = pageDef(it.tpl);
   return JSON.stringify([previewSig(it), it.text[it.tpl] || {},
     (d && d.needsPhoto) ? [it.adj.imgScale, it.adj.offsetX, it.adj.offsetY, it.url] : 0,
+    photoFields(it).map(function(f){ var e = extraOf(it, f.key); return e ? e.url : ''; }),
     /* 로고를 서버가 덮개에 그리는 틀(카드)은 로고를 켰는지 · 무슨 색인지도 그림을 바꾼다. */
     (d && d.logoInOverlay) ? [!!opts.logoEnabled, logoVar] : 0]);
 }
@@ -689,6 +714,13 @@ function previewPhoto(it){
   var hw = ASPECT_HW[aspect] || ASPECT_HW['4:5'];
   var c = document.createElement('canvas');
   c.width = PREVIEW_W; c.height = Math.round(PREVIEW_W * hw);
+  /* 분할 배치는 사진이 위 창에 든다 — 창 크기로 앉혀 보낸다(서버 pageSheets.splitFrames 와 같은 식). */
+  var sp = (pageDef(it.tpl) || {}).split;
+  if(sp){
+    var u = PREVIEW_W / 1080, gg = Math.round(sp.gutter * u), ty = Math.round(sp.top * u);
+    c.width = PREVIEW_W - 2 * gg;
+    c.height = Math.max(1, Math.round(PREVIEW_W * hw / 2 - sp.half * u) - ty);
+  }
   var g = c.getContext('2d');
   g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
   var L = layout(it.w, it.h, c.width, c.height, adjOf(it));
@@ -708,6 +740,7 @@ async function fetchPagePreview(){
       method:'POST', headers:headers(),
       body: JSON.stringify({ brand: brandKey, aspect: aspect, template: it.tpl, text: it.text[it.tpl] || {},
                              previewW: PREVIEW_W, photo: def.needsPhoto ? previewPhoto(it) : null,
+                             photos: (function(){ var o = {}; photoFields(it).forEach(function(f){ var dd = extraData(extraOf(it, f.key)); if(dd) o[f.key] = dd; }); return o; })(),
                              logoEnabled: !!opts.logoEnabled, logoVariant: logoVar })
     });
     var j = await r.json();
@@ -1365,6 +1398,19 @@ $('btnReset').addEventListener('click', function(){
 $('btnHand').addEventListener('click', function(){ handOn = !handOn; syncHand(); });
 $('btnVidText').addEventListener('click', function(){ vidText = !vidText; invalidate(); drawTextFields(); paint(); });
 $('btnStartChange').addEventListener('click', function(){ startOpen = true; drawStart(); });
+$('fileExtra').addEventListener('change', function(){
+  var f = (this.files || [])[0], tg = extraTarget;
+  this.value = ''; extraTarget = null;
+  if(!f || !tg || !/^image\//.test(f.type) || picked.indexOf(tg.it) < 0) return;
+  var it = tg.it, k = tg.tpl + ':' + tg.key;
+  if(!it.extra) it.extra = {};
+  if(it.extra[k] && it.extra[k].url){ try { URL.revokeObjectURL(it.extra[k].url); } catch(_){} }
+  var ex = { file: f, url: URL.createObjectURL(f), img: null, w: 0, h: 0, path: '' };
+  it.extra[k] = ex;
+  var im = new Image();
+  im.onload = function(){ ex.img = im; ex.w = im.naturalWidth; ex.h = im.naturalHeight; invalidate(); drawPage(); schedulePagePreview(); };
+  im.src = ex.url;
+});
 $('fileCover').addEventListener('change', function(){
   var f = (this.files || [])[0], rc = reelCover();
   this.value = '';
@@ -1406,14 +1452,18 @@ async function uploadAll(){
   /* 이미 올린 원본은 다시 올리지 않는다. 슬라이더만 고쳐 다시 만들 때마다 같은
      파일(영상이면 수백 MB)을 또 올리던 것을 2026-12-08 에 고쳤다. 새 파일을
      고르면 picked 가 새로 만들어져 path 가 빈다. */
+  /* 올릴 것: 장의 원본 + 장에 딸린 둘째 사진(분할 배치). 둘 다 { file, path } 를 든다. */
   var todo = [];
-  picked.forEach(function(p, i){ if(!p.path && p.file) todo.push(i); });   // 마지막 장은 올릴 파일이 없다
+  picked.forEach(function(p){
+    if(!p.path && p.file) todo.push(p);                                   // 마지막 장은 올릴 파일이 없다
+    photoFields(p).forEach(function(f){ var e = extraOf(p, f.key); if(e && e.file && !e.path) todo.push(e); });
+  });
   if(!todo.length) return;
 
   var r = await fetch('/api/admin/studio/upload-url', {
     method:'POST', headers:headers(),
-    body: JSON.stringify({ files: todo.map(function(i){
-      var f = picked[i].file;
+    body: JSON.stringify({ files: todo.map(function(h){
+      var f = h.file;
       return { name:f.name, type:f.type, size:f.size };
     })})
   });
@@ -1422,11 +1472,11 @@ async function uploadAll(){
   if(!j.uploads || j.uploads.length !== todo.length) throw new Error('업로드 준비에 실패했어요');
 
   for(var k=0;k<todo.length;k++){
-    var u = j.uploads[k], p = picked[todo[k]];
+    var u = j.uploads[k], p = todo[k];
     var put = await fetch(u.signedUrl, {
       method:'PUT', headers:{'Content-Type':u.contentType}, body: p.file
     });
-    if(!put.ok) throw new Error((todo[k]+1) + '번째 파일 업로드에 실패했어요');
+    if(!put.ok) throw new Error((k+1) + '번째 파일 업로드에 실패했어요');
     p.path = u.path;
   }
 }
@@ -1444,7 +1494,9 @@ function renderBody(kind, idxs){
     items: idxs.map(function(i){
       var p = picked[i];
       if(p.noPhoto) return { template: p.tpl, text: p.text[p.tpl] || {} };
-      return { path: p.path, template: p.tpl, text: p.text[p.tpl] || {}, adj: p.adj };
+      var o = { path: p.path, template: p.tpl, text: p.text[p.tpl] || {}, adj: p.adj };
+      photoFields(p).forEach(function(f){ var e = extraOf(p, f.key); if(e && e.path){ if(!o.photos) o.photos = {}; o.photos[f.key] = e.path; } });
+      return o;
     })
   };
   /* 묶음 안의 영상은 사진 장과 같은 자리에 로고 · 제목을 둔다(넘겨 볼 때 튀지 않게). */
@@ -1497,7 +1549,7 @@ $('btnMake').addEventListener('click', async function(){
     if(!res.ok && res.j.code === 'source_missing'){
       /* 올린 원본은 7일 뒤 지워진다. 화면을 오래 열어 두었으면 여기로 온다 —
          다시 올리고 한 번만 더 해 본다. */
-      picked.forEach(function(p){ p.path = ''; });
+      picked.forEach(function(p){ p.path = ''; if(p.extra) for(var ek in p.extra) p.extra[ek].path = ''; });
       await uploadAll();
       res = await renderOnce();
     }

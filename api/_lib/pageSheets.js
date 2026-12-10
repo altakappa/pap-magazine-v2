@@ -227,6 +227,31 @@ const SHEETS = {
         { f: 'main', font: 'interBold', fb: 'pretendardBold', px: 84, lead: 130, sy: 1.429, x: 322, w: 700, n: 5, gap: 119.5, box: { up: 102, down: 18, padX: 9, darker: true, rgb: RED } },
       ] }],
     },
+    /* (패션위크) 타입2.psd — '분할 배치 텍스트'. 밝은 판(244) 위에 사진 두 장(위 · 아래), 가운데 띠에 글.
+       사진이 두 장 드는 유일한 틀이다 — 아래 사진은 'photo' 칸으로 따로 고른다.
+       위 사진은 이 장의 사진(확대 · 이동한 그대로)의 가운데 띠가 보인다.
+       가운데 글: 한글이면 PSD '한글' 폴더(Pretendard SemiBold 26/32), 아니면 '영어'(고정폭 대문자).
+       왼쪽 · 오른쪽 글과 굵은 줄까지 채우면 '영어-3분할' 폴더의 모양이 된다. */
+    fwSplit: {
+      label: '분할 배치 (사진 두 장)', short: '분할', group: '패션위크', H0: 1350, needsPhoto: true,
+      split: { bg: [244, 244, 244], gutter: 23, top: 26, bottom: 23, half: 41 },
+      fields: [
+        { key: 'p2', label: '아래 사진', rows: 1, type: 'photo' },
+        { key: 'cap', label: '가운데 글 · 2줄까지', rows: 2, placeholder: 'Texture in Contrast' },
+        { key: 'capb', label: '가운데 굵은 줄 (없어도 돼요)', rows: 1, type: 'line', placeholder: 'Bottega Veneta' },
+        { key: 'left', label: '왼쪽 글 · 2줄까지 (없어도 돼요)', rows: 2, placeholder: 'PARIS\nFASHION WEEK' },
+        { key: 'right', label: '오른쪽 글 (없어도 돼요)', rows: 1, type: 'line', placeholder: 'SS 2026' },
+      ],
+      stacks: [
+        { pin: 'mid', hold: '$start', y: 667, items: [
+          { f: 'cap', font: 'plexMedium', fb: 'ko', px: 25.2, lead: 34, tr: -40, sy: 1.111, caps: true, align: 'center', x: 540.5, w: 640, n: 2, color: '#000000',
+            ko: { font: 'ko', px: 26, lead: 32, sy: 1, caps: false, w: 1000 } },
+          { f: 'capb', font: 'plexBold', fb: 'pretendardBold', px: 25.2, lead: 34, tr: -40, sy: 1.111, caps: true, align: 'center', x: 540.5, w: 640, n: 1, fit: true, gap: 34, color: '#000000' },
+        ] },
+        { pin: 'mid', hold: '$start', y: 666, items: [{ f: 'left', font: 'plexMedium', fb: 'ko', px: 25.2, lead: 34, tr: -40, sy: 1.111, x: 23, w: 300, n: 2, color: '#000000' }] },
+        { pin: 'mid', hold: '$end', y: 701, items: [{ f: 'right', font: 'plexMedium', fb: 'ko', px: 25.2, lead: 34, tr: -40, sy: 1.111, align: 'right', x: 1057, w: 300, n: 2, color: '#000000' }] },
+      ],
+    },
     /* (패션위크) 타입2.psd — 'TAG'. 흰 딱지(그림자 포함)에 고정폭 두 줄. */
     fwTag: {
       label: '패션위크 꼬리표', short: '꼬리표', group: '패션위크', H0: 1350,
@@ -841,12 +866,41 @@ async function imageLayer(im, W, H, H0) {
   return { input: cut, left: Math.max(0, left), top: Math.max(0, top) };
 }
 
+/* 분할 배치 — 밝은 판을 깔고 사진 두 장을 창에 채워 넣는다.
+   창은 판형에 맞춰 늘어난다: 위 창은 위 여백에서 가운데 띠까지, 아래 창은 띠에서 아래 여백까지
+   (4:5 에서 PSD 의 Top Box 23,26–1057,634 · Bottom Box 23,716–1057,1327 이 된다).
+   위 창 = 이 장의 사진(확대 · 이동을 마친 캔버스), 아래 창 = 따로 고른 사진. 없으면 회색으로 비워 둔다. */
+function splitFrames(sp, W, H) {
+  const u = W / 1080, g = Math.round(sp.gutter * u), mid = H / 2, w = W - 2 * g;
+  const top = { x: g, y: Math.round(sp.top * u), w, h: 0 }, bot = { x: g, y: Math.round(mid + sp.half * u), w, h: 0 };
+  top.h = Math.max(1, Math.round(mid - sp.half * u) - top.y);
+  bot.h = Math.max(1, Math.round(H - sp.bottom * u) - bot.y);
+  return { top, bot };
+}
+/* base: 위 창에 넣을 그림. 굽기 · 미리보기 모두 **창 크기로 앉힌 사진**을 넘긴다(확대 · 이동이 창 안에서 먹는다).
+   크기가 달라도 창에 채워 넣으므로 깨지지는 않는다. */
+async function splitLayers(sp, base, photo2, W, H) {
+  const { top, bot } = splitFrames(sp, W, H), fw = top.w;
+  const out = [{ input: { create: { width: W, height: H, channels: 4, background: { r: sp.bg[0], g: sp.bg[1], b: sp.bg[2], alpha: 1 } } }, left: 0, top: 0 }];
+  const fill = async (buf, fr) => {
+    const img = buf
+      ? await sharp(buf, { failOn: 'none' }).rotate().resize(fw, fr.h, { fit: 'cover', position: 'centre' }).flatten({ background: '#000000' }).png().toBuffer()
+      : await sharp({ create: { width: fw, height: fr.h, channels: 3, background: '#cfcfcf' } }).png().toBuffer();
+    out.push({ input: img, left: fr.x, top: fr.y });
+  };
+  await fill(base, top);
+  await fill(photo2 && photo2.length ? photo2 : null, bot);
+  return out;
+}
+
 /**
- * 틀의 겹들. base(사진이 앉은 캔버스)는 '어두운 색' 상자만 쓴다.
+ * 틀의 겹들. base(사진이 앉은 캔버스)는 '어두운 색' 상자와 분할 배치만 쓴다.
+ * photos: 둘째 사진들 { 칸 이름: Buffer } — 분할 배치의 아래 사진.
  * @returns {Promise<Array>} sharp composite 겹
  */
-async function layersSheet(spec, base, W, H, text) {
+async function layersSheet(spec, base, W, H, text, photos) {
   const v = pickVariant(spec, text), H0 = spec.H0 || 1350, u = W / 1080, out = [];
+  if (v.split) (await splitLayers(v.split, base, photos && photos.p2, W, H)).forEach((l) => out.push(l));
   for (const sh of (v.shades || [])) {
     const l = await shadeLayer(sh, W, H, H0);
     if (l) out.push(l);
@@ -884,4 +938,4 @@ function getSheet(brand, key) {
   return (b && Object.prototype.hasOwnProperty.call(b, key)) ? b[key] : null;
 }
 
-module.exports = { SHEETS, getSheet, layersSheet, layoutStack, shadeLayer, sheetBg, pickVariant, mapY, unmapY, curveAt, hasHangul, RED };
+module.exports = { SHEETS, getSheet, layersSheet, splitFrames, layoutStack, shadeLayer, sheetBg, pickVariant, mapY, unmapY, curveAt, hasHangul, RED };

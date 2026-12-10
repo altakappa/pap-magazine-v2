@@ -573,7 +573,8 @@ console.log('\n[15] 다운로드 — 아이폰은 사진 앱으로 가는 공유
 console.log('\n[16] 다시 만들 때 원본을 또 올리지 않는다');
 {
   const up = UI.slice(UI.indexOf('async function uploadAll(){'), UI.indexOf('async function renderOnce(){'));
-  t('path 가 있는 파일은 건너뛴다', /if\(!p\.path && p\.file\) todo\.push\(i\)/.test(up) && /if\(!todo\.length\) return;/.test(up));
+  /* 2026-12-10: 올릴 것의 목록이 번호에서 { file, path } 를 든 것(장 · 둘째 사진)으로 바뀌었다([30]). */
+  t('path 가 있는 파일은 건너뛴다', /if\(!p\.path && p\.file\) todo\.push\(p\)/.test(up) && /if\(!todo\.length\) return;/.test(up));
   t('올릴 것만 URL 을 청한다', /files: todo\.map/.test(up));
   t('발급 수가 안 맞으면 멈춘다 (엉뚱한 자리에 올리지 않는다)', /j\.uploads\.length !== todo\.length/.test(up));
   t('새 파일을 고르면 path 가 빈다', /it\.file = f;[^\n]*it\.path = '';/.test(UI));
@@ -1041,7 +1042,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
     && PT.getTemplate('pap', 'constructor') === null && PT.getTemplate('pap', '__proto__') === null);
   t('칸마다 이름과 줄 수가 있다', papT.concat(pepT).every((x) => x.fields.every((f) => f.key && f.label && f.rows > 0)));
   t('장 띠에 적을 짧은 이름이 있다', papT.concat(pepT).every((x) => x.short && x.short.length <= 4));
-  t('사진을 흐려 쓰는 틀만 미리보기에 사진이 필요하다 (페퍼릿 글상자 · PAP 카드)', pepT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'box' && papT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'card,fwType2');
+  t('사진을 흐려 쓰는 틀만 미리보기에 사진이 필요하다 (페퍼릿 글상자 · PAP 카드)', pepT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'box' && papT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'card,fwType2,fwSplit');
   {
     const lg = pepT.filter((x) => x.key === 'box')[0].logo;
     t('페퍼릿 속지 로고 자리: 왼쪽 103 · 위 62 · 폭 227 (1080 기준)',
@@ -1302,10 +1303,10 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
   {
     t('첫 장은 표지, 나머지는 사진만으로 시작한다', /tpl: i===0 \? 'cover' : 'photo'/.test(UI));
     t('틀 목록은 서버 표에서 온다 (화면에 다시 적지 않는다)', /function pageDefs\(\)\{ return \(CFG && brand\(\)\.pages\) \|\| \[\]; \}/.test(UI) && !/긴 글|글상자|딱지/.test(UI.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')));
-    t('장마다 틀 · 글 · 사진 자리를 보낸다', /return \{ path: p\.path, template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, adj: p\.adj \};/.test(UI));
+    t('장마다 틀 · 글 · 사진 자리를 보낸다', /var o = \{ path: p\.path, template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, adj: p\.adj \};/.test(UI));
     /* 2026-12-10: 사진 없는 장에 글이 있는 틀(글 카드 · 포스트잇)이 생겨 글도 같이 보낸다. 경로는 여전히 없다. */
     t('마지막 장은 경로 없이 틀(과 글)만 보낸다', /if\(p\.noPhoto\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\} \};/.test(UI));
-    t('마지막 장은 올릴 파일이 없으니 건너뛴다', /if\(!p\.path && p\.file\) todo\.push\(i\)/.test(UI));
+    t('마지막 장은 올릴 파일이 없으니 건너뛴다', /if\(!p\.path && p\.file\) todo\.push\(p\)/.test(UI));
     t('제목은 표지에서만 그린다', /if\(textOn && textImg && it\.tpl === 'cover'\) g\.drawImage\(textImg/.test(UI));
     t('제목 칸은 표지를 볼 때만 보인다', /var onCover = media !== 'image' \|\| !cur\(\) \|\| cur\(\)\.tpl === 'cover';/.test(UI));
     t('속지 미리보기는 서버가 그린 덮개를 얹는다', /\/api\/admin\/studio\/page-preview/.test(UI) && /g\.drawImage\(it\.ov, 0, 0, W, H\)/.test(UI));
@@ -1717,7 +1718,7 @@ console.log('\n[28] 레이아웃 폴더의 나머지 틀 — 값의 표(pageShee
   const papKeys = Object.keys(PS.SHEETS.pap), pepKeys = Object.keys(PS.SHEETS.pepperit);
 
   console.log('  · 표');
-  t('PAP 서른 개 · 페퍼릿 하나', papKeys.length === 30 && pepKeys.join(',') === 'viral', papKeys.length + ' / ' + pepKeys.join(','));
+  t('PAP 서른한 개 · 페퍼릿 하나', papKeys.length === 31 && pepKeys.join(',') === 'viral', papKeys.length + ' / ' + pepKeys.join(','));
   t('PSD 열다섯 개가 다 들어 있다 (주석의 파일 이름)', ['(시사) 썸네일.psb', '(시사).psb', '(시사, 컬쳐)', 'Backstage.psd', 'Runway.psd', '(패션위크) TOP5.psb',
     '(패션위크) 타입2.psd', '(패션위크) 전체.psd', '인터뷰.psd', '포스트잇.psd', '(스토리) 후킹.psb', '(스토리).psb', 'Street style (커버).psd', 'Street style.psd', '[Pepperit]Sub_9X16.psd']
     .every((f) => SRC.indexOf(f) >= 0));
@@ -1911,7 +1912,7 @@ console.log('\n[28] 레이아웃 폴더의 나머지 틀 — 값의 표(pageShee
         }
       }
     }
-    t('틀 서른한 개 × 경우 × 4:5 · 9:16', bad === '', bad);
+    t('틀 서른두 개 × 경우 × 4:5 · 9:16', bad === '', bad);
   }
 
   console.log('  · 화면');
@@ -1983,6 +1984,70 @@ console.log('\n[29] 썸네일 틀부터 고른다 · 릴스 썸네일은 따로 
   t('서버: 표지 주소도 우리 결과물인지 확인한다 · 릴스 표지(cover_url)로 넘긴다', /const coverUrl = body\.coverUrl && isOurOutput\(body\.coverUrl\) \? body\.coverUrl : '';/.test(PUB)
     && /publishReel\(urls\[0\], caption, coverUrl\)/.test(PUB) && /if \(coverUrl\) params\.cover_url = coverUrl;/.test(IGP));
   t('게시 단추는 여전히 사람이 누른다 (자동 경로 없음)', !/btnPub'\)\.click\(\)/.test(UI) && /window\.confirm\(/.test(UI));
+}
+
+console.log('\n[30] 분할 배치 — 한 장에 사진 두 장');
+{
+  /* (패션위크) 타입2.psd 의 '분할 배치 텍스트'. 처음에는 "한 장 = 사진 한 장" 구조라 빼 두었다.
+     도메니코 2026-12-10: "넣지않은것도 넣어줄수있어?" — 장에 둘째 사진을 고르는 칸(type: 'photo')을 만들었다. */
+  const sharp = require('sharp');
+  const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
+  const PS = require(path.join(ROOT, 'api/_lib/pageSheets.js'));
+  const RJ = R('api/admin/studio/render.js'), PP = R('api/admin/studio/page-preview.js');
+  const def = PT.listTemplates('pap').filter((x) => x.key === 'fwSplit')[0];
+  t('틀 표: 사진 칸(아래 사진) 하나 + 글 칸 넷 · 미리보기에 사진이 필요하다', !!def && def.fields.map((f) => f.key + ':' + (f.type || 'text')).join(',') === 'p2:photo,cap:text,capb:line,left:text,right:line' && def.needsPhoto === true && def.photo === true);
+  t('창의 치수를 화면에 내려 준다', !!def && JSON.stringify(def.split) === '{"gutter":23,"top":26,"bottom":23,"half":41}' && PT.listTemplates('pap').filter((x) => x.split).length === 1);
+  const fr = PS.splitFrames(PS.SHEETS.pap.fwSplit.split, 1080, 1350);
+  t('4:5 에서 창 자리 = PSD (Top Box 23,26–1057,634 · Bottom Box 23,716–1057,1327)', fr.top.x === 23 && fr.top.y === 26 && fr.top.w === 1034 && fr.top.h === 608 && fr.bot.y === 716 && fr.bot.h === 611, JSON.stringify(fr));
+  const fr9 = PS.splitFrames(PS.SHEETS.pap.fwSplit.split, 1080, 1920);
+  t('9:16 에서는 창이 위아래로 늘어난다 (가운데 띠는 그대로 82)', fr9.top.h === 960 - 41 - 26 && fr9.bot.y === 960 + 41 && fr9.bot.y + fr9.bot.h === 1920 - 23, JSON.stringify(fr9));
+
+  const solid = (r, g, b, w, h) => sharp({ create: { width: w || 400, height: h || 500, channels: 3, background: { r, g, b } } }).png().toBuffer();
+  const red = await solid(200, 30, 30), blue = await solid(30, 30, 200);
+  const px = async (png, W, x, y) => { const { data } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true }); const i = (y * W + x) * 3; return [data[i], data[i + 1], data[i + 2]].join(','); };
+  const full = await PT.renderPage({ brand: 'pap', template: 'fwSplit', raw: red, W: 540, H: 675, text: {}, photos: { p2: blue } });
+  t('굽기: 밝은 판(244) · 위 창에 이 장의 사진 · 아래 창에 둘째 사진', await px(full, 540, 4, 4) === '244,244,244' && await px(full, 540, 270, 337) === '244,244,244'
+    && await px(full, 540, 270, 160) === '200,30,30' && await px(full, 540, 270, 500) === '30,30,200', [await px(full, 540, 4, 4), await px(full, 540, 270, 160), await px(full, 540, 270, 500)].join(' | '));
+  const none = await PT.renderPage({ brand: 'pap', template: 'fwSplit', raw: red, W: 540, H: 675, text: {} });
+  t('둘째 사진을 안 골랐으면 그 창은 회색으로 비워 둔다 (던지지 않는다)', await px(none, 540, 270, 500) === '207,207,207');
+  const ov = await PT.renderOverlay({ brand: 'pap', template: 'fwSplit', W: 540, H: 675, text: { cap: 'Caption' }, base: await solid(200, 30, 30, 517, 304), photos: { p2: blue } });
+  const om = await sharp(ov).metadata();
+  t('미리보기 덮개: 같은 그림(창 크기로 받은 사진을 그대로 넣는다)', om.width === 540 && om.height === 675 && await px(ov, 540, 270, 160) === '200,30,30' && await px(ov, 540, 270, 500) === '30,30,200' && await px(ov, 540, 4, 4) === '244,244,244');
+  {
+    /* 가운데 글은 띠 안(634–716)에 든다. 검은 글자라 어두운 화소로 잰다. */
+    const png = await PT.renderPage({ brand: 'pap', template: 'fwSplit', raw: await solid(255, 255, 255), W: 1080, H: 1350, text: { cap: 'Texture in Contrast', capb: 'Bottega Veneta' }, photos: { p2: await solid(255, 255, 255) } });
+    const { data } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    let l = 1080, tp = 1350, r = -1, bt = -1;
+    for (let y = 0; y < 1350; y++) for (let x = 0; x < 1080; x++) { if (data[(y * 1080 + x) * 3] < 90) { if (x < l) l = x; if (x > r) r = x; if (y < tp) tp = y; if (y > bt) bt = y; } }
+    t('가운데 글 두 줄 = PSD 3분할 (406,647–675,702 · ±5)', [l, tp, r + 1, bt + 1].every((v, i) => Math.abs(v - [406, 647, 675, 702][i]) <= 5), JSON.stringify([l, tp, r + 1, bt + 1]));
+  }
+  const cs = (txt) => PS.layoutStack(PS.SHEETS.pap.fwSplit.stacks[0], { cap: txt }, 1080, 1350, 1350)[0];
+  t('가운데 글: 한글이면 Pretendard SemiBold 26/32, 아니면 고정폭 대문자', cs('카테리나 키르미지').font === 'ko' && cs('카테리나 키르미지').px === 26 && cs('Katerina').font === 'plexMedium' && cs('Katerina').caps === true);
+
+  console.log('  · 서버');
+  t('굽기: 둘째 사진 경로도 우리 업로드 경로만 받는다 · 틀의 사진 칸만', /for \(const f of tpl\.fields\.filter\(\(x\) => x\.type === 'photo'\)\) \{\s*const pth = String\(it\.photos\[f\.key\] \|\| ''\);\s*if \(!pth\) continue;\s*if \(!SAFE_PATH\.test\(pth\)\) \{/.test(RJ)
+    && /code: 'bad_path', index: i \+ 1 \}\);\s*\}\s*extra\[f\.key\] = pth;/.test(RJ));
+  t('굽기: 둘째 사진을 받아 틀에 넘긴다 · 없으면 다시 올리라고 알린다', /for \(const k of Object\.keys\(pg\.extra \|\| \{\}\)\) photos\[k\] = await downloadSource\(pg\.extra\[k\]\);/.test(RJ) && /adj: pg\.adj, text: pg\.text, photos \}\);/.test(RJ));
+  t('굽기: 사진 없는 장에도 글을 실어 보낸다 (글 카드가 바탕만 구워지던 것을 고침)', /raw: null, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text \}\);/.test(RJ));
+  {
+    const a = await PT.renderPageFile({ brand: 'pap', template: 'fwQuote', raw: null, W: 216, H: 270, text: { big: 'AAAA', bg: 'black' } }), b = await PT.renderPageFile({ brand: 'pap', template: 'fwQuote', raw: null, W: 216, H: 270, text: { bg: 'black' } });
+    t('글 카드: 글이 있으면 그림이 달라진다 (결과물 파일)', a.ext === 'jpg' && !a.buffer.equals(b.buffer));
+  }
+  t('미리보기: 둘째 사진은 data URL 로, 틀의 사진 칸만, 크기 한도 안에서', /for \(const f of tpl\.fields\.filter\(\(x\) => x\.type === 'photo'\)\) \{\s*const v = body\.photos\[f\.key\];\s*if \(typeof v !== 'string' \|\| v\.length > MAX_PHOTO_CHARS\) continue;/.test(PP)
+    && /base, logoRaw, photos,/.test(PP));
+
+  console.log('  · 화면');
+  t('사진 칸: 작은 그림 + 고르기 단추', /if\(f\.type === 'photo'\)\{[\s\S]{0,700}pbt\.addEventListener\('click', function\(\)\{ extraTarget = \{ it: it, tpl: it\.tpl, key: f\.key \}; \$\('fileExtra'\)\.click\(\); \}\);/.test(UI) && /id="fileExtra" accept="image\/\*" hidden/.test(UI));
+  t('둘째 사진은 장마다 · 틀마다 따로 든다', /function extraOf\(it, key\)\{ return \(it && it\.extra && it\.extra\[it\.tpl \+ ':' \+ key\]\) \|\| null; \}/.test(UI));
+  t('올리기: 장의 원본과 둘째 사진을 같이 올린다 (이미 올린 것은 건너뛴다)', /photoFields\(p\)\.forEach\(function\(f\)\{ var e = extraOf\(p, f\.key\); if\(e && e\.file && !e\.path\) todo\.push\(e\); \}\);/.test(UI));
+  t('굽기 요청에 둘째 사진의 경로를 싣는다', /if\(e && e\.path\)\{ if\(!o\.photos\) o\.photos = \{\}; o\.photos\[f\.key\] = e\.path; \}/.test(UI));
+  t('원본이 지워졌으면 둘째 사진도 다시 올린다', /picked\.forEach\(function\(p\)\{ p\.path = ''; if\(p\.extra\) for\(var ek in p\.extra\) p\.extra\[ek\]\.path = ''; \}\);/.test(UI));
+  t('미리보기: 이 장의 사진은 창 크기로 앉혀 보낸다 (서버 splitFrames 와 같은 식)', /var sp = \(pageDef\(it\.tpl\) \|\| \{\}\)\.split;\s*if\(sp\)\{[\s\S]{0,260}c\.height = Math\.max\(1, Math\.round\(PREVIEW_W \* hw \/ 2 - sp\.half \* u\) - ty\);/.test(UI));
+  {
+    /* 화면의 식과 서버의 식이 같은 창을 내는지 — 미리보기 폭 540, 4:5 · 9:16. */
+    const sp = def.split, ok = [[675], [960]].every(([H]) => { const u = 540 / 1080, gg = Math.round(sp.gutter * u), ty = Math.round(sp.top * u); const w = 540 - 2 * gg, h = Math.max(1, Math.round(H / 2 - sp.half * u) - ty); const f = PS.splitFrames(sp, 540, H).top; return f.w === w && f.h === h; });
+    t('두 식이 같은 창을 낸다', ok);
+  }
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

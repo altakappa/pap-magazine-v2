@@ -60,8 +60,19 @@ module.exports = async function handler(req, res) {
       catch (e) { console.error('[studio/page-preview] 로고 받기 실패:', e.message); }
     }
 
+    /* 둘째 사진(분할 배치의 아래 사진) — 틀의 칸 표에 type: 'photo' 로 적힌 칸만 받는다. */
+    const photos = {};
+    if (tpl.needsPhoto && body.photos && typeof body.photos === 'object') {
+      for (const f of tpl.fields.filter((x) => x.type === 'photo')) {
+        const v = body.photos[f.key];
+        if (typeof v !== 'string' || v.length > MAX_PHOTO_CHARS) continue;
+        const m2 = DATA_URL.exec(v);
+        if (m2) photos[f.key] = Buffer.from(m2[1], 'base64');
+      }
+    }
+
     const png = await renderOverlay({
-      brand: full.brand, template: key, W, H, base, logoRaw,
+      brand: full.brand, template: key, W, H, base, logoRaw, photos,
       text: (body.text && typeof body.text === 'object') ? body.text : {},
     });
     return res.status(200).json({ png: 'data:image/png;base64,' + png.toString('base64'), w: W, h: H });

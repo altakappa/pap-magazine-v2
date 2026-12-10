@@ -111,8 +111,21 @@ module.exports = async function handler(req, res) {
       console.error('[studio/render] 거절된 경로:', srcPath);
       return res.status(400).json({ message: '알 수 없는 원본 경로', code: 'bad_path', index: i + 1 });
     }
+    /* 둘째 사진(분할 배치의 아래 사진 등) — 틀의 칸 표에 type: 'photo' 로 적힌 칸만, 우리 업로드 경로만 받는다. */
+    const extra = {};
+    if (tpl && it.photos && typeof it.photos === 'object') {
+      for (const f of tpl.fields.filter((x) => x.type === 'photo')) {
+        const pth = String(it.photos[f.key] || '');
+        if (!pth) continue;
+        if (!SAFE_PATH.test(pth)) {
+          console.error('[studio/render] 거절된 경로(둘째 사진):', pth);
+          return res.status(400).json({ message: '알 수 없는 원본 경로', code: 'bad_path', index: i + 1 });
+        }
+        extra[f.key] = pth;
+      }
+    }
     plan.push({
-      key, tpl, srcPath: needsSource ? srcPath : '',
+      key, tpl, extra, srcPath: needsSource ? srcPath : '',
       adj: clampAdj(it.adj, opts),
       text: (it.text && typeof it.text === 'object') ? it.text : {},
     });
@@ -146,8 +159,9 @@ module.exports = async function handler(req, res) {
     for (let i = 0; i < plan.length; i++) {
       const pg = plan[i], srcPath = pg.srcPath;
       if (!srcPath) {
-        /* 사진이 없는 틀(마지막 장) — 원본을 받지 않는다. */
-        const endFile = await renderPageFile({ brand: opts.brand, template: pg.key, raw: null, logoRaw, W: opts.W, H: opts.H });
+        /* 사진이 없는 틀(마지막 장 · 글 카드 · 포스트잇) — 원본을 받지 않는다. 글은 실어 보낸다:
+           2026-12-10 까지 여기서 text 를 빼먹어, 글 카드가 글 없이 바탕만 구워졌다(미리보기는 멀쩡했다). */
+        const endFile = await renderPageFile({ brand: opts.brand, template: pg.key, raw: null, logoRaw, W: opts.W, H: opts.H, text: pg.text });
         out.push(await putOutput(endFile.buffer, endFile.ext, endFile.mime));
         continue;
       }
@@ -166,10 +180,17 @@ module.exports = async function handler(req, res) {
       }
 
       if (media === 'image') {
+        const photos = {};
+        try {
+          for (const k of Object.keys(pg.extra || {})) photos[k] = await downloadSource(pg.extra[k]);
+        } catch (e) {
+          console.error('[studio/render] 둘째 사진 없음:', e.message);
+          return res.status(410).json({ message: '올린 원본을 찾지 못했습니다. 다시 올려 주세요.', code: 'source_missing', index: i + 1 });
+        }
         let file;
         try {
           if (pg.tpl) {
-            file = await renderPageFile({ brand: opts.brand, template: pg.key, raw, logoRaw, W: opts.W, H: opts.H, adj: pg.adj, text: pg.text });
+            file = await renderPageFile({ brand: opts.brand, template: pg.key, raw, logoRaw, W: opts.W, H: opts.H, adj: pg.adj, text: pg.text, photos });
           } else {
             /* 표지 · 사진만 — 같은 엔진. '사진만'은 제목 레이어를 빼고 굽는다. */
             const o = { ...opts, ...pg.adj };
