@@ -935,7 +935,9 @@ function seg(container, list, current, onPick){
 
 function drawBrandSegs(){
   seg($('segBrand'), CFG.brands.map(function(b){
-    return { key:b.key, label:b.label + (b.canPublish?'':' · 게시 직접') };
+    /* 이름만 적는다. '· 게시 직접'(게시 연결이 없는 브랜드 표시)은 뺐다 — 도메니코 2026-12-11:
+       "게시는 일단 에디터들이 전부직접할거라 페퍼릿옆에 게시 직접은 빼줘두돼". */
+    return { key:b.key, label:b.label };
   }), brandKey, function(k){
     brandKey = k;
     var b = brand();

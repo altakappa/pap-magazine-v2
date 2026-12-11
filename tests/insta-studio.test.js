@@ -2296,6 +2296,8 @@ console.log('\n[35] 들어오자마자 — 이미지형 / 릴스형');
   t('브랜드를 바꿔도 릴스형은 9:16 그대로', /if\(b\.defaultAspect\) aspect = b\.defaultAspect;\s*if\(mode === 'reel' && has916\(\)\) aspect = '9:16';/.test(UI));
   t('이미지형에서 영상 한 편만 고르면 릴스형으로 옮긴다', /if\(media === 'video' && has916\(\)\)\{ mode = 'reel'; if\(aspect !== '9:16'\)\{ aspect = '9:16'; drawAspectSegs\(\); \} \}/.test(UI));
   t('종류를 바꾸면 만든 결과물을 버리고 다시 그린다', /mode = k; startOpen = false;[\s\S]{0,220}applyLayout\(\); invalidate\(\); syncAll\(\);/.test(UI) && /drawMode\(\); drawBrandSegs\(\);/.test(UI) && /drawMode\(\); drawStart\(\); drawPage\(\);/.test(UI));
+  /* 도메니코 2026-12-11: "게시는 일단 에디터들이 전부직접할거라 페퍼릿옆에 게시 직접은 빼줘두돼". */
+  t("브랜드 단추에는 이름만 — '· 게시 직접' 은 붙이지 않는다", /return \{ key:b\.key, label:b\.label \};/.test(UI) && !/' · 게시 직접'/.test(UI));
   console.log('  · 로고 고르기');
   t('로고가 한 가지뿐인 브랜드(PAP)는 로고 단추를 감춘다', /\$\('segLogoVar'\)\.classList\.toggle\('hide', vars\.length < 2\);/.test(UI));
   {
