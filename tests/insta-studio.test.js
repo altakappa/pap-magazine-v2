@@ -2061,18 +2061,21 @@ console.log('\n[31] 여는 화면 — 검은 바탕에 PAP 로고, 2~3초 뒤 �
     && fs.existsSync(path.join(ROOT, 'frontend/pap-logo-white.png')));
   t('검은 바탕 · 화면 전체 · 다른 것보다 위', /#splash\{position:fixed;inset:0;z-index:100;background:#000;/.test(css));
   t('문지기가 body 를 감춰 둔 동안에도 보인다', /#splash\{[^}]*visibility:visible;/.test(css) && /body\{visibility:hidden!important\}/.test(UI));
+  /* 2026-12-11 에 바뀌었다 — "어플 들어가면 로고가 떠있고 누르면 파팝하면서 로고가 커지면서 메뉴화면으로 전환".
+     그 전에는 2.6초 뒤 저절로 열렸다. 이제 누를 때까지 떠 있고, 누르면 1.4초 안에 넘어간다. */
+  t('저절로 열지 않는다 — 누를 때까지 로고가 떠 있다', !/setTimeout\(done, 2950\)/.test(UI) && !/#splash\{[^}]*animation:/.test(css) && /animation:splashIn \.6s ease-out forwards, splashBreath 2\.6s ease-in-out \.6s infinite/.test(css));
   {
-    const logo = Number((css.match(/animation:splashLogo ([\d.]+)s/) || [])[1]), out = (css.match(/animation:splashOut ([\d.]+)s ease-out ([\d.]+)s forwards/) || []).slice(1).map(Number);
-    const gone = Number((UI.match(/\bsetTimeout\(done, (\d+)\);/) || [])[1]);
-    t('2~3초: 로고 ' + logo + '초 · 판은 ' + (out[0] + out[1]).toFixed(2) + '초에 사라지고 ' + gone + 'ms 에 치운다', logo >= 2 && logo <= 3 && out.length === 2 && out[0] + out[1] >= 2 && out[0] + out[1] <= 3 && gone >= (out[0] + out[1]) * 1000 && gone <= 3200);
+    const out = (css.match(/#splash\.go\{[^}]*animation:splashOut ([\d.]+)s ease-out ([\d.]+)s forwards/) || []).slice(1).map(Number), goS = Number((css.match(/animation:splashGo ([\d.]+)s/) || [])[1]);
+    const gone = Number((UI.match(/el\.className = 'go'; setTimeout\(done, (\d+)\);/) || [])[1]);
+    t('누르면: 로고 ' + goS + '초 · 판은 ' + (out[0] + out[1]).toFixed(2) + '초에 사라지고 ' + gone + 'ms 에 치운다', goS >= 1 && goS <= 1.5 && out.length === 2 && out[0] + out[1] >= goS && out[0] + out[1] <= 1.6 && gone >= (out[0] + out[1]) * 1000 && gone <= 1600);
   }
   t('로고 크기: 처음의 1/3 (20.7vw · 100px 까지)', /#splash img\{width:20\.7vw;max-width:100px;height:auto;/.test(css));
-  t('떠오르고 → 머물고 → 다가오며 사라진다', /0%\{opacity:0;transform:scale\(\.86\)/.test(css) && /20%\{opacity:1;transform:scale\(1\)/.test(css) && /100%\{opacity:0;transform:scale\(2\.6\)/.test(css));
+  t('떠오르고 → (누를 때까지) 숨 쉬듯 머물고 → 누르면 통 튀었다 커지며 사라진다', /@keyframes splashIn\{from\{opacity:0;transform:scale\(\.86\)\}to\{opacity:1;transform:scale\(1\)\}\}/.test(css) && /50%\{transform:scale\(1\.05\)/.test(css) && /@keyframes splashGo\{0%\{opacity:1;transform:scale\(1\)\}18%\{opacity:1;transform:scale\(1\.12\)\}[^@]*100%\{opacity:0;transform:scale\(2\.6\)\}\}/.test(css));
   t('끝나면 판이 눌림을 막지 않는다 (감추고, 치운다)', /@keyframes splashOut\{to\{opacity:0;visibility:hidden\}\}/.test(css) && /var done = function\(\)\{ if\(el\.parentNode\) el\.parentNode\.removeChild\(el\); \};/.test(UI));
   t('앱을 켤 때 한 번만 — 새로고침에는 다시 띄우지 않는다', /if\(sessionStorage\.getItem\('pap-edit-splash'\)\) document\.documentElement\.className \+= ' nosplash';\s*else \{\s*sessionStorage\.setItem\('pap-edit-splash', '1'\);/.test(UI)
     && /html\.nosplash #splash\{display:none\}/.test(css));
   t('그리기 전에 판단한다 (머리에서) — 깜박이지 않게', UI.indexOf("sessionStorage.getItem('pap-edit-splash')") < UI.indexOf('<body>') && UI.indexOf("sessionStorage.getItem('pap-edit-splash')") > 0);
-  t('움직임 줄이기 설정을 따른다', /@media \(prefers-reduced-motion: reduce\)\{\s*#splash img\{animation:splashFade/.test(css));
+  t('움직임 줄이기 설정을 따른다', /@media \(prefers-reduced-motion: reduce\)\{\s*#splash img\{animation:splashShow[\s\S]*#splash\.go img\{animation:splashHide/.test(css));
   t('바깥 자원을 부르지 않는다 (우리 파일 · CSS 뿐)', !/https?:\/\//.test(css) && /<link rel="preload" as="image" href="\/pap-logo-white\.png">/.test(UI));
 }
 
@@ -2118,20 +2121,17 @@ console.log('\n[32] 켤 때 흰 화면 없이 · 여는 소리');
     t('처음은 조용히 시작하고 끝은 사그라든다 · 깨지지 않는다', at(0, 0.03) < top * 0.05 && en.slice(-8).every((v) => v < top * 0.05) && peak < 0.95, peak.toFixed(2));
   }
   t('여는 화면이 뜰 때만 튼다 (새로고침에는 안 튼다)', /else \{\s*sessionStorage\.setItem\('pap-edit-splash', '1'\);[\s\S]{0,700}window\.__splashSound = new Audio\('\/pap-edit-open\.wav'\);/.test(UI)
-    && /className\)\)\{ done\(\); return; \}\s*setTimeout\(done, 2950\);/.test(UI)
-    && /var snd = window\.__splashSound; if\(!snd\) return;/.test(UI) && /try \{ var pr = snd\.play\(\);/.test(UI) && (UI.match(/__splashSound/g) || []).length === 4);
+    && /var snd = window\.__splashSound, went = false;/.test(UI) && (UI.match(/__splashSound/g) || []).length === 4);
 
-  console.log('  · 소리가 막힌 브라우저 (아이폰) — 기다리게 하지 않고, 처음 건드릴 때 한 번 튼다');
-  /* 도메니코 2026-12-10: "파팝소리가 안나" → (한 번 눌러 여는 방식을 넣었다가) "탭을 안눌러도 여는 순간 소리 나게해줘 탭은 지워줘".
-     아이폰은 화면을 건드리기 전의 소리를 막는다(애플의 규칙) — 여는 순간은 불가능해, 물어보고 '첫 터치 때 소리' 로 정했다. */
+  console.log('  · 로고를 누르면 파팝 — 소리와 함께 열린다');
+  /* 지나온 길: 여는 순간 저절로(아이폰이 막았다) → 한 번 눌러 열기 + TAP 표시 → TAP 과 기다림 삭제 · 첫 건드림에 소리 →
+     2026-12-11 "어플 들어가면 로고가 떠있고 누르면 파팝하면서 로고가 커지면서 메뉴화면으로 전환". 누르라는 글자는 없다. */
   const css32 = (UI.match(/<style id="splash-css">([\s\S]*?)<\/style>/) || [])[1] || '';
-  t('TAP 표시 · 눌러야 열리는 기다림은 없다 (지웠다)', !/TAP/.test(css32) && !/textContent = 'TAP'/.test(UI) && !/#splash\.wait/.test(css32) && !/#splash \.tap/.test(css32) && !/el\.className = 'wait'/.test(UI));
-  t('소리가 막혀도 여는 화면은 제 시간에 저절로 치운다 (시계를 멈추지 않는다)', !/clearTimeout\(timer\)/.test(UI) && /setTimeout\(done, 2950\);/.test(UI));
-  t('막힌 경우(NotAllowedError)에만 첫 건드림을 기다린다', /pr\.catch\(function\(e\)\{ if\(e && e\.name === 'NotAllowedError'\) EV\.forEach\(function\(n\)\{ document\.addEventListener\(n, first, true\); \}\); \}\); \} catch\(_\)\{\}/.test(UI));
-  t('손가락 · 마우스 · 키보드 어느 것으로든 (touchend · click · keydown) — 화면 어디든', /var EV = \['touchend', 'click', 'keydown'\], busy = false;/.test(UI));
-  t('소리는 건드리는 그 자리에서 부른다 (나중으로 미루면 아이폰이 다시 막는다)', /var first = function\(\)\{ if\(busy\) return; busy = true;\s*try \{ var p = snd\.play\(\);/.test(UI));
-  t('한 번 나면 끝 — 듣기를 거둔다 · 또 막히면(밀어 올리기 등) 다음 건드림에 다시', /if\(p && p\.then\) p\.then\(off, function\(\)\{ busy = false; \}\); else off\(\); \} catch\(_\)\{ busy = false; \} \};/.test(UI)
-    && /var off = function\(\)\{ EV\.forEach\(function\(n\)\{ document\.removeEventListener\(n, first, true\); \}\); \};/.test(UI));
+  t('누르라는 글자(TAP)는 없다 — 로고가 숨 쉬듯 움직여 알린다', !/TAP/.test(css32) && !/textContent = 'TAP'/.test(UI) && /@keyframes splashBreath\{/.test(css32) && /#splash\{[^}]*cursor:pointer/.test(css32));
+  t('손가락 · 마우스 · 키보드 어느 것으로든 (touchend · click · keydown)', /el\.addEventListener\('touchend', go\); el\.addEventListener\('click', go\);\s*document\.addEventListener\('keydown', go, \{ once: true \}\);/.test(UI));
+  t('소리는 누르는 그 자리에서 부른다 (나중으로 미루면 아이폰이 막는다) · 막혀도 열린다', /var go = function\(\)\{ if\(went\) return; went = true;\s*try \{ var p = snd && snd\.play\(\); if\(p && p\.catch\) p\.catch\(function\(\)\{\}\); \} catch\(_\)\{\}\s*el\.className = 'go'; setTimeout\(done, 1400\); \};/.test(UI));
+  t('두 번 눌러도 한 번만 · 저절로 여는 시계나 뒤늦은 소리는 없다', /if\(went\) return; went = true;/.test(UI) && !/giveUp|NotAllowedError'\) EV|var first = function/.test(UI));
+  t('기다리는 동안은 누를 수 있는 것으로 알린다 (role · 이름 · 초점)', /el\.removeAttribute\('aria-hidden'\); el\.setAttribute\('role', 'button'\); el\.setAttribute\('aria-label', 'PAP EDIT 열기'\); el\.tabIndex = 0;/.test(UI));
   t('소리도 우리 파일이다', !/new Audio\('https?:/.test(UI));
 }
 
