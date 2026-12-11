@@ -1950,8 +1950,8 @@ console.log('\n[29] 썸네일 틀부터 고른다 · 릴스 썸네일은 따로 
     .every((k) => { const f = path.join(ROOT, 'frontend/studio-thumbs', b + '-' + k + '.jpg'); return fs.existsSync(f) && fs.statSync(f).size > 3000 && fs.statSync(f).size < 80000; })));
 
   console.log('  · 화면: 썸네일 먼저');
-  t('첫 목록 = 기본 썸네일 + 서버 표의 thumb 틀', /function thumbDefs\(\)\{\s*return \[\{ key:'cover', label:'기본 썸네일', aspect:'' \}\]\.concat\(pageDefs\(\)\.filter\(function\(p\)\{ return p\.thumb && p\.photo; \}\)\);/.test(UI));
-  t('고르기 전에는 판형 · 원본 · 글자를 감춘다', /var wait = !startTpl && !picked\.length;\s*\$\('secAspect'\)\.classList\.toggle\('hide', wait\);\s*\$\('secSource'\)\.classList\.toggle\('hide', wait\);/.test(UI)
+  t('첫 목록 = 기본 썸네일 + 서버 표의 thumb 틀', /function thumbDefs\(\)\{\s*var all = \[\{ key:'cover', label:'기본 썸네일', aspect:'' \}\]\.concat\(pageDefs\(\)\.filter\(function\(p\)\{ return p\.thumb && p\.photo; \}\)\);/.test(UI));
+  t('고르기 전에는 판형 · 원본 · 글자를 감춘다', /var wait = !mode \|\| \(!startTpl && !picked\.length\);[\s\S]{0,200}\$\('secAspect'\)\.classList\.toggle\('hide', wait \|\| [^;]+\);\s*\$\('secSource'\)\.classList\.toggle\('hide', wait\);/.test(UI)
     && /if\(!spec \|\| !onCover \|\| \(!startTpl && !picked\.length\)\)\{ \$\('secText'\)\.classList\.add\('hide'\); return; \}/.test(UI));
   t('고른 틀은 첫 장(사진)에 들어간다', /if\(i === 0 && it\.kind === 'image' && startTpl && startTpl !== 'cover' && pageDef\(startTpl\) && pageDef\(startTpl\)\.photo\) it\.tpl = startTpl;/.test(UI));
   t('나중에 바꾸면 첫 장(릴스면 썸네일 장)의 틀이 바뀐다', /var fp = firstPage\(\);\s*if\(fp\)\{ fp\.tpl = k; fp\.grp = ''; \}/.test(UI) && /function firstPage\(\)\{\s*var rc = reelCover\(\);\s*if\(rc\) return rc;/.test(UI));
@@ -1970,7 +1970,7 @@ console.log('\n[29] 썸네일 틀부터 고른다 · 릴스 썸네일은 따로 
     && /rc\.url = URL\.createObjectURL\(b\); rc\.path = '';/.test(UI));
   t('끄는 동안은 보기만, 손을 떼면 파일로', /r\.addEventListener\('input', function\(\)\{[^}]*grabFrame\(it, Number\(r\.value\), false\); \}\);\s*r\.addEventListener\('change', function\(\)\{ grabFrame\(it, Number\(r\.value\), true\); \}\);/.test(UI));
   t('썸네일 장은 빼거나 옮기지 못한다', /function fixedPage\(p\)\{ if\(p && p\.reelCover\) return true;/.test(UI) && /if\(!it \|\| picked\.length < 2 \|\| it\.reelCover\) return;/.test(UI));
-  t('릴스는 판형을 9:16 으로 옮긴다 (영상 한 편을 골랐을 때)', /if\(media === 'video' && aspect !== '9:16' && CFG\.aspects\.some\(function\(a\)\{ return a\.key === '9:16'; \}\)\)\{ aspect = '9:16'; drawAspectSegs\(\); \}/.test(UI));
+  t('릴스는 판형을 9:16 으로 옮긴다 (영상 한 편을 골랐을 때)', /if\(media === 'video' && has916\(\)\)\{ mode = 'reel'; if\(aspect !== '9:16'\)\{ aspect = '9:16'; drawAspectSegs\(\); \} \}/.test(UI));
   t('굽기: 영상 먼저, 그다음 썸네일을 사진 장으로', /var rr = await renderReq\('video', \[vi\]\);\s*if\(!rr\.ok \|\| ci < 0 \|\| reelMake === 'video'\) return rr;[\s\S]{0,120}var rcv = await renderReq\('image', \[ci\]\);\s*if\(!rcv\.ok\) return rcv;\s*rr\.j\.cover = rcv\.j\.items\[0\];/.test(UI));
   /* 2026-12-10 에 바뀌었다: 썸네일은 커버용 자리(PSD 'PAP 9:16 사진 (릴스) 커버용')로 굽는다 — 본문용 · 커버용을 따로 만들게 해 달라는 요청. */
   t('썸네일은 커버용 자리로 굽는다 (영상은 본문용)', /return \(it && it\.kind === 'video' && isReel\(\)\) \? 'video' : 'image';/.test(UI) && !/body\.layoutMedia = 'video'/.test(UI));
@@ -2271,6 +2271,37 @@ console.log('\n[34] 릴스 — 커버용 · 본문용 따로 / 바이럴 틀 / �
     t('공유 창을 닫으면 조용히 · 준비 중이었으면 한 번 더 누르라고 알린다', /e\.name === 'AbortError'/.test(body) && /e\.name === 'NotAllowedError' && !wasReady/.test(body));
   }
   t('설정을 바꾸면 보내기 단추도 거둔다', /\$\('btnDown'\)\.classList\.add\('hide'\); \$\('btnShare'\)\.classList\.add\('hide'\);/.test(UI));
+}
+
+console.log('\n[35] 들어오자마자 — 이미지형 / 릴스형');
+{
+  /* 도메니코 2026-12-11 (첫 화면 사진을 보내며): "들어가자마자 있는 흰로고는뭐야? 굳이 있어야하나? 그리고 내생각엔 들어가자 마자
+     릴스형이랑 이미지형중에 선택하게 해야할것같아". */
+  t('맨 위에 「무엇을 만들까요?」 — 브랜드보다 먼저', /<section id="secMode">\s*<p class="lbl">무엇을 만들까요\?<\/p>\s*<div class="seg modes" id="segMode"><\/div>\s*<\/section>\s*<section>\s*<p class="lbl">브랜드<\/p>/.test(UI));
+  t('두 가지: 이미지형(피드 사진 · 묶음) · 릴스형(세로 9:16 · 영상)', /\[\{ key:'image', label:'이미지형', sub:'피드 사진 · 묶음' \}, \{ key:'reel', label:'릴스형', sub:'세로 9:16 · 영상' \}\]/.test(UI));
+  t('처음에는 아무것도 고르지 않은 채다 (기억해 두지 않는다 — 켤 때마다 고른다)', /var mode = '';/.test(UI) && !/localStorage\.setItem\([^)]*mode/.test(UI));
+  t('고르기 전에는 썸네일 목록 · 판형 · 원본을 감춘다', /var wait = !mode \|\| \(!startTpl && !picked\.length\);\s*\$\('secStart'\)\.classList\.toggle\('hide', !mode\);/.test(UI));
+  {
+    /* 화면의 thumbDefs 를 꺼내 서버의 틀 표로 돌려 본다. */
+    const PT = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
+    const m = UI.match(/function thumbDefs\(\)\{[\s\S]*?\n\}/);
+    const run = (brand, mode) => new Function('pages', 'mode', 'function pageDefs(){ return pages; }\n' + m[0] + '\nreturn thumbDefs().map(function(d){ return d.key; }).join(",");')(PT.listTemplates(brand), mode);
+    t('릴스형: 기본 썸네일 + 세로로 잰 틀만 (PAP 후킹 · 스트릿 · 바이럴 / Pepperit 검은 띠)', !!m && run('pap', 'reel') === 'cover,hook,street,viral' && run('pepperit', 'reel') === 'cover,viral', m ? run('pap', 'reel') + ' / ' + run('pepperit', 'reel') : '');
+    t('이미지형: 피드용 틀만 — 세로로 잰 틀은 없다', !!m && run('pap', 'image') === 'cover,archive,card,news,culture,backstage,runway,top5,issue,fwType2,fwBreaking,ivCover' && run('pepperit', 'image') === 'cover', m ? run('pap', 'image') : '');
+    t('두 목록을 합치면 빠지는 틀이 없다', !!m && run('pap', '').split(',').every((k) => (run('pap', 'reel') + ',' + run('pap', 'image')).split(',').indexOf(k) >= 0));
+  }
+  t('릴스형을 고르면 판형이 9:16 으로, 이미지형으로 돌아오면 브랜드의 피드 판형으로', /if\(k === 'reel'\)\{ if\(has916\(\)\) aspect = '9:16'; \}\s*else if\(aspect === '9:16'\) aspect = brand\(\)\.defaultAspect \|\| CFG\.defaultAspect;/.test(UI));
+  t('이미지형의 판형에는 9:16 이 없다 · 릴스형은 판형 칸을 감춘다(9:16 고정)', /CFG\.aspects\.filter\(function\(a\)\{ return mode !== 'image' \|\| a\.key !== '9:16'; \}\)/.test(UI) && /\$\('secAspect'\)\.classList\.toggle\('hide', wait \|\| \(mode === 'reel' && aspect === '9:16'\)\);/.test(UI));
+  t('브랜드를 바꿔도 릴스형은 9:16 그대로', /if\(b\.defaultAspect\) aspect = b\.defaultAspect;\s*if\(mode === 'reel' && has916\(\)\) aspect = '9:16';/.test(UI));
+  t('이미지형에서 영상 한 편만 고르면 릴스형으로 옮긴다', /if\(media === 'video' && has916\(\)\)\{ mode = 'reel'; if\(aspect !== '9:16'\)\{ aspect = '9:16'; drawAspectSegs\(\); \} \}/.test(UI));
+  t('종류를 바꾸면 만든 결과물을 버리고 다시 그린다', /mode = k; startOpen = false;[\s\S]{0,220}applyLayout\(\); invalidate\(\); syncAll\(\);/.test(UI) && /drawMode\(\); drawBrandSegs\(\);/.test(UI) && /drawMode\(\); drawStart\(\); drawPage\(\);/.test(UI));
+  console.log('  · 로고 고르기');
+  t('로고가 한 가지뿐인 브랜드(PAP)는 로고 단추를 감춘다', /\$\('segLogoVar'\)\.classList\.toggle\('hide', vars\.length < 2\);/.test(UI));
+  {
+    const BL3 = require(path.join(ROOT, 'api/_lib/brandLayout.js'));
+    const n = {}; for (const b of BL3.listBrands()) n[b.key] = b.logoVariants.length;
+    t('실제로 PAP 은 한 가지, Pepperit 은 둘 이상이다', n.pap === 1 && n.pepperit >= 2, JSON.stringify(n));
+  }
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);
