@@ -437,7 +437,10 @@ function renderMembers(){
       creatorChip = ' <span class="badge" title="크리에이터 인증'+(sinceStr?' · '+sinceStr:'')+'" style="margin-left:4px;background:#7c3aed;color:#fff;border-color:#7c3aed;font-weight:700">🎨 크리에이터</span>';
     }
     h+='<td><span class="badge '+roleCls+'">'+esc(roleLabel)+'</span>'+creatorChip+'</td>';
-    h+='<td><span class="badge '+planCls+'">'+planLabel+'</span></td>';
+    /* 2026-12-09 연회원 표시 — 서버가 subscriptions 행으로 판정한 billingCycle */
+    var yearlyChip = (m.billingCycle==='yearly' && planLabel!=='Free')
+      ? ' <span class="badge" title="연간 결제 회원" style="margin-left:4px;background:#111;color:#fff;border-color:#111;font-weight:700">연회원</span>' : '';
+    h+='<td><span class="badge '+planCls+'">'+planLabel+'</span>'+yearlyChip+'</td>';
     h+='<td><span class="badge '+statusCls+'">'+statusLabel+'</span></td>';
     h+='<td style="font-size:11px">'+date+'</td>';
     h+='<td><button class="btn btn-sm" onclick="openMemberModal(\''+mid+'\')">편집</button></td>';
@@ -578,7 +581,7 @@ function exportMembersCSV(){
   if(!allMembers.length){alert('내보낼 데이터가 없습니다.');return;}
   var rows=[['이름','이메일','역할','위치','구독플랜','구독상태','가입일']];
   allMembers.forEach(function(m){
-    rows.push([m.name||'',m.email||'',_getMemberRole(m),m.location||'',_getMemberPlan(m),_getMemberStatus(m),_formatJoinedDateTime(m.joinedAt||m.created_at,'iso')]);
+    rows.push([m.name||'',m.email||'',_getMemberRole(m),m.location||'',_getMemberPlan(m)+(m.billingCycle==='yearly'?' (연간)':''),_getMemberStatus(m),_formatJoinedDateTime(m.joinedAt||m.created_at,'iso')]);
   });
   var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(',');}).join('\n');
   var blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});

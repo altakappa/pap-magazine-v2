@@ -60,6 +60,26 @@ module.exports = async function handler(req, res) {
       }
     } catch (e) { /* table may not exist */ }
 
+    /* 2026-12-09 도메니코 "회원 목록에서 연회원의 경우에는 연회원인 것도 써줘".
+       profiles.subscription_plan 은 'premium' 같은 등급만 있고 연·월 구분은 subscriptions
+       행에만 있다(premiumFeeWaiver.js 와 같은 판정). 지금 이용 중인 구독만 본다:
+       active/trialing/past_due, 또는 해지했지만 결제한 기간이 아직 남은 canceled. */
+    const cycleMap = {};
+    try {
+      const { data: subs } = await supabaseAdmin
+        .from('subscriptions')
+        .select('user_id, plan, billing_cycle, status, current_period_end, created_at')
+        .in('status', ['active', 'trialing', 'past_due', 'canceled']);
+      const now = Date.now();
+      (subs || [])
+        .filter((s) => s.status !== 'canceled' || (s.current_period_end && Date.parse(s.current_period_end) > now))
+        .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
+        .forEach((s) => {
+          const yearly = /^(yearly|annual)$/i.test(String(s.billing_cycle || '')) || /_(yearly|annual)$/i.test(String(s.plan || ''));
+          cycleMap[s.user_id] = yearly ? 'yearly' : 'monthly';   // 최신 행이 마지막에 덮는다
+        });
+    } catch (e) { /* 표가 없거나 조회 실패 — 연·월 표시만 빠진다 */ }
+
     return res.status(200).json({
       members: (members || []).map(m => ({
         id: m.id,
@@ -73,6 +93,7 @@ module.exports = async function handler(req, res) {
         creatorSince: m.creator_since || null,
         subscriptionPlan: m.subscription_plan || m.plan || 'free',
         subscriptionStatus: m.subscription_status || m.status || 'inactive',
+        billingCycle: cycleMap[m.id] || null,   // 'yearly' | 'monthly' | null(구독 행 없음)
         location: m.location || '',
         instagram: m.instagram || '',
         instagramVerified: !!m.instagram_verified_at,   // 2026-10-03 확인 도장
