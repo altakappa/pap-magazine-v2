@@ -600,6 +600,10 @@
       "destination": "/api/sitemap-stories"
     },
     {
+      "source": "/team-report/:id/:token",
+      "destination": "/api/editorials/team-report?id=:id&k=:token"
+    },
+    {
       "source": "/contributors",
       "destination": "/api/seo/contributors"
     },

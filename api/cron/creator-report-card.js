@@ -33,6 +33,7 @@ const { sendTextToTelegramSafe } = require('../_lib/telegram');
 const { requireAdmin } = require('../_lib/auth');
 const R = require('../_lib/creatorReport');
 const { latestIgRowsForEditorials } = require('../_lib/editorialIgMetrics');
+const { teamReportUrl } = require('../_lib/teamReport');
 
 const CRON_NAME = 'creator-report-card';
 const MAX_PER_RUN = 20;
@@ -72,6 +73,7 @@ async function buildOne(ed, now, langOverride) {
     days: R.daysSince(ed.published_date, now),
     date: (ig && ig.capturedAt) || new Date(now).toISOString(),
     ig, web: ed.view_count || 0,
+    teamUrl: teamReportUrl(ed.id),   // 2026-12-11 팀 성적표 (비밀값이 없으면 null → 메일에서 그 칸이 빠진다)
   }, lang);
   return { email: profile.email, lang, built, ig };
 }

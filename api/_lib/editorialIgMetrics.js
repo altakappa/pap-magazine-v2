@@ -34,12 +34,14 @@ function likeEscape(s) {
 /**
  * @param {object} client supabase 클라이언트
  * @param {Array<{id:string, source_instagram_url?:string}>} editorials
- * @param {{concurrency?:number}} [opts]
+ * @param {{concurrency?:number, asOf?:string}} [opts]
+ *   asOf 를 주면 그 시각 이전의 마지막 스냅숏을 읽는다(2026-12-11 팀 성적표: 메일이 나간 시점의 숫자).
  * @returns {Promise<{rows:Array<object>, error:(string|null)}>}
  *   rows 는 ig_post_latest 와 같은 칸 이름(editorial_id, permalink, reach, like_count, saved, shares, captured_at).
  */
 async function latestIgRowsForEditorials(client, editorials, opts) {
   const concurrency = Math.max(1, (opts && opts.concurrency) || 5);
+  const asOf = (opts && opts.asOf) ? String(opts.asOf) : null;
   const jobs = [];
   for (const e of (editorials || [])) {
     const code = e && shortcodeOf(e.source_instagram_url);
@@ -49,12 +51,14 @@ async function latestIgRowsForEditorials(client, editorials, opts) {
   let error = null;
   for (let i = 0; i < jobs.length; i += concurrency) {
     const part = jobs.slice(i, i + concurrency);
-    const results = await Promise.all(part.map((j) => client
-      .from('ig_post_metric').select(SELECT)
-      .ilike('permalink', '%/' + likeEscape(j.code) + '/%')
-      .order('captured_at', { ascending: false })
-      .limit(1)
-      .then((r) => ({ j, r }), (err) => ({ j, r: { error: err } }))));
+    const results = await Promise.all(part.map((j) => {
+      let q = client.from('ig_post_metric').select(SELECT)
+        .ilike('permalink', '%/' + likeEscape(j.code) + '/%');
+      if (asOf) q = q.lte('captured_at', asOf);
+      return q.order('captured_at', { ascending: false })
+        .limit(1)
+        .then((r) => ({ j, r }), (err) => ({ j, r: { error: err } }));
+    }));
     for (const { j, r } of results) {
       if (r && r.error) { error = error || String((r.error && r.error.message) || r.error); continue; }
       const row = r && Array.isArray(r.data) ? r.data[0] : null;

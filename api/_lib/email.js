@@ -1859,6 +1859,9 @@ const templates = {
         <tr><td style="padding:12px 0;border-top:1px solid #e5e5e5;font-size:13px;color:#555;">${escapeHtml(k)}</td>
             <td align="right" style="padding:12px 0;border-top:1px solid #e5e5e5;font-family:${MONT};font-size:${i === 0 ? 22 : 16}px;font-weight:800;color:${i === 0 ? '#891717' : '#111'};">${R.fmtNum(v)}</td></tr>`).join('');
     const pageUrl = d.slug ? `${FRONTEND_URL}/editorial/${encodeURIComponent(d.slug)}?utm_source=creator_report_card&utm_medium=email` : '';
+    // 2026-12-11 팀 성적표 — 화보 한 편에 크레딧 평균 9.1명인데 메일은 제출자 한 명에게만 간다.
+    // 주소는 크론이 만들어 넘긴다(_lib/teamReport). 없으면 이 칸을 통째로 뺀다.
+    const teamUrl = (d.teamUrl && C.team && C.teamCta) ? String(d.teamUrl) : '';
     const subject = R.fill(C.subject, { title, days: d.days || '' });
     const html = `<!DOCTYPE html>
 <html>
@@ -1874,6 +1877,7 @@ const templates = {
     <tr><td style="padding:18px 40px 0;"><table width="100%" cellpadding="0" cellspacing="0">${statRows}</table></td></tr>
     <tr><td style="padding:10px 40px 0;font-size:11px;color:#999;line-height:1.6;">${escapeHtml(R.fill(C.asOf, { date: dateStr }))}</td></tr>
     ${pageUrl ? `<tr><td style="padding:14px 40px 0;"><a href="${pageUrl}" style="color:#111;font-size:13px;font-weight:700;">${escapeHtml(C.view)}</a></td></tr>` : ''}
+    ${teamUrl ? `<tr><td style="padding:26px 40px 0;"><table width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#f5f5f5;padding:18px 20px;font-size:13px;color:#555;line-height:1.75;">${escapeHtml(C.team)}<br><a href="${escapeHtml(teamUrl)}" style="color:#891717;font-size:13px;font-weight:700;">${escapeHtml(C.teamCta)}</a></td></tr></table></td></tr>` : ''}
     <tr><td style="padding:28px 40px 0;font-size:14px;color:#555;line-height:1.85;border-top:0;">${escapeHtml(C.next)}</td></tr>
     <tr><td align="center" style="padding:24px 40px 0;">
       <a href="${FRONTEND_URL}/submission.html?${utm}" style="display:inline-block;background:#000000;color:#ffffff;padding:14px 36px;font-family:${MONT};font-size:11px;font-weight:800;letter-spacing:2.5px;text-transform:uppercase;text-decoration:none;">${escapeHtml(C.cta)}</a>
