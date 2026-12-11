@@ -62,7 +62,7 @@ t('module.exports 에 sendDocumentsToTelegram', /sendDocumentsToTelegram,/.test(
 console.log('\n=== 인스타그램 캡션 동봉 (2026-09-14) ===');
 /* 2026-09-20 — 순서가 바뀌었다: 캡션을 파일 묶음 **앞에** 보낸다. 16장 합성이 상한을 넘기면 캡션 차례가 안 왔다(사고). */
 const _fnBody = tg.slice(tg.indexOf('async function sendEditorialToTelegram(ed)'), tg.indexOf('async function sendEditorialToTelegramSafe'));
-t('instagram_caption 원문을 별도 텍스트로 보낸다 (비어 있으면 생략)', /const igCaption = \(ed && typeof ed\.instagram_caption === 'string'\) \? ed\.instagram_caption\.trim\(\) : '';\s*let captionSent = false;\s*if \(igCaption\) \{\s*const c = await sendTextToChatSafe\(CHAT_ID\(\), igCaption\);/.test(_fnBody));
+t('instagram_caption 원문을 별도 텍스트로 보낸다 (비어 있으면 생략)', /const igCaption = \(ed && typeof ed\.instagram_caption === 'string'\)\s*\? require\('\.\/igCaption'\)\.refreshSubscribeLine\(ed\.instagram_caption\)\.trim\(\) : '';\s*let captionSent = false;\s*if \(igCaption\) \{\s*const c = await sendTextToChatSafe\(CHAT_ID\(\), igCaption\);/.test(_fnBody));
 t('캡션이 파일 묶음보다 먼저 나간다 (2026-09-20 사고 후)', _fnBody.indexOf('await sendTextToChatSafe(CHAT_ID(), igCaption)') > 0 && _fnBody.indexOf('await sendTextToChatSafe(CHAT_ID(), igCaption)') < _fnBody.indexOf('await sendDocumentsToTelegram(batchFiles'));
 t('캡션 전송은 await + 결과(captionSent)를 이미지 결과에 실어 반환', /captionSent = !!\(c && c\.ok\);/.test(_fnBody) && /r\.captionSent = captionSent;\s*console\.log[^\n]*\n\s*return r;/.test(_fnBody));
 /* 2026-11-06 — 전부 합성한 뒤 한 번에 보내던 것을 10장 묶음마다 바로 보내도록 바꿨다.

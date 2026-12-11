@@ -87,7 +87,7 @@ function syncCaptionCredits(caption, beforeCredits, afterCredits, opts) {
   const isCreditLine = (ln) => {
     const p = _lineHandle(ln);
     if (!p) return false;
-    return !/^(starring|fashion by|beauty by|for more editorials|published by|collaborators|subscribe)\b/i.test(p.role.trim());
+    return !/^\**(starring|fashion by|beauty by|for more editorials|published by|collaborators|subscribe)\b/i.test(p.role.trim());   // ** 붙은 구독 줄(2026-12-11)
   };
   const findLine = (k) => lines.findIndex((ln) => { const p = _lineHandle(ln); return p && p.handle.toLowerCase() === k && isCreditLine(ln); });
 

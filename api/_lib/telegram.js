@@ -224,7 +224,9 @@ async function sendEditorialToTelegram(ed) {
   //    2026-09-20 사고: 종전엔 파일 묶음 **뒤에** 보냈다. 16장 합성·업로드가 함수 상한(120초)을 넘기면서 캡션 차례가
   //    오지 않았다(도메니코 "크레딧이 오지 않음"). 가장 싸고 가장 중요한 것을 맨 먼저 보낸다 — 1초짜리 텍스트가
   //    100초짜리 이미지 뒤에서 기다릴 이유가 없다. 캡션이 비어 있으면 안 보낸다. 실패해도 이미지 전송은 계속.
-  const igCaption = (ed && typeof ed.instagram_caption === 'string') ? ed.instagram_caption.trim() : '';
+  /* 2026-12-11 — 이미 저장된 캡션의 옛 구독 안내 줄은 보낼 때 새 문구로 바꾼다 (DB 는 그대로) */
+  const igCaption = (ed && typeof ed.instagram_caption === 'string')
+    ? require('./igCaption').refreshSubscribeLine(ed.instagram_caption).trim() : '';
   let captionSent = false;
   if (igCaption) {
     const c = await sendTextToChatSafe(CHAT_ID(), igCaption);

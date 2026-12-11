@@ -13,7 +13,8 @@ let pass = 0, fail = 0;
 function t(n, c, d) { if (c) { pass++; console.log('  ✓', n); } else { fail++; console.log('  ✗', n); if (d) console.log('     ', d); } }
 const ig = require('../api/_lib/igCaption');
 
-const SUB = 'Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, collaborator selection, and more.';
+/* 2026-12-11 도메니코 문구 수정 — ** 와 tag* 는 원문 그대로 */
+const SUB = '**Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, IG collaborator tag*, and more.';
 t('구독 안내 문구 원문 그대로', ig.SUBSCRIBE_LINE === SUB);
 t("BEAUTY·ART·PORTRAIT → 'Beauty by'", ig.brandLineLabel(['BEAUTY', 'ART', 'PORTRAIT']) === 'Beauty by');
 t("FASHION → 'Fashion by'", ig.brandLineLabel(['FASHION']) === 'Fashion by');
@@ -44,9 +45,9 @@ const want = [
 ].join('\n');
 t('MATISSE 조립 결과 = 도메니코 예시 뼈대 (줄 단위 일치)', cap === want, cap);
 const fashion = ig.buildPapIgCaption({ title: 'X', brandHandles: ['@agolde'], genres: ['FASHION'] });
-t('패션 화보는 Fashion by + 구독 안내', /\nFashion by @agolde\n\nSubscribe to the PAP platform/.test(fashion));
+t('패션 화보는 Fashion by + 구독 안내', /\nFashion by @agolde\n\n\*\*Subscribe to the PAP platform/.test(fashion));
 const noBrand = ig.buildPapIgCaption({ title: 'X' });
-t('브랜드가 없어도 구독 안내는 해시태그 바로 앞', /Subscribe to the PAP platform[^\n]*\n\n#패션화보/.test(noBrand));
+t('브랜드가 없어도 구독 안내는 해시태그 바로 앞', /\*\*Subscribe to the PAP platform[^\n]*\n\n#패션화보/.test(noBrand));
 
 // 호출부 배선
 t('review.js 가 desc.genre 를 넘긴다', /genres: Array\.isArray\(desc\.genre\)/.test(rd('api/submissions/[id]/review.js')));

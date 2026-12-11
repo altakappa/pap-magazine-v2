@@ -438,8 +438,13 @@ function renderMembers(){
     }
     h+='<td><span class="badge '+roleCls+'">'+esc(roleLabel)+'</span>'+creatorChip+'</td>';
     /* 2026-12-09 연회원 표시 — 서버가 subscriptions 행으로 판정한 billingCycle */
-    var yearlyChip = (m.billingCycle==='yearly' && planLabel!=='Free')
-      ? ' <span class="badge" title="연간 결제 회원" style="margin-left:4px;background:#111;color:#fff;border-color:#111;font-weight:700">연회원</span>' : '';
+    /* 2026-12-11 연간 프리미엄 / 연간 스탠다드 구분 — 등급은 실제 결제한 구독 행(billingTier) 기준 */
+    var _yTier = m.billingTier || (plan.indexOf('premium')>-1 ? 'premium' : plan.indexOf('standard')>-1 ? 'standard' : '');
+    var yearlyChip = (m.billingCycle==='yearly' && _yTier)
+      ? (_yTier==='premium'
+        ? ' <span class="badge" title="연간 결제 · 프리미엄" style="margin-left:4px;background:#891717;color:#fff;border-color:#891717;font-weight:700">연간 프리미엄</span>'
+        : ' <span class="badge" title="연간 결제 · 스탠다드" style="margin-left:4px;background:#1f2937;color:#fff;border-color:#1f2937;font-weight:700">연간 스탠다드</span>')
+      : '';
     h+='<td><span class="badge '+planCls+'">'+planLabel+'</span>'+yearlyChip+'</td>';
     h+='<td><span class="badge '+statusCls+'">'+statusLabel+'</span></td>';
     h+='<td style="font-size:11px">'+date+'</td>';
@@ -581,7 +586,7 @@ function exportMembersCSV(){
   if(!allMembers.length){alert('내보낼 데이터가 없습니다.');return;}
   var rows=[['이름','이메일','역할','위치','구독플랜','구독상태','가입일']];
   allMembers.forEach(function(m){
-    rows.push([m.name||'',m.email||'',_getMemberRole(m),m.location||'',_getMemberPlan(m)+(m.billingCycle==='yearly'?' (연간)':''),_getMemberStatus(m),_formatJoinedDateTime(m.joinedAt||m.created_at,'iso')]);
+    rows.push([m.name||'',m.email||'',_getMemberRole(m),m.location||'',_getMemberPlan(m)+(m.billingCycle==='yearly'?(m.billingTier==='premium'?' (연간 프리미엄)':m.billingTier==='standard'?' (연간 스탠다드)':' (연간)'):''),_getMemberStatus(m),_formatJoinedDateTime(m.joinedAt||m.created_at,'iso')]);
   });
   var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(',');}).join('\n');
   var blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});
@@ -6866,7 +6871,7 @@ function _buildIgCaptionFromEditorial(ed){
   if(brandHandles.length){ lines.push(_brandLabel + ' ' + brandHandles.join(' ')); lines.push(''); }
 
   // 7-1) 구독 안내 — 서버 igCaption.js SUBSCRIBE_LINE 과 동일 (2026-10-18)
-  lines.push('Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, collaborator selection, and more.');
+  lines.push('**Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, IG collaborator tag*, and more.');   // 2026-12-11 문구 수정
   lines.push('');
 
   // 8) 해시태그 — 정확히 5개, 줄바꿈 구분 (2025.12 정책: 캡션+댓글 합산 최대 5)

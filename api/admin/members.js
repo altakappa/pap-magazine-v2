@@ -76,7 +76,11 @@ module.exports = async function handler(req, res) {
         .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
         .forEach((s) => {
           const yearly = /^(yearly|annual)$/i.test(String(s.billing_cycle || '')) || /_(yearly|annual)$/i.test(String(s.plan || ''));
-          cycleMap[s.user_id] = yearly ? 'yearly' : 'monthly';   // 최신 행이 마지막에 덮는다
+          /* 2026-12-11 도메니코 "연간 프리미엄 회원이랑 연간 스탠다드 회원은 다르긴 해야 해" —
+             등급도 같은 구독 행에서 읽는다 (profiles 와 어긋나면 실제 결제한 쪽이 맞다) */
+          const p = String(s.plan || '').toLowerCase();
+          const tier = /^premium/.test(p) ? 'premium' : /^standard/.test(p) ? 'standard' : null;
+          cycleMap[s.user_id] = { cycle: yearly ? 'yearly' : 'monthly', tier };   // 최신 행이 마지막에 덮는다
         });
     } catch (e) { /* 표가 없거나 조회 실패 — 연·월 표시만 빠진다 */ }
 
@@ -93,7 +97,8 @@ module.exports = async function handler(req, res) {
         creatorSince: m.creator_since || null,
         subscriptionPlan: m.subscription_plan || m.plan || 'free',
         subscriptionStatus: m.subscription_status || m.status || 'inactive',
-        billingCycle: cycleMap[m.id] || null,   // 'yearly' | 'monthly' | null(구독 행 없음)
+        billingCycle: (cycleMap[m.id] && cycleMap[m.id].cycle) || null,   // 'yearly' | 'monthly' | null(구독 행 없음)
+        billingTier: (cycleMap[m.id] && cycleMap[m.id].tier) || null,     // 'premium' | 'standard' | null
         location: m.location || '',
         instagram: m.instagram || '',
         instagramVerified: !!m.instagram_verified_at,   // 2026-10-03 확인 도장
