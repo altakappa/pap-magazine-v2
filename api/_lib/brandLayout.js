@@ -274,7 +274,11 @@ const LAYOUTS = {
            기준으로 해줘")에 맞췄다: 검정 38.5%, 행 평균 곡선에 맞춘 knee 61 · pow 0.92 (최대 차이 0.013).
            폴더의 '(릴스) 커버용.psd' 안 그림자 레이어는 본문용과 같은 70% 로 저장돼 있다 — 내보낼 때 옅게 한 것이 실제 쓰는 값이다.
            그 전까지는 본문용과 같은 70 · 62 · 0.96 이었다. */
-        scrimPct: 71.8, scrimAlpha: 38.5, scrimKnee: 61, scrimPow: 0.92,
+        /* scrimShape — 그림자의 **모양**(2026-12-11. 도메니코: "그것까지 똑같이 만들어줘"). 이 그림자는 가로로 고른 띠가 아니라
+           가운데가 가장자리보다 옅은 둥근 모양이다. 보내 준 커버 그림에서 글자 · 로고 자리를 메워 떠낸 그림
+           (api/_assets/shade/<이름>.png · 화면용 사본 frontend/studio-shade/)을 띠 자리에 늘려 얹고, 세기(scrimAlpha)를 곱한다.
+           커버 그림의 그림자는 위에서 27% (519/1920) 부터라 띠 높이가 73% 다. knee · pow 는 그림을 못 읽었을 때의 대비용. */
+        scrimPct: 73.0, scrimAlpha: 38.5, scrimKnee: 61, scrimPow: 0.92, scrimShape: 'pap-reel-shade-cover',
         text: { xPct: 5.556, maxWPct: 86, blocks: {
           ko: { pxPct: 7.881, leadPct: 8.472, fromBottomPct: 72.526 },
           en: { pxPct: 4.139, leadPct: 4.928, fromBottomPct: 58.060 },
@@ -282,7 +286,8 @@ const LAYOUTS = {
       },
       video: {
         logoPct: 13.18, padPct: 18.02,
-        scrimPct: 71.8, scrimAlpha: 70, scrimKnee: 62, scrimPow: 0.96,
+        /* 본문용의 모양은 PSD 의 '그림자' 레이어 그대로다(보내 준 릴스 본문 그림과 화소 단위로 같다). */
+        scrimPct: 71.8, scrimAlpha: 70, scrimKnee: 62, scrimPow: 0.96, scrimShape: 'pap-reel-shade-body',
         text: { xPct: 10.926, maxWPct: 78, blocks: {
           ko: { pxPct: 6.915, leadPct: 7.619, fromBottomPct: 74.470 },
           en: { pxPct: 3.639, leadPct: 4.332, fromBottomPct: 61.763 },
@@ -413,6 +418,8 @@ function resolveStudioOpts(input) {
     /* 무릎은 화면에서 받지 않는다 — 템플릿의 모양이지 편집자가 고를 값이 아니다. */
     scrimKnee:  clamp(dflt('scrimKnee', d.scrimKnee),  EXTRA_RANGES.scrimKnee,  100),
     scrimPow:   dflt('scrimPow', SCRIM_CURVE_P),
+    /* 그림자의 모양 — 자리(템플릿)가 정한다. 화면에서 받지 않는다. */
+    scrimShape: (typeof ov.scrimShape === 'string' && /^[a-z0-9-]+$/.test(ov.scrimShape)) ? ov.scrimShape : '',
     logoEnabled: i.logoEnabled === false ? false : true,
     text: resolveText(brandKey, i, media === 'video' ? A.videoW : A.W, media === 'video' ? A.videoH : A.H, ov.text),
   };

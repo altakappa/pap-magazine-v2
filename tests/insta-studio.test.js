@@ -762,7 +762,8 @@ console.log('\n[18] 9:16 — 릴스 템플릿의 자리를 실제로 그려 대�
   {
     const o = BL.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', logoEnabled: false });
     const { data, info } = await sharp(await IC.logoOverlayPng(null, o)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const at = (pct) => data[(Math.round(info.height * pct / 100) * info.width + 540) * 4 + 3] / 255;
+    /* 2026-12-11 부터 이 그림자는 모양(가운데가 옅다)까지 따라 그린다 — 가운데 한 줄이 아니라 행 평균으로 잰다. 모양 자체는 37번 묶음에서 본다. */
+    const at = (pct) => { const y = Math.round(info.height * pct / 100); let sum = 0, n = 0; for (let x = 0; x < info.width; x += 8) { sum += data[(y * info.width + x) * 4 + 3]; n++; } return sum / n / 255; };
     const PTS = [[40, 0.122], [48, 0.301], [55, 0.490], [60, 0.574], [65, 0.637], [70, 0.682], [75, 0.702], [90, 0.702], [99, 0.702]];
     let worst = 0, where = '';
     for (const [p, want] of PTS) { const d = Math.abs(at(p) - want); if (d > worst) { worst = d; where = p + '% → ' + at(p).toFixed(3) + ' (원본 ' + want + ')'; } }
@@ -2315,9 +2316,9 @@ console.log('\n[36] 릴스 커버용의 그라디언트 — 실제 커버 그림
   const BL4 = require(path.join(ROOT, 'api/_lib/brandLayout.js')), IC4 = require(path.join(ROOT, 'api/_lib/instaComposite.js'));
   const cov = BL4.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image', logoEnabled: false });
   const bod = BL4.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', logoEnabled: false });
-  t('커버용은 38.5%, 본문용은 70% — 자리와 시작 높이(위에서 28%)는 같다', cov.scrimAlpha === 38.5 && bod.scrimAlpha === 70 && cov.scrimPct === 71.8 && bod.scrimPct === 71.8, [cov.scrimAlpha, bod.scrimAlpha, cov.scrimPct].join(' '));
+  t('커버용은 38.5%, 본문용은 70% — 커버 그림의 그림자는 위에서 27%(519/1920)부터, 본문용은 28%(541)부터', cov.scrimAlpha === 38.5 && bod.scrimAlpha === 70 && cov.scrimPct === 73 && bod.scrimPct === 71.8, [cov.scrimAlpha, bod.scrimAlpha, cov.scrimPct].join(' '));
   const { data, info } = await sharp(await IC4.logoOverlayPng(null, cov)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const at = (y) => data[(Math.round(info.height * y / 1920) * info.width + 540) * 4 + 3] / 255;
+  const at = (y) => { const yy = Math.round(info.height * y / 1920); let sum = 0, n = 0; for (let x = 0; x < info.width; x += 8) { sum += data[(yy * info.width + x) * 4 + 3]; n++; } return sum / n / 255; };   // 행 평균
   const PTS = [[560, 0.008], [620, 0.020], [700, 0.046], [800, 0.097], [900, 0.165], [1000, 0.243], [1100, 0.305], [1200, 0.345], [1300, 0.370], [1420, 0.384], [1600, 0.385], [1900, 0.384]];
   let worst = 0, where = '';
   for (const [y, want] of PTS) { const d = Math.abs(at(y) - want); if (d > worst) { worst = d; where = 'y' + y + ' → ' + at(y).toFixed(3) + ' (그림 ' + want + ')'; } }
@@ -2327,6 +2328,53 @@ console.log('\n[36] 릴스 커버용의 그라디언트 — 실제 커버 그림
   t('사람이 보낸 세기는 그대로 존중한다', BL4.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image', scrimAlpha: 70 }).scrimAlpha === 70);
   t('화면: 세기 조절이 0.5 단위다 (38.5 를 그대로 보여 준다)', /<input type="range" id="rScrimA" min="0" max="100" step="0\.5">/.test(UI));
   t('피드(4:5)의 그라디언트는 그대로다', BL4.resolveStudioOpts({ brand: 'pap', aspect: '4:5', media: 'image' }).scrimAlpha === BL4.listBrands().filter((b) => b.key === 'pap')[0].defaults.scrimAlpha);
+}
+
+console.log('\n[37] 릴스 그림자의 모양 — 가운데가 가장자리보다 옅다');
+{
+  /* 도메니코 2026-12-11: "그것까지 똑같이 만들어줘". 이 그림자는 가로로 고른 띠가 아니다 — 같은 높이에서 가운데가 가장자리보다 옅은
+     둥근 모양이다. 커버용은 보내 준 커버 그림에서(글자 · 로고 자리를 메워), 본문용은 PSD 의 '그림자' 레이어에서 모양을 떠 두었다.
+     아래 숫자는 그 두 그림의 알파(0~255)를 1080×1920 자리에서 읽은 것이다: [x, y, 알파]. */
+  const sharp = require('sharp');
+  const BL5 = require(path.join(ROOT, 'api/_lib/brandLayout.js')), IC5 = require(path.join(ROOT, 'api/_lib/instaComposite.js'));
+  const REF = {
+    image: [[8, 700, 21], [540, 700, 4], [8, 800, 38], [540, 800, 14], [1000, 800, 37], [8, 900, 59], [540, 900, 30], [8, 1000, 79], [540, 1000, 50], [1000, 1000, 77], [8, 1300, 98], [540, 1300, 89], [540, 1420, 98], [8, 1900, 98], [540, 300, 0], [8, 500, 0]],
+    video: [[8, 700, 33], [540, 700, 6], [8, 800, 65], [540, 800, 20], [1000, 800, 58], [8, 900, 102], [540, 900, 47], [8, 1000, 139], [540, 1000, 83], [1000, 1000, 131], [8, 1300, 179], [540, 1300, 160], [540, 1420, 178], [8, 1900, 179], [540, 300, 0], [8, 500, 0]],
+  };
+  for (const lay of ['image', 'video']) {
+    const name = lay === 'image' ? '커버용' : '본문용';
+    const o = BL5.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image', layoutMedia: lay, logoEnabled: false });
+    t(name + ': 자리가 그림자의 모양을 정한다 (' + o.scrimShape + ')', o.scrimShape === (lay === 'image' ? 'pap-reel-shade-cover' : 'pap-reel-shade-body'));
+    const srv = path.join(ROOT, 'api/_assets/shade', o.scrimShape + '.png'), web = path.join(ROOT, 'frontend/studio-shade', o.scrimShape + '.png');
+    t(name + ': 모양 그림이 서버와 화면 양쪽에 있고 같은 파일이다', fs.existsSync(srv) && fs.existsSync(web) && fs.readFileSync(srv).equals(fs.readFileSync(web)));
+    const ov = await IC5.logoOverlayPng(null, o);
+    const { data } = await sharp(ov).resize(1080, 1920).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const a = (x, y) => data[(y * 1080 + x) * 4 + 3];
+    let worst = 0, where = '';
+    for (const [x, y, want] of REF[lay]) { const d = Math.abs(a(x, y) - want); if (d > worst) { worst = d; where = '(' + x + ',' + y + ') → ' + a(x, y) + ' (그림 ' + want + ')'; } }
+    t(name + ': 가장자리 · 가운데 열여섯 곳이 그림과 ±4/255 안이다', worst <= 4, '최대 차이 ' + worst + ' @ ' + where);
+    t(name + ': 같은 높이에서 가운데가 가장자리보다 옅다 · 맨 아래는 고르다', a(540, 900) < a(8, 900) - 20 && a(540, 1000) < a(1000, 1000) - 15 && Math.abs(a(540, 1850) - a(8, 1850)) <= 1, [a(8, 900), a(540, 900), a(8, 1850), a(540, 1850)].join(' '));
+    const half = BL5.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image', layoutMedia: lay, logoEnabled: false, scrimAlpha: o.scrimAlpha / 2 });
+    const hv = await sharp(await IC5.logoOverlayPng(null, half)).resize(1080, 1920).ensureAlpha().raw().toBuffer();
+    t(name + ': 세기를 절반으로 보내면 모양은 그대로 절반이 된다', Math.abs(hv[(1850 * 1080 + 540) * 4 + 3] - a(540, 1850) / 2) <= 1.5 && Math.abs(hv[(900 * 1080 + 8) * 4 + 3] - a(8, 900) / 2) <= 1.5);
+  }
+  {
+    /* 모양 그림을 못 읽으면 고른 띠로 그린다 — 굽기를 멈추지 않는다. */
+    const o = { ...BL5.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image', logoEnabled: false }), scrimShape: 'no-such-shape' };
+    const oldErr = console.error; console.error = () => {};
+    let png = null; try { png = await IC5.logoOverlayPng(null, o); } catch (_) { /* 아래에서 잡는다 */ } finally { console.error = oldErr; }
+    const st = png ? await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true }) : null;
+    const yy = st ? Math.round(st.info.height * 0.6) : 0;
+    t('모양 그림이 없으면 고른 띠로 그린다 (던지지 않는다)', !!st && st.data[(yy * st.info.width + 5) * 4 + 3] === st.data[(yy * st.info.width + Math.round(st.info.width / 2)) * 4 + 3] && st.data[(yy * st.info.width + 5) * 4 + 3] > 20);
+  }
+  t('모양은 서버가 정한다 — 화면이 보낸 이름은 받지 않는다', BL5.resolveStudioOpts({ brand: 'pap', aspect: '4:5', scrimShape: 'pap-reel-shade-cover' }).scrimShape === '' && /scrimShape: \(typeof ov\.scrimShape === 'string' && \/\^\[a-z0-9-\]\+\$\/\.test\(ov\.scrimShape\)\) \? ov\.scrimShape : '',/.test(R('api/_lib/brandLayout.js')));
+  t('피드와 Pepperit 의 그림자는 고른 띠 그대로다', BL5.resolveStudioOpts({ brand: 'pap', aspect: '4:5' }).scrimShape === '' && BL5.resolveStudioOpts({ brand: 'pepperit', aspect: '9:16' }).scrimShape === '');
+  t('굽기 함수에 모양 그림이 실려 간다 (vercel.json includeFiles)', /"api\/admin\/studio\/render\.js": \{[^}]*"includeFiles": "api\/_assets\/\*\*"/.test(R('vercel.json')));
+  console.log('  · 화면');
+  t('화면도 같은 그림을 띠 자리에 늘려 얹고 세기를 곱한다', /var si = shadeImg\(o\.scrimShape\);\s*if\(si\)\{\s*g\.save\(\); g\.globalAlpha = Math\.max\(0, Math\.min\(1, o\.scrimAlpha \/ 100\)\);\s*g\.drawImage\(si, 0, H-band, W, band\);/.test(UI) && /function shadeUrl\(name\)\{ return '\/studio-shade\/' \+ name \+ '\.png'; \}/.test(UI));
+  t('그림이 오기 전에는 고른 띠로 그렸다가, 오면 다시 그린다', /s\.img\.onload = function\(\)\{ s\.ok = true; paint\(\); \};/.test(UI) && /return s\.ok \? s\.img : null;/.test(UI));
+  t('영상 미리보기의 그림자도 같은 그림이다', /sc\.style\.background = 'url\(' \+ shadeUrl\(opts\.scrimShape\) \+ '\) center \/ 100% 100% no-repeat';\s*sc\.style\.opacity = String\(Math\.max\(0, Math\.min\(1, opts\.scrimAlpha \/ 100\)\)\);/.test(UI));
+  t('자리를 옮기면 모양도 따라 옮긴다 (layVals)', /scrimShape: typeof ov\.scrimShape === 'string' \? ov\.scrimShape : '' \};/.test(UI));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

@@ -1134,7 +1134,8 @@ function layVals(lay){
   var d = brand().defaults, v = variantOf(), ov = layoutOv(lay);
   function pick(key, fallback){ return typeof ov[key] === 'number' ? ov[key] : fallback; }
   return { logoPct: pick('logoPct', v.pct), padPct: pick('padPct', v.padPct), scrimPct: pick('scrimPct', d.scrimPct),
-           scrimAlpha: pick('scrimAlpha', d.scrimAlpha), scrimKnee: pick('scrimKnee', d.scrimKnee), scrimPow: pick('scrimPow', 1.5) };
+           scrimAlpha: pick('scrimAlpha', d.scrimAlpha), scrimKnee: pick('scrimKnee', d.scrimKnee), scrimPow: pick('scrimPow', 1.5),
+           scrimShape: typeof ov.scrimShape === 'string' ? ov.scrimShape : '' };
 }
 /* 지금 보는 장의 자리로 조절값을 옮긴다(자리가 걸린 값만). 장을 넘겨 자리가 바뀌면 그 값들은 틀의 기본으로 돌아간다. */
 function applyLayout(){
@@ -1317,9 +1318,31 @@ function scrimStops(o){
   for(var i=0;i<=24;i++){ var t=i/24; out.push([t, peak*scrimCurve(t, o.scrimKnee, o.scrimPow)]); }
   return out;
 }
+/* 모양이 있는 그림자(PAP 릴스 — 가운데가 가장자리보다 옅은 둥근 모양. 2026-12-11 도메니코: "그것까지 똑같이 만들어줘").
+   서버(instaComposite._scrimLayer)와 같은 그림(/studio-shade/<이름>.png — 알파가 모양)을 띠 자리에 늘려 얹고 세기를 곱한다.
+   그림이 아직 안 왔으면 고른 띠로 그렸다가, 오면 다시 그린다. */
+var shadeImgs = {};
+function shadeUrl(name){ return '/studio-shade/' + name + '.png'; }
+function shadeImg(name){
+  if(!name || !/^[a-z0-9-]+$/.test(name)) return null;
+  var s = shadeImgs[name];
+  if(!s){
+    s = shadeImgs[name] = { img: new Image(), ok: false };
+    s.img.onload = function(){ s.ok = true; paint(); };
+    s.img.src = shadeUrl(name);
+  }
+  return s.ok ? s.img : null;
+}
 function drawScrim(g, W, H, o){
   if(!(o.scrimPct > 0) || !(o.scrimAlpha > 0)) return;
   var band = Math.max(1, Math.round(H*(o.scrimPct/100)));
+  var si = shadeImg(o.scrimShape);
+  if(si){
+    g.save(); g.globalAlpha = Math.max(0, Math.min(1, o.scrimAlpha / 100));
+    g.drawImage(si, 0, H-band, W, band);
+    g.restore();
+    return;
+  }
   var gr = g.createLinearGradient(0, H-band, 0, H);
   scrimStops(o).forEach(function(st){ gr.addColorStop(st[0], 'rgba(0,0,0,'+st[1].toFixed(4)+')'); });
   g.fillStyle = gr; g.fillRect(0, H-band, W, band);
@@ -1362,7 +1385,10 @@ function paint(){
     if(opts.scrimPct > 0 && opts.scrimAlpha > 0 && scrimOn(it)){
       sc.classList.remove('hide');
       sc.style.height = opts.scrimPct + '%';
-      sc.style.background = scrimCss(opts);
+      if(shadeImg(opts.scrimShape)){
+        sc.style.background = 'url(' + shadeUrl(opts.scrimShape) + ') center / 100% 100% no-repeat';
+        sc.style.opacity = String(Math.max(0, Math.min(1, opts.scrimAlpha / 100)));
+      } else { sc.style.background = scrimCss(opts); sc.style.opacity = ''; }
     } else { sc.classList.add('hide'); }
 
     var tx = $('vtext');

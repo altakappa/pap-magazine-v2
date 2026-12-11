@@ -171,6 +171,22 @@ async function _scrimLayer(L, o) {
   if (!(pct > 0) || !(peak > 0)) return null;
   const band = Math.max(1, Math.min(L.H, Math.round(L.H * (pct / 100))));
 
+  /* 모양이 있는 그림자(PAP 릴스 — 가운데가 가장자리보다 옅다. brandLayout 의 scrimShape): 떠 둔 그림(알파 = 모양, 0~1)을
+     띠 자리에 늘리고 세기를 곱한다. 그림을 못 읽으면 아래의 고른 띠로 그린다 — 그림자 하나 때문에 굽기를 멈추지 않는다. */
+  if (o.scrimShape && /^[a-z0-9-]+$/.test(String(o.scrimShape))) {
+    try {
+      const file = require('path').join(__dirname, '..', '_assets', 'shade', o.scrimShape + '.png');
+      const a = await sharp(file).resize(L.W, band, { fit: 'fill', kernel: 'cubic' }).extractChannel('alpha').raw().toBuffer();
+      if (a.length === L.W * band) {
+        const buf = Buffer.alloc(L.W * band * 4);
+        for (let i = 0; i < a.length; i++) buf[i * 4 + 3] = Math.round(a[i] * peak);
+        return { input: buf, raw: { width: L.W, height: band, channels: 4 }, left: 0, top: L.H - band };
+      }
+    } catch (e) {
+      console.error('[insta-composite] 그림자 모양을 읽지 못해 고른 띠로 그린다:', o.scrimShape, e.message);
+    }
+  }
+
   /* 1px 폭 기둥을 만들어 캔버스 폭으로 늘린다. 2160×1725 짜리 raw 버퍼를
      JS 에서 직접 채우면 15MB 를 쓰는데, 기둥은 7KB 면 된다. */
   const col = Buffer.alloc(band * 4);
