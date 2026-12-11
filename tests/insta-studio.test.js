@@ -2274,9 +2274,11 @@ console.log('\n[34] 릴스 — 커버용 · 본문용 따로 / 바이럴 틀 / �
     t('공유 창을 닫으면 조용히(인스타그램 자리도 안 띄운다) · 준비 중이었으면 한 번 더 누르라고 알린다', /if\(e && e\.name === 'AbortError'\)\{ say\('', ''\); return; \}/.test(body) && /e\.name === 'NotAllowedError' && !wasReady/.test(body));
     t('공유 창을 못 여는 기기에서는 파일로 내려받고 이어 간다', /\} else \{ saveAsFiles\(files\); \}/.test(body));
   }
-  t('인스타그램 여는 단추는 앱의 주소(instagram://)로 가는 고리다 — 사람이 눌러야 열린다', /<a class="btn primary wide" id="btnIgOpen" href="instagram:\/\/[a-zA-Z?=]*">인스타그램 새 게시물 열기<\/a>/.test(UI) && !/location\.href = 'instagram:/.test(UI));
+  /* 주소는 instagram://share — 도메니코가 아이폰에서 여섯 개를 눌러 보고 "3번" 이라고 알려 준 것(새 게시물 화면이 열린다). */
+  t('인스타그램 여는 단추는 새 게시물 화면의 주소(instagram://share)로 가는 고리다', /<a class="btn primary wide" id="btnIgOpen" href="instagram:\/\/share">인스타그램 새 게시물 열기<\/a>/.test(UI));
+  t('공유 창에서 저장을 마쳤을 때만 저절로 연다 (파일로 내려받은 경우 · 닫은 경우는 열지 않는다)', /try \{ await navigator\.share\(\{ files: files \}\); shared = true; \}/.test(UI) && /if\(shared\) setTimeout\(function\(\)\{ try \{ \$\('btnIgOpen'\)\.click\(\); \} catch\(_\)\{\} \}, 450\);/.test(UI));
   t('설정을 바꾸거나 만든 것이 없어지면 그 자리도 거둔다', /\$\('btnDown'\)\.classList\.add\('hide'\); \$\('btnShare'\)\.classList\.add\('hide'\); \$\('igGo'\)\.classList\.add\('hide'\);/.test(UI) && /if\(!rendered\) \$\('igGo'\)\.classList\.add\('hide'\);/.test(UI));
-  t('(임시) 어느 주소가 새 게시물 화면을 여는지 눌러 보는 자리가 있다 — 정해지면 지운다', /id="btnIgTest"/.test(UI) && (UI.match(/<a class="btn" href="instagram:\/\/[^"]*">\d번/g) || []).length === 6);
+  t('시험 자리는 지웠다 (주소가 정해졌다)', !/btnIgTest|igTest/.test(UI) && (UI.match(/href="instagram:\/\//g) || []).length === 1);
 }
 
 console.log('\n[35] 들어오자마자 — 이미지형 / 릴스형');
