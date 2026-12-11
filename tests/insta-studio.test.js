@@ -2369,7 +2369,11 @@ console.log('\n[37] 릴스 그림자의 모양 — 가운데가 가장자리보�
   }
   t('모양은 서버가 정한다 — 화면이 보낸 이름은 받지 않는다', BL5.resolveStudioOpts({ brand: 'pap', aspect: '4:5', scrimShape: 'pap-reel-shade-cover' }).scrimShape === '' && /scrimShape: \(typeof ov\.scrimShape === 'string' && \/\^\[a-z0-9-\]\+\$\/\.test\(ov\.scrimShape\)\) \? ov\.scrimShape : '',/.test(R('api/_lib/brandLayout.js')));
   t('피드와 Pepperit 의 그림자는 고른 띠 그대로다', BL5.resolveStudioOpts({ brand: 'pap', aspect: '4:5' }).scrimShape === '' && BL5.resolveStudioOpts({ brand: 'pepperit', aspect: '9:16' }).scrimShape === '');
-  t('굽기 함수에 모양 그림이 실려 간다 (vercel.json includeFiles)', /"api\/admin\/studio\/render\.js": \{[^}]*"includeFiles": "api\/_assets\/\*\*"/.test(R('vercel.json')));
+  {
+    /* 글자 모양이 아니라 뜻으로 본다 — 배포 환경의 vercel.json 은 줄바꿈 · 띄어쓰기가 다를 수 있다(2026-12-11 에 정규식으로 봤다가 배포에서만 떨어졌다). */
+    const fn = (JSON.parse(R('vercel.json')).functions || {})['api/admin/studio/render.js'] || {};
+    t('굽기 함수에 모양 그림이 실려 간다 (vercel.json includeFiles)', fn.includeFiles === 'api/_assets/**', String(fn.includeFiles));
+  }
   console.log('  · 화면');
   t('화면도 같은 그림을 띠 자리에 늘려 얹고 세기를 곱한다', /var si = shadeImg\(o\.scrimShape\);\s*if\(si\)\{\s*g\.save\(\); g\.globalAlpha = Math\.max\(0, Math\.min\(1, o\.scrimAlpha \/ 100\)\);\s*g\.drawImage\(si, 0, H-band, W, band\);/.test(UI) && /function shadeUrl\(name\)\{ return '\/studio-shade\/' \+ name \+ '\.png'; \}/.test(UI));
   t('그림이 오기 전에는 고른 띠로 그렸다가, 오면 다시 그린다', /s\.img\.onload = function\(\)\{ s\.ok = true; paint\(\); \};/.test(UI) && /return s\.ok \? s\.img : null;/.test(UI));
