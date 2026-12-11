@@ -137,7 +137,8 @@ const BRANDS = {
        있고, 웹사이트용(frontend/pepperit-logo-*.png, 외곽선 없음)과 다르다. */
     logoVariants: {
       pink:  { file: '/pepperit-mark-pink.png',  pct: 22.6, padPct: 4.4, label: '핑크 로고' },
-      white: { file: '/pepperit-mark-white.png', pct: 22.6, padPct: 4.4, label: '흰 로고' },
+      /* 흰 로고(/pepperit-mark-white.png)는 뺐다 — 도메니코 2026-12-11: "페퍼릿은 흰로고는 사용하지 않으므로 삭제해줘".
+         한 가지만 남아 화면의 로고 고르기 단추도 사라진다. 'white' 를 보내오면 핑크(기본)로 굽는다(pickVariant). */
     },
     defaultVariant: 'pink',
     defaults: {

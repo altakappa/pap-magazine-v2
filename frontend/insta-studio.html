@@ -418,7 +418,8 @@ var handOn = false, ptrs = {}, gest = null;     // 손으로 옮기기
 var startTpl = '', startOpen = true;            // 먼저 고른 썸네일 틀 ('' = 아직) · 목록을 펼쳐 두었나
 var vidText = true;                             // 릴스 영상 위에도 제목을 얹나
 var layKind = '', layNow = 'image';             // 자리: '' 자동 · 'image' 커버용 · 'video' 본문용 / 지금 조절값이 맞춰진 자리
-var mode = '';                                  // 들어오자마자 고른다: 'image' 이미지형(피드) · 'reel' 릴스형(세로 9:16) · '' 아직
+var mode = 'image';                             // 맨 위에서 고른다: 'image' 이미지형(피드) · 'reel' 릴스형(세로 9:16). 켜면 이미지형 · PAP 으로 시작한다
+                                                // (도메니코 2026-12-11: "앱 접속하면, 이미지형 - PAP가 기본으로 선택되어있게해줘")
 var reelMake = 'both';                          // 릴스에서 만들 것: 'both' 영상 + 썸네일 · 'video' 영상만 · 'cover' 썸네일만
 var fv = null, frameSeq = 0;                    // 영상에서 장면을 뽑는 숨은 영상
 var extraTarget = null;                         // 둘째 사진을 고르는 중인 칸 { it, tpl, key }

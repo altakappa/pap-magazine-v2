@@ -60,7 +60,7 @@ async function main() {
     t('페퍼릿 로고', /pepperit-mark-pink\.png$/.test(pep), pep);
     t('서로 다르다', pap !== pep);
     t('핑크 변형', /pepperit-mark-pink\.png$/.test(BL.logoUrl('pepperit', 'pink')));
-    t('흰 변형', /pepperit-mark-white\.png$/.test(BL.logoUrl('pepperit', 'white')));
+    t('흰 변형은 없다 — 핑크로 돌아간다 (2026-12-11 삭제)', /pepperit-mark-pink\.png$/.test(BL.logoUrl('pepperit', 'white')));
     t('모르는 변형은 기본 로고', BL.logoUrl('pepperit', 'nope') === pep);
     t('https 절대주소', /^https:\/\//.test(pap));
   }
@@ -315,7 +315,6 @@ console.log('\n[11] 원본 레이아웃(PSD) 수치를 실제로 재현한다');
   const CASES = [
     ['PAP 흰 로고',   'pap',      'white', '4:5', 'frontend/pap-logo-white.png',    { w: 13.0, bottom: 3.8, cx: 50.0 }],
     ['페퍼릿 핑크',   'pepperit', 'pink',  '3:4', 'frontend/pepperit-mark-pink.png', { w: 22.6, left: 6.5, top: 4.4 }],
-    ['페퍼릿 흰',     'pepperit', 'white', '3:4', 'frontend/pepperit-mark-white.png',{ w: 22.6, left: 6.5, top: 4.4 }],
   ];
   for (const [label, brandKey, variant, aspect, file, want] of CASES) {
     /* 스크림을 끄고 잰다 — 켜면 반투명 띠가 bbox 를 삼켜 로고를 못 잰다. */
@@ -2279,7 +2278,8 @@ console.log('\n[35] 들어오자마자 — 이미지형 / 릴스형');
      릴스형이랑 이미지형중에 선택하게 해야할것같아". */
   t('맨 위에 「무엇을 만들까요?」 — 브랜드보다 먼저', /<section id="secMode">\s*<p class="lbl">무엇을 만들까요\?<\/p>\s*<div class="seg modes" id="segMode"><\/div>\s*<\/section>\s*<section>\s*<p class="lbl">브랜드<\/p>/.test(UI));
   t('두 가지: 이미지형(피드 사진 · 묶음) · 릴스형(세로 9:16 · 영상)', /\[\{ key:'image', label:'이미지형', sub:'피드 사진 · 묶음' \}, \{ key:'reel', label:'릴스형', sub:'세로 9:16 · 영상' \}\]/.test(UI));
-  t('처음에는 아무것도 고르지 않은 채다 (기억해 두지 않는다 — 켤 때마다 고른다)', /var mode = '';/.test(UI) && !/localStorage\.setItem\([^)]*mode/.test(UI));
+  /* 2026-12-11 같은 날 바뀌었다: "앱 접속하면, 이미지형 - PAP가 기본으로 선택되어있게해줘" — 처음에는 안 골라 둔 채였다. */
+  t('켜면 이미지형 · PAP 이 골라져 있다 (지난번 것을 기억해 두지는 않는다)', /var mode = 'image';/.test(UI) && require(path.join(ROOT, 'api/_lib/brandLayout.js')).DEFAULT_BRAND === 'pap' && /brandKey = CFG\.defaultBrand;/.test(UI) && !/localStorage\.setItem\([^)]*mode/.test(UI));
   t('고르기 전에는 썸네일 목록 · 판형 · 원본을 감춘다', /var wait = !mode \|\| \(!startTpl && !picked\.length\);\s*\$\('secStart'\)\.classList\.toggle\('hide', !mode\);/.test(UI));
   {
     /* 화면의 thumbDefs 를 꺼내 서버의 틀 표로 돌려 본다. */
@@ -2300,7 +2300,9 @@ console.log('\n[35] 들어오자마자 — 이미지형 / 릴스형');
   {
     const BL3 = require(path.join(ROOT, 'api/_lib/brandLayout.js'));
     const n = {}; for (const b of BL3.listBrands()) n[b.key] = b.logoVariants.length;
-    t('실제로 PAP 은 한 가지, Pepperit 은 둘 이상이다', n.pap === 1 && n.pepperit >= 2, JSON.stringify(n));
+    /* Pepperit 의 흰 로고는 2026-12-11 에 뺐다("페퍼릿은 흰로고는 사용하지 않으므로 삭제해줘") — 이제 두 브랜드 다 로고 단추가 없다. */
+    t('PAP 은 흰 로고, Pepperit 은 핑크 로고 한 가지씩이다', n.pap === 1 && n.pepperit === 1 && BL3.listBrands().filter((b) => b.key === 'pepperit')[0].logoVariants[0].key === 'pink', JSON.stringify(n));
+    t("Pepperit 에 'white' 를 보내와도 핑크로 굽는다", /pepperit-mark-pink\.png$/.test(BL3.logoUrl('pepperit', 'white')) && /pepperit-mark-pink\.png$/.test(BL3.resolveStudioOpts({ brand: 'pepperit', logoVariant: 'white' }).logoUrl));
   }
 }
 
