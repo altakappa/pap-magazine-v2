@@ -2261,16 +2261,22 @@ console.log('\n[34] 릴스 — 커버용 · 본문용 따로 / 바이럴 틀 / �
   t('썸네일만 만든 것은 게시 단추를 감춘다 (9:16 그림 한 장은 피드에 못 올린다) · 이름은 -thumbnail', /var noPub = hasPng \|\| !!\(rendered && rendered\.coverOnly\);\s*\$\('btnPub'\)\.classList\.toggle\('hide', !rendered \|\| !canPub \|\| noPub\);/.test(UI)
     && /var name = \(\(r\.cover && it === r\.cover\) \|\| r\.coverOnly\) \? brandKey/.test(UI));
 
-  console.log('  · 인스타로 보내기');
-  t('단추가 있다 — 공유 창을 열 수 있는 기기에서, 만든 뒤에만 (투명 PNG 는 빼고)', /<button class="btn hide" id="btnShare" type="button">인스타로 보내기<\/button>/.test(UI) && /\$\('btnShare'\)\.classList\.toggle\('hide', !rendered \|\| hasPng \|\| !navigator\.share\);/.test(UI));
+  console.log('  · 저장하고 인스타그램 열기');
+  /* 2026-12-11 에 바뀌었다 — 도메니코가 리포스트 앱의 화면 녹화를 보내며: "이런식으로 이미지들이 저장되고 인스타그램 게시창이 뜨게
+     해줄수있어? 그럼 내가 직접 거기서 … 이미지들을 선택해서 업로드하는 방식". 그 전에는 공유 창에서 Instagram 을 고르는 「인스타로 보내기」 였다. */
+  t('단추가 있다 — 공유 창을 열 수 있는 기기에서, 만든 뒤에만 (투명 PNG 는 빼고)', /<button class="btn hide" id="btnShare" type="button">저장 후 인스타<\/button>/.test(UI) && /\$\('btnShare'\)\.classList\.toggle\('hide', !rendered \|\| hasPng \|\| !navigator\.share\);/.test(UI));
   {
     const m = UI.match(/\$\('btnShare'\)\.addEventListener\('click', async function\(\)\{([\s\S]*?)\n\}\);/);
     const body = m ? m[1] : '';
-    t('누르면 만든 파일을 기기의 공유 창으로 넘긴다', /await navigator\.share\(\{ files: files \}\);/.test(body) && /공유 창에서 Instagram 을 고르세요/.test(body));
+    t('① 만든 파일을 공유 창으로 넘겨 사진 앱에 저장하게 한다', /await navigator\.share\(\{ files: files \}\);/.test(body) && /을 눌러 사진 앱에 넣으세요/.test(body));
+    t('② 저장이 끝나면 인스타그램을 여는 자리를 띄운다', /\$\('igGo'\)\.classList\.remove\('hide'\);/.test(body) && body.indexOf("$('igGo').classList.remove('hide')") > body.indexOf('navigator.share('));
     t('우리가 대신 올리지 않는다 — 게시 API 를 부르지 않는다', !!body && !/\/api\//.test(body) && !/publish/.test(body));
-    t('공유 창을 닫으면 조용히 · 준비 중이었으면 한 번 더 누르라고 알린다', /e\.name === 'AbortError'/.test(body) && /e\.name === 'NotAllowedError' && !wasReady/.test(body));
+    t('공유 창을 닫으면 조용히(인스타그램 자리도 안 띄운다) · 준비 중이었으면 한 번 더 누르라고 알린다', /if\(e && e\.name === 'AbortError'\)\{ say\('', ''\); return; \}/.test(body) && /e\.name === 'NotAllowedError' && !wasReady/.test(body));
+    t('공유 창을 못 여는 기기에서는 파일로 내려받고 이어 간다', /\} else \{ saveAsFiles\(files\); \}/.test(body));
   }
-  t('설정을 바꾸면 보내기 단추도 거둔다', /\$\('btnDown'\)\.classList\.add\('hide'\); \$\('btnShare'\)\.classList\.add\('hide'\);/.test(UI));
+  t('인스타그램 여는 단추는 앱의 주소(instagram://)로 가는 고리다 — 사람이 눌러야 열린다', /<a class="btn primary wide" id="btnIgOpen" href="instagram:\/\/[a-zA-Z?=]*">인스타그램 새 게시물 열기<\/a>/.test(UI) && !/location\.href = 'instagram:/.test(UI));
+  t('설정을 바꾸거나 만든 것이 없어지면 그 자리도 거둔다', /\$\('btnDown'\)\.classList\.add\('hide'\); \$\('btnShare'\)\.classList\.add\('hide'\); \$\('igGo'\)\.classList\.add\('hide'\);/.test(UI) && /if\(!rendered\) \$\('igGo'\)\.classList\.add\('hide'\);/.test(UI));
+  t('(임시) 어느 주소가 새 게시물 화면을 여는지 눌러 보는 자리가 있다 — 정해지면 지운다', /id="btnIgTest"/.test(UI) && (UI.match(/<a class="btn" href="instagram:\/\/[^"]*">\d번/g) || []).length === 6);
 }
 
 console.log('\n[35] 들어오자마자 — 이미지형 / 릴스형');

@@ -151,6 +151,7 @@ section{margin:0 0 22px}
 .btn.ghost{background:transparent}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.wide{width:100%}
+a.btn{text-decoration:none;box-sizing:border-box}
 .btn.bare{display:flex;margin:10px auto 0;min-height:40px;font-size:13px;color:#b9b9c2}
 
 /* 미리보기 */
@@ -389,12 +390,32 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
   </section>
 
   <div class="note hide" id="msg"></div>
+
+  <!-- 저장한 뒤 인스타그램의 새 게시물 화면을 여는 자리(2026-12-11). 사진 앱에 저장하고 나면 뜬다. -->
+  <div class="note good hide" id="igGo">
+    <p style="margin:0 0 10px">사진 앱에 저장했으면 인스타그램을 여세요. 새 게시물 화면의 「최근 항목」 맨 위에 방금 저장한 것이 있어요 — 거기서 골라 올리면 됩니다.</p>
+    <a class="btn primary wide" id="btnIgOpen" href="instagram://library?LocalIdentifier=">인스타그램 새 게시물 열기</a>
+  </div>
+
+  <!-- 임시: 인스타그램의 어느 주소가 「새 게시물」 화면을 여는지 아이폰에서 눌러 보는 자리. 정해지면 지운다. -->
+  <div style="margin:28px 0 8px;text-align:center"><button class="btn ghost" id="btnIgTest" type="button" style="min-height:36px;font-size:12px;color:#77777f">인스타그램 열기 시험 (임시)</button></div>
+  <div class="note hide" id="igTest">
+    <p style="margin:0 0 10px">아래를 하나씩 눌러 보고, 인스타그램의 <b>새 게시물(사진 고르는) 화면</b>이 열리는 번호를 알려 주세요.</p>
+    <div style="display:grid;gap:8px">
+      <a class="btn" href="instagram://library?LocalIdentifier=">1번</a>
+      <a class="btn" href="instagram://library">2번</a>
+      <a class="btn" href="instagram://share">3번</a>
+      <a class="btn" href="instagram://camera">4번</a>
+      <a class="btn" href="instagram://sharesheet">5번</a>
+      <a class="btn" href="instagram://app">6번 (앱만 열기)</a>
+    </div>
+  </div>
 </main>
 
 <div class="bar">
   <button class="btn primary" id="btnMake" type="button" disabled>만들기</button>
   <button class="btn hide" id="btnDown" type="button">다운로드</button>
-  <button class="btn hide" id="btnShare" type="button">인스타로 보내기</button>
+  <button class="btn hide" id="btnShare" type="button">저장 후 인스타</button>
   <button class="btn hide" id="btnPub" type="button">게시</button>
 </div>
 
@@ -1512,7 +1533,7 @@ function drawThumbs(){
 function invalidate(){
   if(!rendered) return;
   rendered = null;
-  $('btnDown').classList.add('hide'); $('btnShare').classList.add('hide');
+  $('btnDown').classList.add('hide'); $('btnShare').classList.add('hide'); $('igGo').classList.add('hide');
   $('btnPub').classList.add('hide');
   $('btnMake').classList.remove('hide');
   $('btnMake').disabled = picked.length === 0;
@@ -1528,6 +1549,7 @@ function syncAll(){
 
 function updateBar(){
   $('btnMake').disabled = picked.length === 0;
+  if(!rendered) $('igGo').classList.add('hide');                 // 만든 것이 없으면 인스타그램 여는 자리도 거둔다
   var canPub = brand().canPublish && CFG.igConfigured;
   /* 사진 없이 구운 투명 PNG 는 게시하지 않는다 — 얹어 쓰려고 만든 그림이다(서버 publish.js 도 막는다). */
   var hasPng = !!rendered && rendered.items.some(function(x){ return !!(x && x.bare); });
@@ -1905,26 +1927,36 @@ $('btnDown').addEventListener('click', async function(){
   } finally { busy(btn, false); }
 });
 
-/* ───────── 인스타로 보내기 (2026-12-10) ─────────
-   도메니코: "업로드할때 바로 게시말고 인스타 임시저장으로 만들어주면 좋을듯". 인스타그램은 밖에서 보낸 것을 '임시저장' 으로
-   받아 주지 않는다(공식 게시 API 에는 게시뿐이다). 그래서 만든 파일을 기기의 공유 창으로 인스타 **앱**에 넘긴다 —
-   앱의 작성 화면이 열리고, 거기서 사람이 임시저장하거나 올린다. 우리가 대신 올리는 것은 없다. */
+/* ───────── 저장하고 인스타그램 열기 (2026-12-11) ─────────
+   도메니코가 리포스트 앱의 화면 녹화를 보내며: "이런식으로 이미지들이 저장되고 인스타그램 게시창이 뜨게 해줄수있어? 그럼 내가 직접
+   거기서 … 이미지들을 선택해서 업로드하는 방식". 우리가 대신 올리는 것은 없다 — 사람이 인스타그램에서 골라 올린다.
+     ① 만든 파일을 사진 앱에 저장한다. 웹 앱은 사진 앱에 몰래 넣을 수 없어, 공유 창에서 "이미지 저장" 을 한 번 눌러야 한다.
+     ② 저장이 끝나면 인스타그램을 여는 단추(#igGo)를 띄운다. 누르면 인스타그램 앱의 주소(instagram://…)로 넘어간다.
+   어느 주소가 「새 게시물」 화면을 여는지는 아이폰에서 확인하는 중이다(아래 시험 단추). 확인되면 ②를 저절로 열게 바꾼다.
+   (그 전의 「인스타로 보내기」 — 공유 창에서 Instagram 을 고르는 방식 — 를 바꾼 것이다. 공유 창에서 Instagram 을 직접 골라도 된다.) */
 $('btnShare').addEventListener('click', async function(){
   if(!rendered || !navigator.share) return;
   var btn = this, r = rendered, wasReady = !!r.files;
   busy(btn, true, '준비 중');
   try {
     var files = r.files || await prefetchOutputs();
-    if(!canShareFiles(files)){ say('이 기기에서는 파일을 다른 앱으로 넘길 수 없어요 — 내려받아 인스타 앱에서 올려 주세요.', 'bad'); return; }
-    say('공유 창에서 Instagram 을 고르세요. 작성 화면이 열리면 거기서 임시저장하거나 올리면 돼요.', '');
-    await navigator.share({ files: files });
-    say('인스타 앱으로 넘겼어요.', 'good');
+    if(canShareFiles(files)){
+      say('공유 창에서 "' + (r.media === 'image' ? '이미지 저장' : (r.media === 'video' && !r.cover ? '비디오 저장' : '항목 저장')) + '" 을 눌러 사진 앱에 넣으세요. 그다음 인스타그램을 엽니다.', '');
+      try { await navigator.share({ files: files }); }
+      catch(e){
+        if(e && e.name === 'AbortError'){ say('', ''); return; }
+        if(e && e.name === 'NotAllowedError' && !wasReady){ say('준비됐어요 — 한 번 더 눌러 주세요.', 'good'); return; }
+        saveAsFiles(files);                                     // 공유 창을 못 열면 파일로 내려받는다
+      }
+    } else { saveAsFiles(files); }
+    say('', '');
+    $('igGo').classList.remove('hide');
+    try { $('igGo').scrollIntoView({ block: 'center' }); } catch(_){}
   } catch(e){
-    if(e && e.name === 'AbortError'){ say('', ''); return; }
-    if(e && e.name === 'NotAllowedError' && !wasReady){ say('준비됐어요 — 한 번 더 눌러 주세요.', 'good'); return; }
-    say('인스타 앱으로 넘기지 못했어요 — 내려받아 인스타 앱에서 올려 주세요.', 'bad');
+    say('저장하지 못했어요 — 「다운로드」 로 받아 인스타그램에서 올려 주세요.', 'bad');
   } finally { busy(btn, false); }
 });
+$('btnIgTest').addEventListener('click', function(){ $('igTest').classList.toggle('hide'); });
 
 /* ───────── 게시 ─────────
    사람이 이 버튼을 누를 때만 게시된다. 자동 경로는 없다. */
