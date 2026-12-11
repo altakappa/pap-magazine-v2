@@ -2306,6 +2306,29 @@ console.log('\n[35] 들어오자마자 — 이미지형 / 릴스형');
   }
 }
 
+console.log('\n[36] 릴스 커버용의 그라디언트 — 실제 커버 그림 기준');
+{
+  /* 도메니코 2026-12-11: 실제로 쓰는 커버 그림(투명 PNG)을 보내며 "그라데이션은 이것 기준으로 해줘".
+     그 그림의 그림자는 검정 38.5% 다(본문용은 70%). 폴더의 '(릴스) 커버용.psd' 에는 70% 로 저장돼 있다 — 내보낼 때 옅게 한 값이 기준이다.
+     아래 숫자는 그 그림에서 글자 · 로고를 뺀 행 평균 알파(높이 1920 중 y 자리). */
+  const sharp = require('sharp');
+  const BL4 = require(path.join(ROOT, 'api/_lib/brandLayout.js')), IC4 = require(path.join(ROOT, 'api/_lib/instaComposite.js'));
+  const cov = BL4.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image', logoEnabled: false });
+  const bod = BL4.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', logoEnabled: false });
+  t('커버용은 38.5%, 본문용은 70% — 자리와 시작 높이(위에서 28%)는 같다', cov.scrimAlpha === 38.5 && bod.scrimAlpha === 70 && cov.scrimPct === 71.8 && bod.scrimPct === 71.8, [cov.scrimAlpha, bod.scrimAlpha, cov.scrimPct].join(' '));
+  const { data, info } = await sharp(await IC4.logoOverlayPng(null, cov)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const at = (y) => data[(Math.round(info.height * y / 1920) * info.width + 540) * 4 + 3] / 255;
+  const PTS = [[560, 0.008], [620, 0.020], [700, 0.046], [800, 0.097], [900, 0.165], [1000, 0.243], [1100, 0.305], [1200, 0.345], [1300, 0.370], [1420, 0.384], [1600, 0.385], [1900, 0.384]];
+  let worst = 0, where = '';
+  for (const [y, want] of PTS) { const d = Math.abs(at(y) - want); if (d > worst) { worst = d; where = 'y' + y + ' → ' + at(y).toFixed(3) + ' (그림 ' + want + ')'; } }
+  t('커버용 그림자가 보내 준 커버 그림의 행 평균과 ±0.02 안이다', worst <= 0.02, '최대 차이 ' + worst.toFixed(4) + ' @ ' + where);
+  t('위쪽 28% 는 비어 있다', at(300) === 0 && at(500) === 0);
+  t('묶음 안의 영상에 커버용 자리를 주면 그림자도 커버용이다 (자리가 정한다)', BL4.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'video', layoutMedia: 'image' }).scrimAlpha === 38.5);
+  t('사람이 보낸 세기는 그대로 존중한다', BL4.resolveStudioOpts({ brand: 'pap', aspect: '9:16', media: 'image', scrimAlpha: 70 }).scrimAlpha === 70);
+  t('화면: 세기 조절이 0.5 단위다 (38.5 를 그대로 보여 준다)', /<input type="range" id="rScrimA" min="0" max="100" step="0\.5">/.test(UI));
+  t('피드(4:5)의 그라디언트는 그대로다', BL4.resolveStudioOpts({ brand: 'pap', aspect: '4:5', media: 'image' }).scrimAlpha === BL4.listBrands().filter((b) => b.key === 'pap')[0].defaults.scrimAlpha);
+}
+
   console.log('\npassed: ' + pass + '   failed: ' + fail);
   if (fail) { console.log('❌ insta-studio tests FAILED'); process.exit(1); }
   console.log('✅ insta-studio tests passed');

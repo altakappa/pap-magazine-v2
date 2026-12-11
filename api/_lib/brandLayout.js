@@ -270,7 +270,11 @@ const LAYOUTS = {
     '9:16': {
       image: {
         logoPct: 15.92, padPct: 13.39,
-        scrimPct: 71.8, scrimAlpha: 70, scrimKnee: 62, scrimPow: 0.96,
+        /* 커버용의 그림자는 본문용보다 옅다 — 도메니코가 2026-12-11 에 보내 준 실제 커버 그림(투명 PNG, "그라데이션은 이것
+           기준으로 해줘")에 맞췄다: 검정 38.5%, 행 평균 곡선에 맞춘 knee 61 · pow 0.92 (최대 차이 0.013).
+           폴더의 '(릴스) 커버용.psd' 안 그림자 레이어는 본문용과 같은 70% 로 저장돼 있다 — 내보낼 때 옅게 한 것이 실제 쓰는 값이다.
+           그 전까지는 본문용과 같은 70 · 62 · 0.96 이었다. */
+        scrimPct: 71.8, scrimAlpha: 38.5, scrimKnee: 61, scrimPow: 0.92,
         text: { xPct: 5.556, maxWPct: 86, blocks: {
           ko: { pxPct: 7.881, leadPct: 8.472, fromBottomPct: 72.526 },
           en: { pxPct: 4.139, leadPct: 4.928, fromBottomPct: 58.060 },
