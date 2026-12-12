@@ -37,7 +37,9 @@
  *   중 2개만 본다는 뜻이다. 키가 생기면 ENGINES 에 추가하면 된다.
  * - 답변은 확률적이다. 1회 관찰로 결론 내지 않는다 — 주 1회씩 쌓아 추세로 본다
  *   (교재 8장 "AI 출력은 확률적이므로 1회 관찰로 결론 내리지 않는다").
- * - 원문 답변은 저장하지 않는다. 판정과 근거 문장만 남긴다.
+ * - 원문 답변 전체는 저장하지 않는다. 판정과 근거 문장만 남긴다.
+ *   예외 하나(2026-12-13, 마이그레이션 198): 클로드 검색 답은 앞 1,500자를 answer_head 에 남긴다.
+ *   PAP 페이지를 읽고도 PAP 를 뺀 답이 무엇을 대신 말했는지 보려는 것이다(answerHead 머리말).
  */
 
 'use strict';
@@ -248,6 +250,26 @@ function normalizeSources(list) {
   }
   return out;
 }
+
+/* 클로드 검색 답의 앞부분(answer_head) (2026-12-13, 마이그레이션 198, 도메니코 승인).
+   왜: 12/10 회차에서 클로드는 답 5개 중 4개의 검색 결과에 PAP 주소가 있었는데 1개에서만 PAP 를 말했다.
+   지금까지 남기던 것은 "PAP 가 나온 답의 소개 문장"뿐이라, PAP 가 빠진 답이 무엇을 대신 말했는지 볼 수 없었다.
+   140 번이 원문을 안 남긴 이유는 부피였다. 그래서 클로드 검색 칸만, 앞 1,500자만 남긴다(한 주에 열 줄 남짓).
+   판정(present·rivals·desc_ok)에는 쓰지 않는다. 판정은 종전대로 답 전체로 한다. */
+const ANSWER_HEAD_MAX = 1500;
+function answerHead(text) {
+  /* DB 의 text 칸은 NUL 글자를 받지 않는다. 그 한 글자 때문에 회차 전체가 거절되면 안 된다. */
+  const s = typeof text === 'string' ? text.replace(/\u0000/g, '').trim() : '';
+  if (!s) return null;
+  let h = s.slice(0, ANSWER_HEAD_MAX);
+  /* 이모지 같은 두 칸짜리 글자의 앞 절반에서 잘리면 깨진 글자가 남는다. 그 절반은 버린다. */
+  const last = h.charCodeAt(h.length - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) h = h.slice(0, -1);
+  return h || null;
+}
+
+/* 나중에 더한 칸. 이 칸이 없는 DB 에서는 그 칸만 빼고 다시 넣는다(runSovProbe 의 insert). */
+const OPTIONAL_COLS = ['sources', 'answer_head'];
 
 /* ── 엔진 호출 ────────────────────────────────────────────────
    두 API 모두 "웹검색 도구를 붙였나" 로 모드가 갈린다. 도구를 안 붙이면
@@ -479,7 +501,7 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
         if (mode === 'search' && !searched) {
           rows.push({
             ...base, present: null, described: null, desc_ok: null,
-            rivals: [], citations: [], sources: null,
+            rivals: [], citations: [], sources: null, answer_head: null,
             error: '웹검색 미실행 — 답변 레이어로 세지 않음',
           });
           continue;
@@ -495,6 +517,8 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
           citations: mode === 'search' ? extractCitations(text, urls) : [],
           /* 챗GPT 는 검색 결과 목록을 따로 주지 않아 null. 클로드만 채워진다. */
           sources: (mode === 'search' && Array.isArray(sources)) ? normalizeSources(sources) : null,
+          /* 클로드 검색 답만 앞부분을 남긴다. 다른 칸은 null (answerHead 머리말). */
+          answer_head: (engine === 'claude' && mode === 'search') ? answerHead(text) : null,
           error: null,
         });
       } catch (err) {
@@ -507,7 +531,7 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
            상한이 모자란 건지 콜이 매달린 건지 영영 못 가른다. */
         rows.push({
           ...base, present: null, described: null, desc_ok: null,
-          rivals: [], citations: [], sources: null,
+          rivals: [], citations: [], sources: null, answer_head: null,
           error: (String((err && err.message) || 'failed').slice(0, 150)
             + ' (경과 ' + Math.round(spent / 1000) + '초/예산 '
             + Math.round(budget / 1000) + '초)').slice(0, 200),
@@ -519,12 +543,18 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, tasks.length)) }, worker));
 
   if (rows.length) {
-    let { error } = await db().from('ai_sov_probes').insert(rows);
-    /* sources 칸(마이그레이션 196)이 없는 DB 에서도 회차를 잃지 않는다. 칸 때문에 거절되면
-       그 칸만 빼고 다시 넣는다. 한 주치 32칸을 통째로 잃는 것보다 출처 없는 행이 낫다. */
-    if (error && /sources/i.test(String(error.message || '') + ' ' + String(error.details || ''))) {
-      console.warn('[sov] sources 칸 없이 다시 적는다:', error.message);
-      ({ error } = await db().from('ai_sov_probes').insert(rows.map((r) => { const c = Object.assign({}, r); delete c.sources; return c; })));
+    /* 나중에 더한 칸(sources 196, answer_head 198)이 없는 DB 에서도 회차를 잃지 않는다.
+       칸 때문에 거절되면 그 칸만 빼고 다시 넣는다. 한 주치를 통째로 잃는 것보다 그 칸이 빈 행이 낫다.
+       칸 이름이 오류 글에 없으면 다시 넣지 않고 그대로 실패한다(조용히 삼키지 않는다). */
+    let toInsert = rows;
+    let { error } = await db().from('ai_sov_probes').insert(toInsert);
+    for (let n = 0; error && n < OPTIONAL_COLS.length; n++) {
+      const msg = String(error.message || '') + ' ' + String(error.details || '');
+      const col = OPTIONAL_COLS.find((c) => (c in toInsert[0]) && new RegExp(c, 'i').test(msg));
+      if (!col) break;
+      console.warn('[sov] ' + col + ' 칸 없이 다시 적는다:', error.message);
+      toInsert = toInsert.map((r) => { const c = Object.assign({}, r); delete c[col]; return c; });
+      ({ error } = await db().from('ai_sov_probes').insert(toInsert));
     }
     if (error) throw error;
   }
@@ -742,6 +772,6 @@ function renderSovMd(rep) {
 module.exports = {
   TARGET_PROBES, PROBE_SETS,
   runSovProbe, buildSovReport, renderSovMd,
-  analyze, extractCitations, normalizeSources, papPatterns, sentences, reasonOf,
+  analyze, extractCitations, normalizeSources, answerHead, ANSWER_HEAD_MAX, papPatterns, sentences, reasonOf,
   PROBES, ENGINES, MODES, RIVALS, DESC_GOOD, DESC_BAD, engineReady,
 };
