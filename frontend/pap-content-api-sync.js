@@ -460,6 +460,9 @@ window._papFilmAutoPlay = function(){
       _api_id: a.id,
       // 참여 증폭 (2026-07) — 원본 IG 게시물 딥링크 (좋아요·저장·보내기 CTA)
       ig: a.source_instagram_url || '',
+      // 2026-12-13 — 웹 전용 기사(인스타 미게시). 홈 최신기사 캐러셀에서만 뺀다.
+      // 아티클 목록(/articles)·상세·검색에는 그대로 나온다.
+      webOnly: a.web_only === true,
       // 2026-08-08 — SSR 에만 있던 FAQ·MORE ARTICLES 를 SPA 로 (화면 두 벌 통일).
       // 목록 응답에는 faq 가 없으므로 undefined 로 남고, 상세 GET 이 채운다
       // (undefined = 아직 안 물어봄, null = 물어봤는데 없음 — 재요청 방지 구분).
@@ -767,7 +770,11 @@ window._papFilmAutoPlay = function(){
   // 전체 동기화(검색·전체목록용)는 기존대로 백그라운드에서 이어진다.
   function syncArticlesFast(){
     if(typeof artData==='undefined') return;
-    fetch(PAP_API_BASE + '/articles?status=published&limit=12&page=1')
+    /* 2026-12-13 — 홈에서는 웹 전용 기사를 서버에서 빼고 최신 12편을 받는다.
+       클라이언트에서만 거르면 최신 12편이 모두 웹 전용일 때 홈 최신기사가 멈춘다.
+       홈이 아닌 화면(목록)은 종전 그대로 전부 받는다. */
+    var _woQ = _isHomePath() ? '&exclude_web_only=1' : '';
+    fetch(PAP_API_BASE + '/articles?status=published&limit=12&page=1' + _woQ)
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(res){
         if(!res || !Array.isArray(res.data) || !res.data.length) return;
@@ -915,7 +922,7 @@ window._papFilmAutoPlay = function(){
     var added = 0;
     for(var i = 0; i < all.length && added < HOME_CAROUSEL_MORE; i++){
       var a = all[i];
-      if(!a) continue;
+      if(!a || a.webOnly) continue;   // 2026-12-13 — 웹 전용 기사는 홈 캐러셀에 안 붙인다
       var t = (a.t || '').trim();
       if(!t) continue;
       if((a.slug && have[a.slug]) || have['t:' + t]) continue;
@@ -1000,6 +1007,7 @@ window._papFilmAutoPlay = function(){
     var HOME_CAROUSEL_MAX = 100;
     var candidates = apiArticles.filter(function(a){
       if(!a) return false;
+      if(a.webOnly) return false;   // 2026-12-13 — 웹 전용 기사는 홈 캐러셀 제외(목록·상세는 노출)
       var title = (a.t || '').trim();
       var slug = a.slug || '';
       if(slug && existingSlugs[slug]) return false;

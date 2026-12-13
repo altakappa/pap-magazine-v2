@@ -19,12 +19,21 @@ const { buildMoreArticles } = require('../_lib/moreArticles');
 // 2026-09-14 — select('*') 는 렌더에 안 쓰는 embedding(19KB, 한 줄의 74%)까지
 // 브라우저에까지 실어 보냈다. 전송량 초과 사고 뒤 쓰는 열만 고른다 (_lib/articleCols.js).
 const { ARTICLE_SELECT } = require('../_lib/articleCols');
+// 2026-12-13 — 웹 전용 기사(web_only). 관리자 편집 폼이 체크 상태를 읽고 저장한다.
+// ARTICLE_SELECT(SSR 공용)에는 넣지 않는다: 열이 없을 때 SSR 까지 같이 멈추지 않게, 여기서만 덧붙이고 폴백한다.
+const { withWebOnlyFallback, isMissingWebOnly, normalizeWebOnly } = require('../_lib/webOnly');
+const ARTICLE_SELECT_WEB_ONLY = ARTICLE_SELECT + ', web_only';
+/* 단건 조회 열 — 열이 있으면 web_only 까지, 없으면(마이그레이션 198 전) 종전 목록 그대로 */
+function selectArticleRow(withWebOnly) {
+  const q = supabaseAdmin.from('articles');
+  return withWebOnly ? q.select(ARTICLE_SELECT_WEB_ONLY) : q.select(ARTICLE_SELECT);
+}
 
 // QA #202 — fields tracked in the audit diff for articles.
 const ARTICLE_AUDIT_FIELDS = [
   'title','subtitle','slug','status','category','published_date',
   'scheduled_publish_at','thumbnail_url','hero_image_url','content',
-  'tags','credits','custom_url'
+  'tags','credits','custom_url','web_only'
 ];
 
 module.exports = async function handler(req, res) {
@@ -36,11 +45,9 @@ module.exports = async function handler(req, res) {
   // GET: 단건 조회
   if (req.method === 'GET') {
     try {
-      const { data, error } = await supabaseAdmin
-        .from('articles')
-        .select(ARTICLE_SELECT)
+      const { data, error } = await withWebOnlyFallback((withWebOnly) => selectArticleRow(withWebOnly)
         .eq('id', id)
-        .single();
+        .single());
 
       if (error || !data) {
         return res.status(404).json({ error: 'Article not found' });
@@ -129,6 +136,9 @@ module.exports = async function handler(req, res) {
       for (const key of allowed) {
         if (req.body[key] !== undefined) updates[key] = req.body[key];
       }
+      // 2026-12-13 — 웹 전용 표시. 보낸 경우에만 바꾼다(boolean 으로 정규화).
+      const _wo = normalizeWebOnly(req.body.web_only);
+      if (_wo !== undefined) updates.web_only = _wo;
 
       // QA #222 — if the editor clears the slug (or sends ''), regenerate
       // it from the title so the SSR /article/<slug> route resolves on
@@ -153,11 +163,9 @@ module.exports = async function handler(req, res) {
       let priorStatus = null;
       let priorRow = null;
       {
-        const { data: prior } = await supabaseAdmin
-          .from('articles')
-          .select(ARTICLE_SELECT)
+        const { data: prior } = await withWebOnlyFallback((withWebOnly) => selectArticleRow(withWebOnly)
           .eq('id', id)
-          .single();
+          .single());
         priorRow = prior || null;
         priorStatus = prior ? prior.status : null;
         if (updates.status !== undefined) {
@@ -175,12 +183,23 @@ module.exports = async function handler(req, res) {
       // QA #202 — record who pressed Save.
       updates.updated_by = user.id;
 
-      const { data, error } = await supabaseAdmin
+      let { data, error } = await supabaseAdmin
         .from('articles')
         .update(updates)
         .eq('id', id)
         .select()
         .single();
+      // 마이그레이션 198 미적용이면 web_only 만 빼고 저장한다(나머지 수정이 막히지 않게).
+      if (error && updates.web_only !== undefined && isMissingWebOnly(error)) {
+        console.error('[articles PUT] web_only 열 없음 — 마이그레이션 198 미적용. 플래그 없이 저장');
+        delete updates.web_only;
+        ({ data, error } = await supabaseAdmin
+          .from('articles')
+          .update(updates)
+          .eq('id', id)
+          .select()
+          .single());
+      }
 
       if (error) throw error;
 

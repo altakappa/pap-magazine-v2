@@ -16,6 +16,8 @@ const { recordContentChange, attachAuthorship } = require('../_lib/audit');
 // 인코딩으로 노출됐다. 이제 공용 유틸(_lib/slug)로 ASCII 슬러그를 만든다:
 // 영문 제목 우선 → 없으면 국어의 로마자 표기법으로 음역.
 const { generateAsciiSlug, toAsciiSlug, ensureUniqueSlug } = require('../_lib/slug');
+// 2026-12-13 — 웹 전용 기사(web_only). 홈 캐러셀에서만 뺀다. 열이 아직 없으면 빼고 다시 읽는다.
+const { withWebOnlyFallback, stripWebOnly, isMissingWebOnly, normalizeWebOnly } = require('../_lib/webOnly');
 
 module.exports = async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -95,7 +97,9 @@ module.exports = async function handler(req, res) {
         'source_instagram_url',
         // QA #202 — surface authorship in the admin list (created_at +
         // FK columns; attachAuthorship resolves to display_name).
-        'created_at','created_by','updated_by'
+        'created_at','created_by','updated_by',
+        // 2026-12-13 — 웹 전용 표시. 홈 캐러셀이 이 값으로 걸러낸다(목록·상세는 그대로 노출).
+        'web_only'
       ].join(',');
 
       /* 관리자 목록(?fields=admin)용 슬림 컬럼 — QA(2026-07) 페이지네이션 건.
@@ -109,47 +113,60 @@ module.exports = async function handler(req, res) {
       const ADMIN_LIST_COLUMNS = [
         'id','title','slug','custom_url','thumbnail_url','category','tags',
         'published_date','status','scheduled_publish_at','view_count',
-        'created_at','created_by','updated_at','updated_by','admin_edited_at'
+        'created_at','created_by','updated_at','updated_by','admin_edited_at',
+        'web_only'
       ].join(',');
 
       const isAdminList = req.query.fields === 'admin';
-      let query = supabaseAdmin
-        .from('articles')
-        .select(isAdminList ? ADMIN_LIST_COLUMNS : LIST_COLUMNS, { count: 'exact' });
+      // 2026-12-13 — 홈 '최신기사' 빠른 경로(최신 12편)는 ?exclude_web_only=1 로 부른다.
+      // 클라이언트에서만 거르면 최신 12편이 전부 웹 전용 셀럽 기사일 때 홈이 갱신되지 않는다.
+      const excludeWebOnly = req.query.exclude_web_only === '1';
+      const buildQuery = (withWebOnly) => {
+        const cols = isAdminList ? ADMIN_LIST_COLUMNS : LIST_COLUMNS;
+        let query = supabaseAdmin
+          .from('articles')
+          .select(withWebOnly ? cols : stripWebOnly(cols), { count: 'exact' });
 
-      if (isScheduledFilter) {
-        // QA #199 — scheduled = status='published' + future
-        // scheduled_publish_at. Sort by the PUBLISH date (soonest first)
-        // so the admin sees what's about to go live at the top.
-        query = query.eq('status', 'published')
-                     .gt('scheduled_publish_at', new Date().toISOString())
-                     .order('scheduled_publish_at', { ascending: true });
-      } else {
-        // 정렬 (2026-07-20 수정): published_date 는 DATE 타입(시각 없음)이라
-        // 같은 날 발행분의 순서가 불확정이었다 — 인스타 자동수입은 하루에도
-        // 여러 건이 올라오므로 최신 기사가 아래로 밀리는 현상이 생긴다.
-        // created_at(타임스탬프)을 2차 키로 넣어 항상 최신이 위로 오게 고정.
-        query = query.eq('status', requestedStatus)
-                     .order('published_date', { ascending: false })
-                     .order('created_at', { ascending: false });
-      }
+        if (withWebOnly && excludeWebOnly) {
+          query = query.eq('web_only', false);
+        }
 
-      if (category) {
-        query = query.eq('category', category);
-      }
+        if (isScheduledFilter) {
+          // QA #199 — scheduled = status='published' + future
+          // scheduled_publish_at. Sort by the PUBLISH date (soonest first)
+          // so the admin sees what's about to go live at the top.
+          query = query.eq('status', 'published')
+                       .gt('scheduled_publish_at', new Date().toISOString())
+                       .order('scheduled_publish_at', { ascending: true });
+        } else {
+          // 정렬 (2026-07-20 수정): published_date 는 DATE 타입(시각 없음)이라
+          // 같은 날 발행분의 순서가 불확정이었다 — 인스타 자동수입은 하루에도
+          // 여러 건이 올라오므로 최신 기사가 아래로 밀리는 현상이 생긴다.
+          // created_at(타임스탬프)을 2차 키로 넣어 항상 최신이 위로 오게 고정.
+          query = query.eq('status', requestedStatus)
+                       .order('published_date', { ascending: false })
+                       .order('created_at', { ascending: false });
+        }
 
-      query = query.range(offset, offset + parseInt(limit) - 1);
+        if (category) {
+          query = query.eq('category', category);
+        }
 
-      // For the public-facing 'published' view, hide articles whose
-      // scheduled_publish_at is still in the future. The OR clause
-      // keeps backward-compat with rows that don't have
-      // scheduled_publish_at set. (isScheduledFilter already targets
-      // FUTURE rows above, so we skip the gate.)
-      if (requestedStatus === 'published' && !isScheduledFilter) {
-        query = query.or(`scheduled_publish_at.is.null,scheduled_publish_at.lte.${new Date().toISOString()}`);
-      }
+        query = query.range(offset, offset + parseInt(limit) - 1);
 
-      const { data, error, count } = await query;
+        // For the public-facing 'published' view, hide articles whose
+        // scheduled_publish_at is still in the future. The OR clause
+        // keeps backward-compat with rows that don't have
+        // scheduled_publish_at set. (isScheduledFilter already targets
+        // FUTURE rows above, so we skip the gate.)
+        if (requestedStatus === 'published' && !isScheduledFilter) {
+          query = query.or(`scheduled_publish_at.is.null,scheduled_publish_at.lte.${new Date().toISOString()}`);
+        }
+
+        return query;
+      };
+
+      const { data, error, count } = await withWebOnlyFallback(buildQuery);
       if (error) throw error;
 
       // QA #202 — batch-resolve created_by / updated_by into _creator /
@@ -193,6 +210,8 @@ module.exports = async function handler(req, res) {
         // QA #199 — editor-tunable scheduled-publish stamp. Optional.
         scheduled_publish_at,
       } = req.body;
+      // 2026-12-13 — 웹 전용 기사 표시(체크박스). 안 보내면 false(종전처럼 홈에 나옴).
+      const webOnly = normalizeWebOnly(req.body.web_only) === true;
 
       if (!title) {
         return res.status(400).json({ error: 'title is required' });
@@ -213,29 +232,35 @@ module.exports = async function handler(req, res) {
         ? toAsciiSlug(slug.trim()) || generateAsciiSlug(title, title_en)
         : generateAsciiSlug(title, title_en);
       const finalSlug = await ensureUniqueSlug(supabaseAdmin, 'articles', baseSlug);
-      const { data, error } = await supabaseAdmin
-        .from('articles')
-        .insert({
-          title,
-          subtitle: subtitle || null,
-          slug: finalSlug,
-          published_date: published_date || null,
-          category: category || null,
-          tags: tags || [],
-          thumbnail_url: thumbnail_url || null,
-          hero_image_url: hero_image_url || null,
-          content: content || '',
-          gallery: gallery || [],
-          credits: credits || [],
-          custom_url: custom_url || null,
-          status: status || 'published',
-          scheduled_publish_at: scheduled_publish_at || null,
-          // QA #202 — authorship stamps (creator == initial editor).
-          created_by: user.id,
-          updated_by: user.id,
-        })
-        .select()
-        .single();
+      const row = {
+        title,
+        subtitle: subtitle || null,
+        slug: finalSlug,
+        published_date: published_date || null,
+        category: category || null,
+        tags: tags || [],
+        thumbnail_url: thumbnail_url || null,
+        hero_image_url: hero_image_url || null,
+        content: content || '',
+        gallery: gallery || [],
+        credits: credits || [],
+        custom_url: custom_url || null,
+        status: status || 'published',
+        scheduled_publish_at: scheduled_publish_at || null,
+        // QA #202 — authorship stamps (creator == initial editor).
+        created_by: user.id,
+        updated_by: user.id,
+        web_only: webOnly,
+      };
+      let { data, error } = await supabaseAdmin
+        .from('articles').insert(row).select().single();
+      // 마이그레이션 198 미적용이면 web_only 없이 등록한다(기사 등록 자체가 막히지 않게).
+      if (error && isMissingWebOnly(error)) {
+        console.error('[articles POST] web_only 열 없음 — 마이그레이션 198 미적용. 플래그 없이 등록');
+        delete row.web_only;
+        ({ data, error } = await supabaseAdmin
+          .from('articles').insert(row).select().single());
+      }
 
       if (error) throw error;
 

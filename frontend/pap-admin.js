@@ -3518,6 +3518,8 @@ function _resetNewsEditorForm(){
   if(tagEl) tagEl.value = '';
   var pinEl = document.getElementById('newnewsPinOk');
   if(pinEl) pinEl.checked = false;
+  var woEl = document.getElementById('newnewsWebOnly');
+  if(woEl) woEl.checked = false;
   var thumb = document.getElementById('newnewsThumbUpload');
   if(thumb){
     // Restore the placeholder text + clear the file input.
@@ -3605,6 +3607,9 @@ function _hydrateNewsEditorForm(a){
     var _tags = Array.isArray(a.tags) ? a.tags : [];
     pinEl.checked = _tags.some(function(t){ return String(t==null?'':t).replace(/^#/,'').trim().toLowerCase() === 'pap:pin-ok'; });
   }
+  // 2026-12-13 — 웹 전용 기사 체크박스 = articles.web_only 로 복원.
+  var woEl = document.getElementById('newnewsWebOnly');
+  if(woEl) woEl.checked = a.web_only === true;
 
   // Pre-fill the thumbnail URL + render a visible preview thumbnail
   // so the editor can SEE the existing image without re-uploading it.
@@ -8433,6 +8438,9 @@ async function saveNewsArticle(forceMode){
     status: dbStatus,
     scheduled_publish_at: schedAt,
   };
+  // 2026-12-13 — 웹 전용 기사(홈 캐러셀 제외, 목록·상세는 노출).
+  var woEl = document.getElementById('newnewsWebOnly');
+  if(woEl) payload.web_only = !!woEl.checked;
   if(thumbUrl) payload.thumbnail_url = thumbUrl;
 
   // QA #224 — published_date priority:

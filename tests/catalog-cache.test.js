@@ -15,7 +15,7 @@ const faStart = src.indexOf('  var FETCH_ALL_CONCURRENCY = ');
 const faEnd = src.indexOf("        console.warn('[PAP Sync] Fetch error:', endpoint, err);");
 const block = src.slice(faStart, src.indexOf('  }\n', faEnd) + 4);
 t('fetchAll 이 두 군데 모두 _catalogJson 을 쓴다 (1쪽 + 나머지 쪽)', (block.match(/_catalogJson\(pageUrl\(/g) || []).length === 2 && !/fetch\(pageUrl\(/.test(block));
-t('STAGE 1(최신 12건) 은 캐시를 안 거친다', /fetch\(PAP_API_BASE \+ '\/articles\?status=published&limit=12&page=1'\)/.test(src) && /fetch\(PAP_API_BASE \+ '\/editorials\?status=published&limit=12&page=1&public=1'\)/.test(src));
+t('STAGE 1(최신 12건) 은 캐시를 안 거친다', /fetch\(PAP_API_BASE \+ '\/articles\?status=published&limit=12&page=1'(?: \+ _woQ)?\)/.test(src) /* 2026-12-13 홈은 ?exclude_web_only=1 을 붙인다 (web-only-articles.test.js) */ && /fetch\(PAP_API_BASE \+ '\/editorials\?status=published&limit=12&page=1&public=1'\)/.test(src));
 t('TTL 10분 · 캐시 이름 v1', /CATALOG_TTL_MS = 10 \* 60 \* 1000/.test(block) && /CATALOG_CACHE = 'pap-catalog-v1'/.test(block));
 
 /* 가짜 Cache API */
