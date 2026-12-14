@@ -200,6 +200,8 @@ function nicheIg(category) {
   for (const [re, acct] of NICHE_IG) if (re.test(c)) return acct;
   return null;
 }
+// 2026-12-14 도메니코 "전부 pap magazine 으로" — 기사·화보 하단 인스타 상자의 니치 계정 버튼 끔.
+const FUNNEL_NICHE_ON = false;
 // 카테고리별 맞춤 CTA 문구용 — { acct, topic }. 매칭 없으면 null.
 function nicheMeta(category, lang) {
   const c = String(category || '');
@@ -2522,7 +2524,10 @@ ${(kind === 'article' || kind === 'editorial') && UUID_RE.test(String(record.id 
     <aside class="ig-funnel">
       <div class="igf-kicker">${escText(LT.papIg)}</div>
       ${(() => {
-        const nm = nicheMeta(record.category, lang);
+        /* 2026-12-14 도메니코: "전부 pap magazine 으로 유입되게 해주고 pap beauty 는 빼줘".
+           카테고리별 니치 계정(@papbeauty_·@papfashion_·@pap_celeb …) 버튼을 끈다. 아래 버튼은
+           @pap_magazine 하나만. 니치 코드는 되살릴 때를 위해 남기고 FUNNEL_NICHE_ON 으로만 막는다. */
+        const nm = FUNNEL_NICHE_ON ? nicheMeta(record.category, lang) : null;
         // 카테고리 매칭 시: 해당 니치 채널을 주 CTA 로 앞세우고 문구도 맞춤.
         if (nm) return `<p class="igf-copy">${FT.niche(nm)}</p>
       <a class="igf-btn" href="/api/ig-out?src=ssr_niche&to=profile&url=${encodeURIComponent('https://www.instagram.com/' + nm.acct + '/')}" target="_blank" rel="noopener">${escText(LT.follow(nm.acct))}</a>

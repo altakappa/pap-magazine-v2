@@ -459,6 +459,9 @@ function _renderArticleBlocks(blocks, altFallback){
 // 허브-스포크 퍼널 (2026-07) — 기사 카테고리에 맞는 PAP 니치 계정을
 // 메인(@pap_magazine)과 나란히 노출해 이중 팔로우를 유도한다.
 function _papNicheIg(cat){
+  /* 2026-12-14 도메니코: "전부 pap magazine 으로 유입되게 해주고 pap beauty 는 빼줘".
+     니치 계정(+ @papbeauty_ 등) 버튼을 그리지 않는다. 아래 규칙은 되살릴 때를 위해 남긴다. */
+  var PAP_NICHE_ON=false; if(!PAP_NICHE_ON) return null;
   var c=String(cat||'').toLowerCase();
   if(c.indexOf('beauty')>-1) return 'papbeauty_';
   if(c.indexOf('fashion')>-1) return 'papfashion_';
