@@ -490,6 +490,18 @@ function resolveText(brandKey, i, W, H, ovText) {
     highlight: hl,
     highlightColor: spec.highlight ? spec.highlight.color : undefined,
   }));
+  /* 글 꾸미기(2026-12-14) — 제목도 칸(ko · en)마다 크기 · 색 · 정렬 · 글꼴 · 강조 · 옮김 · 그림자를 덮어쓴다(textLayer.styleBlock).
+     안 건드리면 아래는 아무 일도 하지 않는다. rise: 키운 블록이 위로 자란 만큼 — 그 위 블록을 같이 올린다. */
+  const TLs = require('./textLayer');
+  const sty = TLs.cleanStyle(i && i.textStyle), rise = {}, lead0 = {};
+  blocks.forEach((blk) => {
+    const st = sty[blk.key];
+    if (!st) return;
+    const px0 = blk.px;
+    lead0[blk.key] = blk.lead;
+    TLs.styleBlock(blk, st, W / 1080);
+    rise[blk.key] = (blk.px - px0) * 0.75;
+  });
   /* 아래에 붙는 뭉치(tail): 아래 블록부터 올라가며, 줄이 모자란 만큼 내린다. 아래 블록이 내려간
      만큼 위 블록도 같이 내려간다(사이를 지킨다). 줄 수는 실제 조판으로 센다 — 자동 줄바꿈으로
      두 줄이 되는 제목을 한 줄로 잘못 세면 안 된다. 글이 없는 블록은 건너뛴다. */
@@ -498,8 +510,14 @@ function resolveText(brandKey, i, W, H, ovText) {
     const b = spec.blocks[k], blk = blocks[k];
     if (!b.tail || !blk.text.trim()) continue;
     const n = require('./textLayer').layoutBlock({ ...blk, baseline: 0 }).lines.length;
-    if (n > 0 && n < b.maxLines) drop += (b.maxLines - n) * blk.lead;
+    if (lead0[b.key] === undefined) {
+      if (n > 0 && n < b.maxLines) drop += (b.maxLines - n) * blk.lead;
+    } else if (n > 0) {
+      /* 꾸민 블록 — 마지막 줄이 틀의 마지막 줄 자리에 오게 첫 줄을 잡는다(줄 간격이 달라졌고, 줄이 한도를 넘을 수도 있다). */
+      drop += (b.maxLines - 1) * lead0[b.key] - (n - 1) * blk.lead;
+    }
     blk.baseline += drop;
+    if (rise[b.key]) drop -= rise[b.key];                 // 키운 만큼 위로 자랐다 — 그 위 블록을 같이 올린다
   }
   /* 글자 그림자는 켰을 때만. 포토샵의 '크기' 를 가우시안 σ = 크기/2 로 옮긴다. */
   const shadow = (i && i.textShadow === true && spec.shadow)

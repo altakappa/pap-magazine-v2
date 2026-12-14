@@ -137,6 +137,8 @@ module.exports = async function handler(req, res) {
       key, tpl, extra, bare, srcPath: needsSource ? srcPath : '',
       adj: clampAdj(it.adj, opts),
       text: (it.text && typeof it.text === 'object') ? it.text : {},
+      /* 글 꾸미기 — 칸마다 얹는 덮어쓰기(크기 · 색 · 정렬 · 글꼴 · 강조 · 옮김 · 그림자). 값은 그리는 쪽이 거른다(textLayer.cleanStyle). */
+      style: (it.style && typeof it.style === 'object') ? it.style : null,
     });
   }
 
@@ -170,7 +172,7 @@ module.exports = async function handler(req, res) {
       if (pg.bare) {
         /* 사진 없이 — 투명 PNG. 표지는 영상에 얹는 덮개(로고 · 그라디언트 · 제목)와 같은 그림이다. */
         let bareFile;
-        if (pg.tpl) bareFile = await renderBareFile({ brand: opts.brand, template: pg.key, logoRaw, W: opts.W, H: opts.H, text: pg.text });
+        if (pg.tpl) bareFile = await renderBareFile({ brand: opts.brand, template: pg.key, logoRaw, W: opts.W, H: opts.H, text: pg.text, style: pg.style });
         else bareFile = { buffer: await logoOverlayPng(logoRaw, scrimFor(opts, !!opts.textPng)), ext: 'png', mime: 'image/png' };
         out.push({ ...(await putOutput(bareFile.buffer, bareFile.ext, bareFile.mime, 'bare')), bare: true });
         continue;
@@ -178,7 +180,7 @@ module.exports = async function handler(req, res) {
       if (!srcPath) {
         /* 사진이 없는 틀(마지막 장 · 글 카드 · 포스트잇) — 원본을 받지 않는다. 글은 실어 보낸다:
            2026-12-10 까지 여기서 text 를 빼먹어, 글 카드가 글 없이 바탕만 구워졌다(미리보기는 멀쩡했다). */
-        const endFile = await renderPageFile({ brand: opts.brand, template: pg.key, raw: null, logoRaw, W: opts.W, H: opts.H, text: pg.text });
+        const endFile = await renderPageFile({ brand: opts.brand, template: pg.key, raw: null, logoRaw, W: opts.W, H: opts.H, text: pg.text, style: pg.style });
         out.push(await putOutput(endFile.buffer, endFile.ext, endFile.mime));
         continue;
       }
@@ -207,7 +209,7 @@ module.exports = async function handler(req, res) {
         let file;
         try {
           if (pg.tpl) {
-            file = await renderPageFile({ brand: opts.brand, template: pg.key, raw, logoRaw, W: opts.W, H: opts.H, adj: pg.adj, text: pg.text, photos });
+            file = await renderPageFile({ brand: opts.brand, template: pg.key, raw, logoRaw, W: opts.W, H: opts.H, adj: pg.adj, text: pg.text, style: pg.style, photos });
           } else {
             /* 표지 · 사진만 — 같은 엔진. '사진만'은 제목 레이어를 빼고 굽는다. */
             const o = { ...opts, ...pg.adj };
@@ -228,7 +230,7 @@ module.exports = async function handler(req, res) {
         /* 영상에 얹는 틀(바이럴)은 사진 없이 굽는 덮개(띠 · 글자)를 그대로 얹고, 영상은 띠 사이의 창에 채워 넣는다. */
         let overlay, win = null;
         if (pg.tpl) {
-          overlay = (await renderBareFile({ brand: opts.brand, template: pg.key, logoRaw, W: opts.W, H: opts.H, text: pg.text })).buffer;
+          overlay = (await renderBareFile({ brand: opts.brand, template: pg.key, logoRaw, W: opts.W, H: opts.H, text: pg.text, style: pg.style })).buffer;
           if (pg.tpl.win) {
             const u = opts.W / 1080, even = (n) => Math.round(n / 2) * 2;
             const y = even(pg.tpl.win.top * u), h = even(opts.H - pg.tpl.win.top * u - pg.tpl.win.bottom * u);

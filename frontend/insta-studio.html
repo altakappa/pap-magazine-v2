@@ -212,6 +212,25 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 input[type=range]::-moz-range-track{height:3px;background:#2e2e36;border-radius:2px}
 input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#f2f2f4;border:none}
 
+/* 글 꾸미기(2026-12-14) — 글 칸 아래에 접어 둔 조절판. 색 동그라미는 손가락 크기(40px). */
+.stybtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin:8px 0 0;padding:0 14px;border:1px solid #2a2a30;
+        background:#15151a;color:#c9c9d1;border-radius:20px;font-size:13px;font-weight:500;cursor:pointer}
+.stybtn[aria-expanded=true]{background:#f2f2f4;color:#0a0a0a;border-color:#f2f2f4}
+.stybtn i{width:7px;height:7px;border-radius:50%;background:#ff98b9;display:inline-block}
+.sty{border:1px solid #2a2a30;border-radius:12px;padding:14px 12px 2px;margin:8px 0 0;background:#0f0f13}
+.sty .row label{flex:0 0 58px}
+.sty .lbl{margin:0 0 6px}
+.sty .seg{margin:0 0 14px}
+.sty .seg button{min-height:42px;font-size:13px;padding:0 2px}
+.sty select{width:100%;min-height:46px;margin:0 0 14px;background:#101014;color:#f2f2f4;border:1px solid #2a2a30;border-radius:11px;
+            padding:0 10px;font-family:inherit;font-size:16px}
+.sty input.txt{margin:0 0 10px}
+.sw{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;align-items:center}
+.sw button{width:40px;height:40px;border-radius:50%;border:2px solid #3a3a42;padding:0;cursor:pointer;font-size:11px;color:#c9c9d1;background:#15151a}
+.sw button[aria-pressed=true]{border-color:#f2f2f4;box-shadow:0 0 0 3px #0f0f13 inset}
+.sw input[type=color]{width:52px;height:40px;border:2px solid #3a3a42;border-radius:10px;background:#15151a;padding:2px;cursor:pointer}
+.sw input[type=color].on{border-color:#f2f2f4}
+
 /* 글자 크기 16px — 아이폰 사파리는 16px 보다 작은 입력칸을 누르면 화면을 확대해 버린다.
    font 줄임 속성 하나로 쓰면서 글꼴 자리에 inherit 를 넣으면 안 된다 — 그 조합은 무효라
    선언이 통째로 버려지고 브라우저 기본 글꼴(13px)이 된다. 종전 14px 도 그렇게 죽어 있었다. */
@@ -327,6 +346,8 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
     </div>
     <div class="seg hide" id="segHand" style="margin-top:10px">
       <button type="button" id="btnHand" aria-pressed="false">사진 손으로 옮기기</button>
+      <!-- 글 꾸미기(2026-12-14) — 미리보기에서 글을 잡아 끌어 옮긴다. -->
+      <button type="button" id="btnHandText" aria-pressed="false">글 손으로 옮기기</button>
     </div>
   </section>
 
@@ -427,6 +448,19 @@ var textOn = false, textVals = {}, textAlign = 'left', textHi = '', textShadow =
 var textImg = null, textTimer = null, textSeq = 0;
 var pageTimer = null, pageSeq = 0;
 var handOn = false, ptrs = {}, gest = null;     // 손으로 옮기기
+/* 글 꾸미기(2026-12-14). 도메니코: "글자는 확대나 축소 색깔지정 위치지정 좌정렬 우정렬 텍스트 지정 그림자 지정이 안되고
+   고정되어있음 … 매거진의 아이덴티티를 베이스로 하지만 자유롭고 창의적이게". 틀이 정한 조판 위에 칸마다 얹는 덮어쓰기다 —
+   안 건드린 값은 보내지 않고, 그러면 틀 그대로 나간다. 속지는 장 · 틀마다(it.sty[틀][칸]), 표지 제목은 textSty[칸].
+   값: s 크기% · al 정렬 · col 색 · sh 그림자(on/off) · font 글꼴 · em 강조할 말 · emCol 강조 색 · emB 굵게 · dx dy 옮김(1080 폭 기준 px). */
+var textSty = {}, textBoxes = {};               // 표지 제목의 꾸미기 · 미리보기에서 칸이 차지한 자리
+var styOpen = '';                               // 펼쳐 둔 조절판 — 'p:칸' (속지) · 'c:칸' (표지)
+var handText = false, tdrag = null, tghost = null;   // 글 손으로 옮기기 · 끄는 중 · 놓은 뒤 새 그림이 올 때까지의 자리 표시
+/* 글꼴 — 서버 textLayer.FONT_OPTS 와 같은 이름(하네스가 둘이 같은지 본다). 전부 우리가 싣고 있는 글꼴이다. */
+var STY_FONTS = [['pXLight','프리텐다드 아주 가늘게'],['pRegular','프리텐다드 보통'],['pMedium','프리텐다드 중간'],['pSemi','프리텐다드 조금 굵게'],
+                 ['pBold','프리텐다드 굵게'],['pXBold','프리텐다드 아주 굵게'],['iLightIt','Inter 가는 기울임'],['iItalic','Inter 기울임'],
+                 ['iBlack','Inter 가장 굵게'],['mono','모노 (타자기)'],['monoBold','모노 굵게'],['paper','페이퍼로지 (Pepperit)'],['noto','노토 산스']];
+/* 브랜드 색 — 틀에서 실제로 쓰는 색들(PAP: 흰 · 검정 · 아카이브 빨강 · 옅은 회색 / Pepperit: 흰 · 먹 · 분홍 · 옅은 분홍 · 크림). 그 밖의 색은 옆의 색 고르개로. */
+var STY_COLORS = { pap: ['#ffffff','#000000','#971616','#e2e2e2'], pepperit: ['#ffffff','#1a1a1a','#ff98b9','#f7d0de','#faf6f0'] };
 var startTpl = '', startOpen = true;            // 먼저 고른 썸네일 틀 ('' = 아직) · 목록을 펼쳐 두었나
 var vidText = true;                             // 릴스 영상 위에도 제목을 얹나
 var layKind = '', layNow = 'image';             // 자리: '' 자동 · 'image' 커버용 · 'video' 본문용 / 지금 조절값이 맞춰진 자리
@@ -792,6 +826,7 @@ function drawPage(){
           invalidate(); schedulePagePreview();
         });
         wrap.appendChild(ta);
+        if(f.style) styUI(wrap, it, f.key, false);
       }
       box.appendChild(wrap);
     });
@@ -861,7 +896,8 @@ function previewKey(it){
     (d && d.needsPhoto) ? [it.adj.imgScale, it.adj.offsetX, it.adj.offsetY, it.url] : 0,
     photoFields(it).map(function(f){ var e = extraOf(it, f.key); return e ? e.url : ''; }),
     /* 로고를 서버가 덮개에 그리는 틀(카드)은 로고를 켰는지 · 무슨 색인지도 그림을 바꾼다. */
-    (d && d.logoInOverlay) ? [!!opts.logoEnabled, logoVar] : 0]);
+    (d && d.logoInOverlay) ? [!!opts.logoEnabled, logoVar] : 0,
+    styOf(it) || 0]);
 }
 function schedulePagePreview(){
   if(pageTimer) clearTimeout(pageTimer);
@@ -897,7 +933,7 @@ async function fetchPagePreview(){
   try {
     var r = await fetch('/api/admin/studio/page-preview', {
       method:'POST', headers:headers(),
-      body: JSON.stringify({ brand: brandKey, aspect: aspect, template: it.tpl, text: it.text[it.tpl] || {},
+      body: JSON.stringify({ brand: brandKey, aspect: aspect, template: it.tpl, text: it.text[it.tpl] || {}, style: styOf(it),
                              previewW: PREVIEW_W, photo: def.needsPhoto ? previewPhoto(it) : null,
                              photos: (function(){ var o = {}; photoFields(it).forEach(function(f){ var dd = extraData(extraOf(it, f.key)); if(dd) o[f.key] = dd; }); return o; })(),
                              logoEnabled: !!opts.logoEnabled, logoVariant: logoVar })
@@ -905,9 +941,9 @@ async function fetchPagePreview(){
     var j = await r.json();
     if(my !== pageSeq || !r.ok || !j.png) return;      // 늦게 온 응답이 최신 것을 덮지 않게
     var im = new Image();
-    im.onload = function(){ it.ov = im; it.ovKey = key; it.ovSig = sig; if(picked[active] === it) paint(); };
+    im.onload = function(){ it.ov = im; it.ovKey = key; it.ovSig = sig; it.boxes = j.boxes || {}; tghost = null; if(picked[active] === it){ syncHand(); paint(); } };
     im.src = j.png;
-  } catch(e){ /* 미리보기 실패는 조용히 — 결과물은 서버가 다시 그린다 */ }
+  } catch(e){ tghost = null; /* 미리보기 실패는 조용히 — 결과물은 서버가 다시 그린다 */ }
 }
 
 function canMove(d){
@@ -926,6 +962,7 @@ function movePage(d){
 
 function syncPage(){
   ensureReelCover();
+  tdrag = null; tghost = null;                    // 끌던 글 표시는 장을 넘기면 지운다
   if(layFor(cur()) !== layNow){ applyLayout(); scheduleTextPreview(); }      // 장을 넘겨 자리(커버용 ↔ 본문용)가 바뀌었다
   drawLay(); drawReelMake();
   drawMode(); drawStart(); drawPage(); drawThumbs(); syncRanges(); drawTextFields(); schedulePagePreview(); paint();
@@ -1010,6 +1047,7 @@ function drawTextFields(){
       invalidate(); scheduleTextPreview();
     });
     wrap.appendChild(lab); wrap.appendChild(ta);
+    styUI(wrap, null, b.key, true);
     box.appendChild(wrap);
   });
   /* 강조색이 있는 브랜드(페퍼릿)만 — 제목에서 색을 바꿀 말을 적는다. */
@@ -1103,15 +1141,15 @@ async function fetchTextPreview(){
     var r = await fetch('/api/admin/studio/text-preview', {
       method:'POST', headers:headers(),
       body: JSON.stringify({ brand: brandKey, aspect: aspect, media: media, layoutMedia: layNow, textEnabled: true,
-                             textAlign: textAlign, text: textVals, textHighlight: textHi, textShadow: textShadow, previewW: PREVIEW_W })
+                             textAlign: textAlign, text: textVals, textHighlight: textHi, textShadow: textShadow, textStyle: textSty, previewW: PREVIEW_W })
     });
     var j = await r.json();
     if(my !== textSeq) return;           // 늦게 온 응답이 최신 것을 덮지 않게
-    if(!j.png){ textImg = null; paint(); return; }
+    if(!j.png){ textImg = null; textBoxes = {}; tghost = null; syncHand(); paint(); return; }
     var im = new Image();
-    im.onload = function(){ if(my === textSeq){ textImg = im; paint(); } };
+    im.onload = function(){ if(my === textSeq){ textImg = im; textBoxes = j.boxes || {}; tghost = null; syncHand(); paint(); } };
     im.src = j.png;
-  } catch(e){ /* 미리보기 실패는 조용히 — 결과물은 서버가 다시 그린다 */ }
+  } catch(e){ tghost = null; /* 미리보기 실패는 조용히 — 결과물은 서버가 다시 그린다 */ }
 }
 
 /* ───────── 조절값 ───────── */
@@ -1222,12 +1260,17 @@ function syncRanges(){
    손가락은 단추를 켰을 때만 받는다(위 CSS 주석). 마우스는 화면 내리기와 겹치지 않아 늘 받는다. */
 function canHand(){ var it = cur(); return !!it && it.kind === 'image' && !it.noPhoto && !!it.img; }
 function syncHand(){
-  var ok = canHand();
+  var ok = canHand(), okT = canHandText();
   if(!ok) handOn = false;
-  $('segHand').classList.toggle('hide', !ok);
-  $('stage').classList.toggle('hand', handOn);
+  if(!okT){ handText = false; tdrag = null; }
+  $('segHand').classList.toggle('hide', !ok && !okT);
+  $('btnHand').classList.toggle('hide', !ok);
+  $('btnHandText').classList.toggle('hide', !okT);
+  $('stage').classList.toggle('hand', handOn || handText);
   $('btnHand').setAttribute('aria-pressed', String(handOn));
   $('btnHand').textContent = handOn ? '손으로 옮기는 중 — 한 손가락 이동 · 두 손가락 확대' : '사진 손으로 옮기기';
+  $('btnHandText').setAttribute('aria-pressed', String(handText));
+  $('btnHandText').textContent = handText ? '글 옮기는 중 — 점선 안의 글을 잡고 끄세요' : '글 손으로 옮기기';
 }
 function gestNow(){
   var ids = Object.keys(ptrs), x = 0, y = 0, d = 0;
@@ -1245,6 +1288,7 @@ function gestStart(){
 }
 function lim(id, v){ var r = $(id); return Math.max(Number(r.min), Math.min(Number(r.max), v)); }
 function handDown(e){
+  if(handText && canHandText()){ textDown(e); return; }
   if(!canHand()) return;
   if(e.pointerType !== 'mouse' && !handOn) return;
   if(e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1254,6 +1298,7 @@ function handDown(e){
   e.preventDefault();
 }
 function handMove(e){
+  if(tdrag){ textMove(e); return; }
   if(!ptrs[e.pointerId] || !gest) return;
   ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
   var it = cur(), g = gestNow();
@@ -1268,6 +1313,7 @@ function handMove(e){
   e.preventDefault();
 }
 function handUp(e){
+  if(tdrag){ textUp(e); return; }
   if(!ptrs[e.pointerId]) return;
   delete ptrs[e.pointerId];
   if(Object.keys(ptrs).length) gestStart();
@@ -1276,6 +1322,227 @@ function handUp(e){
     var it = cur(), d = it && pageDef(it.tpl);
     if(d && d.needsPhoto) schedulePagePreview();     // 유리 상자는 사진이 바뀌면 다시 그려 받는다
   }
+}
+
+/* ───────── 글 꾸미기 (2026-12-14) ─────────
+   글 칸 아래의 「꾸미기」 를 펼치면 크기 · 정렬 · 색 · 그림자 · 글꼴 · 강조할 말 · 자리를 바꾼다. 그리는 것은 서버다
+   (미리보기와 결과물이 같은 코드) — 화면은 값만 들고 있다가 미리보기 · 굽기 요청에 실어 보낸다. */
+function styMap(it, cover){
+  if(cover) return textSty;
+  if(!it.sty) it.sty = {};
+  if(!it.sty[it.tpl]) it.sty[it.tpl] = {};
+  return it.sty[it.tpl];
+}
+/* 이 장 · 이 틀의 꾸미기(없으면 undefined — 요청에 실리지 않는다). */
+function styOf(it){
+  var m = it && it.sty && it.sty[it.tpl];
+  return (m && Object.keys(m).length) ? m : undefined;
+}
+function stySet(map, key, prop, val){
+  var o = map[key] || {};
+  if(val === undefined || val === null || val === '' || val === false) delete o[prop]; else o[prop] = val;
+  if(Object.keys(o).length) map[key] = o; else delete map[key];
+}
+function styChanged(cover){
+  invalidate();
+  if(cover) scheduleTextPreview(); else { var it = cur(); if(it) it.ovKey = ''; schedulePagePreview(); }
+}
+function styRedraw(cover){ if(cover) drawTextFields(); else drawPage(); }
+/* 색 동그라미 줄 — '틀대로' + 브랜드 색 + 색 고르개. 고르는 동안 칸을 다시 그리지 않는다(아이폰의 색 고르개가 닫힌다). */
+function stySwatches(now, onPick, idp){
+  var box = document.createElement('div'), list = STY_COLORS[brandKey] || STY_COLORS.pap, btns = [];
+  box.className = 'sw';
+  var pick = document.createElement('input');
+  function sync(v){
+    btns.forEach(function(b){ b.setAttribute('aria-pressed', String((b.dataset.c || '') === (v || ''))); });
+    var custom = !!v && list.indexOf(v) < 0;
+    pick.classList.toggle('on', custom);
+    if(custom) pick.value = v;
+  }
+  [''].concat(list).forEach(function(c){
+    var b = document.createElement('button');
+    b.type = 'button'; b.dataset.c = c;
+    if(c){ b.style.background = c; b.setAttribute('aria-label', '색 ' + c); } else { b.textContent = '틀'; b.setAttribute('aria-label', '틀의 색 그대로'); }
+    b.addEventListener('click', function(){ sync(c); onPick(c); });
+    btns.push(b); box.appendChild(b);
+  });
+  pick.type = 'color'; pick.id = idp; pick.value = '#ffd60a'; pick.setAttribute('aria-label', '다른 색 고르기');
+  pick.addEventListener('input', function(){ sync(pick.value); onPick(pick.value); });
+  box.appendChild(pick);
+  sync(now);
+  return box;
+}
+function styRange(label, id, min, max, step, val, unit, onIn){
+  var row = document.createElement('div'), lb = document.createElement('label'), r = document.createElement('input'), o = document.createElement('output');
+  row.className = 'row';
+  lb.textContent = label; lb.htmlFor = id;
+  r.type = 'range'; r.id = id; r.min = min; r.max = max; r.step = step; r.value = val;
+  o.id = id + '_o'; o.textContent = val + unit;
+  r.addEventListener('input', function(){ o.textContent = r.value + unit; onIn(Number(r.value)); });
+  row.appendChild(lb); row.appendChild(r); row.appendChild(o);
+  return row;
+}
+function styLabel(t){ var p = document.createElement('p'); p.className = 'lbl'; p.textContent = t; return p; }
+function styUI(wrap, it, key, cover){
+  var id = (cover ? 'c:' : 'p:') + key, map = styMap(it, cover), open = styOpen === id;
+  var btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'stybtn'; btn.id = 'sty_' + (cover ? 'c_' : 'p_') + key;
+  btn.setAttribute('aria-expanded', String(open));
+  function mark(){
+    btn.innerHTML = '';
+    if(map[key]){ btn.appendChild(document.createElement('i')); }
+    btn.appendChild(document.createTextNode(open ? '꾸미기 접기' : (map[key] ? '꾸미기 · 바꿨어요' : '꾸미기')));
+  }
+  mark();
+  btn.addEventListener('click', function(){ styOpen = open ? '' : id; styRedraw(cover); });
+  wrap.appendChild(btn);
+  if(!open) return;
+  var o = map[key] || {}, pn = document.createElement('div');
+  pn.className = 'sty'; pn.id = 'styPanel';
+  function set(prop, val){ stySet(map, key, prop, val); mark(); styChanged(cover); }
+  /* 크기 */
+  pn.appendChild(styRange('크기', 'sty_s', 40, 300, 5, o.s || 100, '%', function(v){ set('s', v === 100 ? '' : v); }));
+  /* 정렬 */
+  pn.appendChild(styLabel('정렬'));
+  var sgA = document.createElement('div'); sgA.className = 'seg'; sgA.id = 'sty_al';
+  seg(sgA, [{key:'',label:'틀대로'},{key:'left',label:'왼쪽'},{key:'center',label:'가운데'},{key:'right',label:'오른쪽'}], o.al || '', function(k){ set('al', k); styRedraw(cover); });
+  pn.appendChild(sgA);
+  /* 색 */
+  pn.appendChild(styLabel('글자 색'));
+  pn.appendChild(stySwatches(o.col || '', function(c){ set('col', c); }, 'sty_col'));
+  /* 그림자 */
+  pn.appendChild(styLabel('그림자'));
+  var sgS = document.createElement('div'); sgS.className = 'seg'; sgS.id = 'sty_sh';
+  seg(sgS, [{key:'',label:'틀대로'},{key:'on',label:'켜기'},{key:'off',label:'끄기'}], o.sh || '', function(k){ set('sh', k); styRedraw(cover); });
+  pn.appendChild(sgS);
+  /* 글꼴 */
+  pn.appendChild(styLabel('글꼴'));
+  var sel = document.createElement('select'); sel.id = 'sty_font';
+  [['', '틀대로']].concat(STY_FONTS).forEach(function(f){ var op = document.createElement('option'); op.value = f[0]; op.textContent = f[1]; sel.appendChild(op); });
+  sel.value = o.font || '';
+  sel.addEventListener('change', function(){ set('font', sel.value); });
+  pn.appendChild(sel);
+  /* 강조할 말 — 적은 말만 색을 바꾸거나 굵게. 처음 적으면 굵게부터 켠다(아무 표시가 없으면 적어도 달라지는 게 없다). */
+  pn.appendChild(styLabel('강조할 말 · 쉼표로 여러 개'));
+  var em = document.createElement('input');
+  em.type = 'text'; em.className = 'txt'; em.id = 'sty_em'; em.placeholder = '예: 파리, 2027'; em.autocapitalize = 'off'; em.autocomplete = 'off';
+  em.value = o.em || '';
+  var bB = document.createElement('button');
+  function syncB(){ var on = !!(map[key] && map[key].emB); bB.setAttribute('aria-pressed', String(on)); bB.textContent = on ? '강조한 말 굵게 켜짐' : '강조한 말 굵게 꺼짐'; }
+  em.addEventListener('input', function(){
+    var cu = map[key] || {};
+    if(em.value.trim() && !cu.emCol && !cu.emB) stySet(map, key, 'emB', true);
+    set('em', em.value.trim() ? em.value : ''); syncB();
+  });
+  pn.appendChild(em);
+  pn.appendChild(stySwatches(o.emCol || '', function(c){ set('emCol', c); }, 'sty_emCol'));
+  var sgB = document.createElement('div'); sgB.className = 'seg';
+  bB.type = 'button'; bB.id = 'sty_emB';
+  bB.addEventListener('click', function(){ set('emB', !(map[key] && map[key].emB)); syncB(); });
+  syncB(); sgB.appendChild(bB); pn.appendChild(sgB);
+  /* 자리 — 미리보기에서 손으로 끌어도 같은 값이 바뀐다. */
+  pn.appendChild(styLabel('자리 · 미리보기에서 「글 손으로 옮기기」 로 끌어도 돼요'));
+  pn.appendChild(styRange('좌우', 'sty_dx', -540, 540, 2, o.dx || 0, '', function(v){ set('dx', v || ''); }));
+  pn.appendChild(styRange('위아래', 'sty_dy', -960, 960, 2, o.dy || 0, '', function(v){ set('dy', v || ''); }));
+  var rs = document.createElement('button');
+  rs.type = 'button'; rs.className = 'btn ghost wide'; rs.id = 'sty_reset'; rs.textContent = '이 글을 틀대로 되돌리기'; rs.style.margin = '0 0 12px';
+  rs.addEventListener('click', function(){ delete map[key]; styChanged(cover); styRedraw(cover); });
+  pn.appendChild(rs);
+  wrap.appendChild(pn);
+}
+
+/* 글 손으로 옮기기 — 미리보기에서 글을 잡아 끈다. 서버가 미리보기와 함께 내려 준 칸의 자리(boxes · 미리보기 px)로 어느 글을
+   잡았는지 안다. 끄는 동안은 그 글의 그림을 손가락 따라 옮겨 보여 주고, 놓으면 서버가 새 자리에 다시 그려 준다.
+   바뀌는 값은 조절판의 「자리」 와 같은 것(dx · dy — 1080 폭 기준 px)이다. */
+function styKeysOf(it){
+  var def = pageDef(it.tpl);
+  if(def) return def.fields.filter(function(f){ return !!f.style; }).map(function(f){ return f.key; });
+  var sp = textSpec();
+  return (it.tpl === 'cover' && sp) ? sp.blocks.map(function(b){ return b.key; }) : [];
+}
+function boxesNow(it){
+  if(!it || it.kind === 'video') return null;
+  if(pageDef(it.tpl)) return (it.ov && it.ovSig === previewSig(it) && it.boxes) ? it.boxes : null;
+  return (it.tpl === 'cover' && textOn && textImg) ? textBoxes : null;
+}
+function canHandText(){
+  var it = cur(), bx = boxesNow(it);
+  return !!bx && styKeysOf(it).some(function(k){ return !!bx[k]; });
+}
+function textDown(e){
+  if(e.pointerType === 'mouse' && e.button !== 0) return;
+  var it = cur(), bx = boxesNow(it), cv = $('cv'), r = cv.getBoundingClientRect();
+  if(!bx || !(r.width > 0)) return;
+  var q = PREVIEW_W / r.width, x = (e.clientX - r.left) * q, y = (e.clientY - r.top) * q, best = '', bd = 1e9;
+  styKeysOf(it).forEach(function(k){
+    var b = bx[k]; if(!b) return;
+    var ddx = Math.max(b.x - x, 0, x - (b.x + b.w)), ddy = Math.max(b.y - y, 0, y - (b.y + b.h)), d = Math.sqrt(ddx * ddx + ddy * ddy);
+    if(d < bd){ bd = d; best = k; }
+  });
+  if(!best || bd > 36) return;                       // 글에서 먼 곳을 잡았다 — 아무것도 옮기지 않는다
+  var cover = !pageDef(it.tpl), o = styMap(it, cover)[best] || {};
+  tghost = null;
+  tdrag = { id: e.pointerId, key: best, cover: cover, x0: e.clientX, y0: e.clientY, w: r.width, dx0: o.dx || 0, dy0: o.dy || 0, mx: 0, my: 0, box: bx[best], moved: false };
+  try { cv.setPointerCapture(e.pointerId); } catch(_){}
+  paint();
+  e.preventDefault();
+}
+function textMove(e){
+  if(!tdrag || e.pointerId !== tdrag.id) return;
+  var it = cur(); if(!it){ tdrag = null; return; }
+  var u = 1080 / tdrag.w;
+  var ndx = Math.max(-1080, Math.min(1080, Math.round(tdrag.dx0 + (e.clientX - tdrag.x0) * u)));
+  var ndy = Math.max(-1920, Math.min(1920, Math.round(tdrag.dy0 + (e.clientY - tdrag.y0) * u)));
+  if(Math.abs(ndx - tdrag.dx0) + Math.abs(ndy - tdrag.dy0) >= 3) tdrag.moved = true;
+  if(!tdrag.moved) return;
+  var map = styMap(it, tdrag.cover);
+  stySet(map, tdrag.key, 'dx', ndx || ''); stySet(map, tdrag.key, 'dy', ndy || '');
+  tdrag.mx = (ndx - tdrag.dx0) * PREVIEW_W / 1080; tdrag.my = (ndy - tdrag.dy0) * PREVIEW_W / 1080;
+  /* 조절판이 이 글의 것이면 「자리」 막대도 같이 움직인다. */
+  if(styOpen === (tdrag.cover ? 'c:' : 'p:') + tdrag.key && $('sty_dx')){
+    $('sty_dx').value = ndx; $('sty_dx_o').textContent = String(ndx); $('sty_dy').value = ndy; $('sty_dy_o').textContent = String(ndy);
+  }
+  paint();
+  e.preventDefault();
+}
+function textUp(e){
+  if(!tdrag || e.pointerId !== tdrag.id) return;
+  var d = tdrag; tdrag = null;
+  if(d.moved){
+    tghost = d;                                      // 새 그림이 올 때까지 놓은 자리에 그대로 보여 준다
+    invalidate();
+    if(d.cover){ if(textTimer) clearTimeout(textTimer); fetchTextPreview(); }
+    else { var it = cur(); if(it) it.ovKey = ''; if(pageTimer) clearTimeout(pageTimer); fetchPagePreview(); }
+    var b0 = $('sty_' + (d.cover ? 'c_' : 'p_') + d.key);
+    if(b0 && styOpen !== (d.cover ? 'c:' : 'p:') + d.key) styRedraw(d.cover);     // 단추의 '바꿨어요' 표시
+  } else {
+    /* 끌지 않고 눌렀다 — 그 글의 조절판을 펼친다. */
+    styOpen = (d.cover ? 'c:' : 'p:') + d.key; styRedraw(d.cover);
+  }
+  paint();
+}
+/* 미리보기 위의 표시 — 글 옮기기를 켜면 잡을 수 있는 글에 점선을 두르고, 끄는 글은 손가락 따라 옮겨 그린다. */
+function paintTextHand(g, it){
+  var bx = boxesNow(it), gh = tdrag || tghost;
+  if(!bx) return;
+  if(gh && !(pageDef(it.tpl) ? !gh.cover : gh.cover)) gh = null;
+  g.save();
+  g.setLineDash([6, 5]);
+  if(handText){
+    g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.7)';
+    styKeysOf(it).forEach(function(k){ var b = bx[k]; if(!b || (gh && gh.key === k && (gh.mx || gh.my))) return; g.strokeRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12); });
+  }
+  if(gh && (gh.mx || gh.my)){
+    var b = gh.box, src = gh.cover ? textImg : it.ov;
+    if(src && src.naturalWidth){
+      var q = src.naturalWidth / PREVIEW_W, sx = Math.max(0, b.x - 4), sy = Math.max(0, b.y - 4);
+      var sw = Math.min(PREVIEW_W, b.x + b.w + 4) - sx, sh = Math.min(src.naturalHeight / q, b.y + b.h + 4) - sy;
+      if(sw > 0 && sh > 0){ g.globalAlpha = 0.9; g.drawImage(src, sx * q, sy * q, sw * q, sh * q, sx + gh.mx, sy + gh.my, sw, sh); g.globalAlpha = 1; }
+    }
+    g.lineWidth = 2; g.strokeStyle = '#ffffff';
+    g.strokeRect(b.x - 6 + gh.mx, b.y - 6 + gh.my, b.w + 12, b.h + 12);
+  }
+  g.restore();
 }
 
 /* ───────── 로고 ───────── */
@@ -1458,6 +1725,7 @@ function paint(){
         g.drawImage(logoImg, W * def.logo.leftPct / 100, W * def.logo.topPct / 100, plw, plh);
       }
     }
+    paintTextHand(g, it);
     return;
   }
   if(scrimOn(it)) drawScrim(g, W, H, opts);
@@ -1471,6 +1739,7 @@ function paint(){
     g.drawImage(logoImg, pos.x, pos.y, lw, lh);
     g.restore();
   }
+  paintTextHand(g, it);
 }
 
 function drawThumbs(){
@@ -1658,7 +1927,8 @@ $('btnReset').addEventListener('click', function(){
   if(cur() && cur().adj) cur().adj = defAdj();       // 사진 자리는 보고 있는 장만 되돌린다
   syncRanges(); invalidate(); schedulePagePreview(); paint();
 });
-$('btnHand').addEventListener('click', function(){ handOn = !handOn; syncHand(); });
+$('btnHand').addEventListener('click', function(){ handOn = !handOn; if(handOn) handText = false; syncHand(); paint(); });
+$('btnHandText').addEventListener('click', function(){ handText = !handText; if(handText) handOn = false; syncHand(); paint(); });
 $('btnVidText').addEventListener('click', function(){ vidText = !vidText; invalidate(); drawTextFields(); paint(); });
 $('btnStartChange').addEventListener('click', function(){ startOpen = true; drawStart(); });
 $('fileExtra').addEventListener('change', function(){
@@ -1758,13 +2028,13 @@ function renderBody(kind, idxs){
     logoAlpha: o.logoAlpha, scrimPct: o.scrimPct, scrimAlpha: o.scrimAlpha,
     imgScale: o.imgScale, offsetX: o.offsetX, offsetY: o.offsetY,
     logoEnabled: o.logoEnabled,
-    textEnabled: textOn && (kind !== 'video' || !isReel() || vidText), textAlign: textAlign, text: textVals, textHighlight: textHi, textShadow: textShadow,
-    /* 장마다 틀 · 글 · 사진 자리를 따로 보낸다. */
+    textEnabled: textOn && (kind !== 'video' || !isReel() || vidText), textAlign: textAlign, text: textVals, textHighlight: textHi, textShadow: textShadow, textStyle: textSty,
+    /* 장마다 틀 · 글 · 글 꾸미기 · 사진 자리를 따로 보낸다. */
     items: idxs.map(function(i){
       var p = picked[i];
-      if(p.noPhoto) return { template: p.tpl, text: p.text[p.tpl] || {} };
-      if(p.bare) return { template: p.tpl, text: p.text[p.tpl] || {}, bare: true };
-      var o = { path: p.path, template: p.tpl, text: p.text[p.tpl] || {}, adj: p.adj };
+      if(p.noPhoto) return { template: p.tpl, text: p.text[p.tpl] || {}, style: styOf(p) };
+      if(p.bare) return { template: p.tpl, text: p.text[p.tpl] || {}, style: styOf(p), bare: true };
+      var o = { path: p.path, template: p.tpl, text: p.text[p.tpl] || {}, style: styOf(p), adj: p.adj };
       photoFields(p).forEach(function(f){ var e = extraOf(p, f.key); if(e && e.path){ if(!o.photos) o.photos = {}; o.photos[f.key] = e.path; } });
       return o;
     })

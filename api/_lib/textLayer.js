@@ -368,6 +368,11 @@ function layoutBlock(b) {
   if (b.caps) terms = terms.map((t) => String(t).toUpperCase());     // 대문자로 바뀐 줄에서 찾는다
   const box = (b.box && b.box.up > 0) ? b.box : null;
   const ds = [], his = [], rects = [];
+  /* 글 꾸미기(2026-12-14): dx · dy 는 조판이 끝난 뒤 통째로 옮기는 거리(px). 굵은 낱말 표시(사용자 영역 문자)가 섞인 줄에서
+     색 강조를 찾을 때는 원래 글자로 되돌려 본다(글자 수가 같아 자리가 맞는다). bb 는 이 블록이 차지한 자리. */
+  const offX = Number(b.dx) || 0, offY = Number(b.dy) || 0;
+  const plainOf = (l) => (boldRev ? Array.from(l).map((ch) => (boldRev.has(ch) ? boldRev.get(ch) : ch)).join('') : l);
+  const bb = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   lines.forEach((line0, i) => {
     let line = line0, font = baseFont, trackPx = baseTrack;
     if (justify) {
@@ -383,8 +388,10 @@ function layoutBlock(b) {
       }
     }
     const w = justify ? 0 : measure(line);
-    const x = b.align === 'center' ? (b.x - w / 2) : (b.align === 'right' ? (b.x - w) : b.x);
-    const y = (Number(b.baseline) || 0) + i * lead;
+    const x = (b.align === 'center' ? (b.x - w / 2) : (b.align === 'right' ? (b.x - w) : b.x)) + offX;
+    const y = (Number(b.baseline) || 0) + i * lead + offY;
+    const bw = justify ? (Number(b.maxW) || 0) : w;
+    bb.x0 = Math.min(bb.x0, x); bb.x1 = Math.max(bb.x1, x + bw); bb.y0 = Math.min(bb.y0, y - px * 0.82 * sy); bb.y1 = Math.max(bb.y1, y + px * 0.24 * sy);
     if (box && b.boxAll) {
       /* 줄마다 통째로 상자를 깐다 — PAP '(패션위크) 타입2' 썸네일의 빨간 줄. */
       lineRects(font, line, x, y, px, trackPx, Array.from(line).map(() => true), box).forEach((r) => rects.push(r));
@@ -398,13 +405,95 @@ function layoutBlock(b) {
       ds.push(lineToPath(font, line, x, y, px, trackPx, sy));
       return;
     }
-    const part = lineToPathSplit(font, line, x, y, px, trackPx, highlightMask(line, terms), sy);
+    const part = lineToPathSplit(font, line, x, y, px, trackPx, highlightMask(plainOf(line), terms), sy);
     if (part.d) ds.push(part.d);
     if (part.hi) his.push(part.hi);
   });
   /* 굵은 낱말 표시(사용자 영역 문자)는 돌려줄 때 원래 글자로 되돌린다. */
   const plain = boldRev ? lines.map((l) => Array.from(l).map((ch) => (boldRev.has(ch) ? boldRev.get(ch) : ch)).join('')) : lines;
-  return { d: ds.join(' '), dHi: his.join(' '), lines: plain, rects };
+  return { d: ds.join(' '), dHi: his.join(' '), lines: plain, rects, bbox: bb.x1 > bb.x0 ? { x: bb.x0, y: bb.y0, w: bb.x1 - bb.x0, h: bb.y1 - bb.y0 } : null };
+}
+
+/* ── 글 꾸미기 (2026-12-14) ───────────────────────────────────────────
+   도메니코: "글자는 확대나 축소 색깔지정 위치지정 좌정렬 우정렬 텍스트 지정 그림자 지정이 안되고 고정되어있음. 이런 기능을
+   더 넣어서 기본적으로 매거진의 아이덴티티를 베이스로 하지만 자유롭고 창의적이게". 틀이 정한 조판을 바탕으로, 글 칸마다
+   얹는 덮어쓰기다. 아무것도 안 건드리면 틀 그대로 나간다.
+     s      크기 %(40~300 · 100 이 틀대로)        al   'left' | 'center' | 'right'
+     col    글자 색 #rrggbb                        sh   'on' | 'off' (그림자 — 없으면 틀대로)
+     font   글꼴(FONT_OPTS 의 이름)                dx dy 옮김(1080 폭 기준 px)
+     em     강조할 말(쉼표로 여러 개) · emCol 강조 색 · emB 굵게
+   글꼴은 싣고 있는 것(전부 SIL OFL)에서만 고른다. */
+const FONT_OPTS = {
+  pXLight:  { label: '프리텐다드 아주 가늘게', font: 'pretendardExtraLight' },
+  pRegular: { label: '프리텐다드 보통', font: 'pretendardRegular' },
+  pMedium:  { label: '프리텐다드 중간', font: 'pretendardMedium' },
+  pSemi:    { label: '프리텐다드 조금 굵게', font: 'ko' },
+  pBold:    { label: '프리텐다드 굵게', font: 'pretendardBold' },
+  pXBold:   { label: '프리텐다드 아주 굵게', font: 'pretendardExtraBold' },
+  iLightIt: { label: 'Inter 가는 기울임', font: 'en', fallback: 'pretendardRegular' },
+  iItalic:  { label: 'Inter 기울임', font: 'interItalic', fallback: 'pretendardMedium' },
+  iBlack:   { label: 'Inter 가장 굵게', font: 'interBlack', fallback: 'pretendardExtraBold' },
+  mono:     { label: '모노 (타자기)', font: 'plexRegular', fallback: 'pretendardRegular' },
+  monoBold: { label: '모노 굵게', font: 'plexBold', fallback: 'pretendardBold' },
+  paper:    { label: '페이퍼로지 (Pepperit)', font: 'paperlogy' },
+  noto:     { label: '노토 산스', font: 'notoRegular' },
+};
+const HEX6 = /^#[0-9a-f]{6}$/i;
+const emTerms = (v) => String(v == null ? '' : v).split(/[,\n，、]/).map((t) => t.trim().slice(0, 60)).filter(Boolean).slice(0, 8);
+/** 화면이 보낸 꾸미기 값을 걸러 낸다 — 아는 값만, 범위 안으로. 건드린 것이 없는 칸은 버린다. */
+function cleanStyle(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const lim = (v, a, z) => { const n = Number(v); return Number.isFinite(n) ? Math.max(a, Math.min(z, n)) : null; };
+  for (const k of Object.keys(raw).slice(0, 16)) {
+    if (!/^[A-Za-z0-9_]{1,24}$/.test(k)) continue;
+    const r = raw[k], o = {};
+    if (!r || typeof r !== 'object') continue;
+    const s = lim(r.s, 40, 300); if (s !== null && Math.abs(s - 100) > 0.01) o.s = s;
+    if (r.al === 'left' || r.al === 'center' || r.al === 'right') o.al = r.al;
+    if (HEX6.test(String(r.col || ''))) o.col = String(r.col).toLowerCase();
+    if (r.sh === 'on' || r.sh === 'off') o.sh = r.sh;
+    if (typeof r.font === 'string' && Object.prototype.hasOwnProperty.call(FONT_OPTS, r.font)) o.font = r.font;
+    const dx = lim(r.dx, -1080, 1080), dy = lim(r.dy, -1920, 1920);
+    if (dx) o.dx = dx;
+    if (dy) o.dy = dy;
+    const terms = emTerms(r.em);
+    if (terms.length && (HEX6.test(String(r.emCol || '')) || r.emB === true)) {
+      o.em = terms.join(', ');
+      if (HEX6.test(String(r.emCol || ''))) o.emCol = String(r.emCol).toLowerCase();
+      if (r.emB === true) o.emB = true;
+    }
+    if (Object.keys(o).length) out[k] = o;
+  }
+  return out;
+}
+/** 블록 하나에 꾸미기를 얹는다(그 자리에서 고친다). u = W/1080. opt.noScale: 크기는 이미 반영했다(표 틀 — 뭉치를 다시 쌓는다). */
+function styleBlock(b, st, u, opt) {
+  if (!b || !st) return b;
+  const s = (opt && opt.noScale) ? 1 : (Number(st.s) > 0 ? Number(st.s) / 100 : 1);
+  if (s !== 1) {
+    b.px *= s; b.lead *= s;
+    if (b.box) b.box = { ...b.box, up: b.box.up * s, down: b.box.down * s, padX: b.box.padX * s };
+    /* 키우면 줄이 더 접힌다 — 줄 수 한도 때문에 글이 잘리지 않게 넉넉히 푼다. */
+    if (s > 1) b.maxLines = Math.ceil((b.maxLines || 2) * s) + 1;
+  }
+  if (st.al) {
+    const mw = Number(b.maxW) || 0;
+    const left = b.align === 'center' ? b.x - mw / 2 : (b.align === 'right' ? b.x - mw : b.x);     // 글상자는 그대로 두고 그 안에서 맞춘다
+    b.align = st.al; b.justifyLast = false;
+    b.x = st.al === 'center' ? left + mw / 2 : (st.al === 'right' ? left + mw : left);
+  }
+  if (st.col) b.color = st.col;
+  if (st.font && FONT_OPTS[st.font]) { b.font = FONT_OPTS[st.font].font; b.fallback = FONT_OPTS[st.font].fallback; }
+  const terms = emTerms(st.em);
+  if (terms.length && !b.box) {
+    if (st.emCol) { b.highlight = terms; b.highlightColor = st.emCol; }
+    if (st.emB) { b.bold = terms; b.boldFont = 'pretendardExtraBold'; b.boldFallback = undefined; }
+  }
+  if (st.dx) b.dx = (Number(b.dx) || 0) + st.dx * u;
+  if (st.dy) b.dy = (Number(b.dy) || 0) + st.dy * u;
+  if (st.sh) b.sh = st.sh;
+  return b;
 }
 
 function esc(s) {
@@ -419,10 +508,20 @@ function esc(s) {
  */
 async function textLayerPng(spec) {
   const W = Math.max(1, Math.round(spec.W)), H = Math.max(1, Math.round(spec.H));
-  const parts = [], under = [];
+  const parts = [], under = [], shParts = [];
+  let shAll = true;
   for (const b of (spec.blocks || [])) {
-    const { d, dHi, rects } = layoutBlock(b);
+    const { d, dHi, rects, bbox } = layoutBlock(b);
     if (!d && !dHi) continue;
+    /* 미리보기가 글을 손으로 옮길 수 있게, 칸마다 차지한 자리를 적어 준다(sink 가 달린 블록만). */
+    if (bbox && b.sink && b.key) {
+      const k = String(b.key).replace(/_(l|r|m\d+)$/, ''), o = b.sink[k];
+      b.sink[k] = o ? { x: Math.min(o.x, bbox.x), y: Math.min(o.y, bbox.y), w: Math.max(o.x + o.w, bbox.x + bbox.w) - Math.min(o.x, bbox.x), h: Math.max(o.y + o.h, bbox.y + bbox.h) - Math.min(o.y, bbox.y) } : { ...bbox };
+    }
+    /* 그림자를 깔 블록: 레이어 전체에 그림자가 있으면 '끄기' 한 칸만 빼고, 없으면 '켜기' 한 칸만. */
+    const shOn = spec.shadow ? b.sh !== 'off' : b.sh === 'on';
+    if (!shOn) shAll = false;
+    const mark = parts.length, markU = under.length;
     if (rects && rects.length && /^#[0-9a-f]{3,8}$/i.test(String(b.highlightColor || ''))) {
       rects.forEach((r) => under.push('<rect x="' + num(r.x) + '" y="' + num(r.y) + '" width="' + num(r.w) + '" height="' + num(r.h) + '" fill="' + esc(b.highlightColor) + '"/>'));
     }
@@ -434,15 +533,21 @@ async function textLayerPng(spec) {
       const hiFill = /^#[0-9a-f]{3,8}$/i.test(String(b.highlightColor || '')) ? b.highlightColor : fill;
       parts.push('<path fill="' + esc(hiFill) + '" fill-opacity="' + op + '" d="' + dHi + '"/>');
     }
+    if (shOn) { for (let q = markU; q < under.length; q++) shParts.push(under[q]); for (let q = mark; q < parts.length; q++) shParts.push(parts[q]); }
   }
   if (!parts.length) return null;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">'
     + under.join('') + parts.join('') + '</svg>';     // 네모가 글자 아래
   const sharp = require('sharp');
   const glyphs = await sharp(Buffer.from(svg)).png().toBuffer();
-  const sh = spec.shadow;
-  if (!sh || !(Number(sh.opacity) > 0) || !(Number(sh.sigma) > 0)) return glyphs;
-  return withShadow(glyphs, W, H, Math.min(100, Number(sh.opacity)) / 100, Number(sh.sigma));
+  /* 그림자 값: 레이어의 것(표지 — 브랜드 값) 또는, 칸에서 켠 경우의 기본(검정 60% · 1080 폭 기준 크기 60px). */
+  const on = spec.shadow && Number(spec.shadow.opacity) > 0 && Number(spec.shadow.sigma) > 0;
+  const sh = on ? spec.shadow : (spec.shadow ? null : { opacity: 60, sigma: W * (30 / 1080) });
+  if (!sh || !shParts.length) return glyphs;
+  if (shAll) return withShadow(glyphs, W, H, Math.min(100, Number(sh.opacity)) / 100, Number(sh.sigma));
+  /* 몇 칸만 그림자를 까는 경우 — 그 칸들만 따로 그려 흐린 뒤, 전체 글자를 그 위에 얹는다. */
+  const src = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' + shParts.join('') + '</svg>')).png().toBuffer();
+  return withShadow(src, W, H, Math.min(100, Number(sh.opacity)) / 100, Number(sh.sigma), glyphs);
 }
 
 /* ── 글자 그림자 (2026-12-09) ─────────────────────────────────────────
@@ -457,7 +562,7 @@ async function textLayerPng(spec) {
    크기가 큰 흐림은 느리므로 1/8 로 줄여 흐린 뒤 다시 늘린다(어차피 뭉개진 그림이다).
    ⚠️ 포토샵의 '크기 N px' 를 가우시안 σ = N/2 로 옮겼다. 템플릿이 꺼져 있어
       합성본과 대조해 맞추지는 못했다 — 근사다. */
-async function withShadow(glyphPng, W, H, opacity, sigma) {
+async function withShadow(glyphPng, W, H, opacity, sigma, topPng) {
   const sharp = require('sharp');
   const { data } = await sharp(glyphPng).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const alpha = Buffer.alloc(W * H);
@@ -481,8 +586,8 @@ async function withShadow(glyphPng, W, H, opacity, sigma) {
   const rgba = Buffer.alloc(W * H * 4);                 // 검정, 알파만 채운다
   for (let i = 0; i < W * H; i++) rgba[i * 4 + 3] = Math.round(small.data[i * ch] * opacity);
   return sharp(rgba, { raw: { width: W, height: H, channels: 4 } })
-    .composite([{ input: glyphPng, left: 0, top: 0 }])
+    .composite([{ input: topPng || glyphPng, left: 0, top: 0 }])       // topPng: 그림자는 glyphPng 로 만들고, 위에는 이것을 얹는다
     .png().toBuffer();
 }
 
-module.exports = { FONT_FILES, loadFont, fontStack, fontOf, pathD, measureWith, lineToPath, wrapLines, layoutBlock, textLayerPng, highlightMask };
+module.exports = { FONT_FILES, loadFont, fontStack, fontOf, pathD, measureWith, lineToPath, wrapLines, layoutBlock, textLayerPng, highlightMask, FONT_OPTS, cleanStyle, styleBlock };

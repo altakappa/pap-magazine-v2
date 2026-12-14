@@ -107,10 +107,28 @@ function getTemplate(brand, key) {
   return (b && Object.prototype.hasOwnProperty.call(b, key)) ? b[key] : null;
 }
 
+/* 꾸밀 수 있는 칸 — 실제로 글자로 찍히는 칸만(고르는 칸 · 사진 칸 · '굵게 할 말' 같은 도움 칸은 빠진다).
+   표 틀은 뭉치(stacks)에 적힌 칸 이름에서 읽고, 손으로 짠 틀은 아래 표에 적는다. */
+const LEGACY_STYLE = {
+  pap: { long: ['title', 'body', 'sub'], archive: ['ko', 'en'], card: ['ko', 'en', 'tag'], short: ['quote'] },
+  pepperit: { box: ['body'], label: ['body'] },
+};
+function styleKeys(brand, key) {
+  const br = String(brand || '').toLowerCase();
+  if (LEGACY_STYLE[br] && LEGACY_STYLE[br][key]) return LEGACY_STYLE[br][key].slice();
+  const spec = PS.getSheet(br, key);
+  if (!spec) return [];
+  const seen = {};
+  const eat = (v) => ((v && v.stacks) || []).forEach((st) => (st.items || []).forEach((it) => { seen[it.f] = 1; }));
+  eat(spec);
+  Object.keys(spec.by || {}).forEach((k) => eat(spec.by[k]));
+  return Object.keys(seen);
+}
+
 /** 화면에 내려보내는 목록 — 표지는 여기 없다(화면이 따로 안다). */
 function listTemplates(brand) {
   const b = TEMPLATES[String(brand || '').toLowerCase()] || {};
-  return Object.keys(b).map((k) => ({
+  return Object.keys(b).map((k) => { const sk = styleKeys(brand, k); return {
     key: k, label: b[k].label, short: b[k].short, group: b[k].group || '', photo: b[k].photo, once: !!b[k].once, needsPhoto: !!b[k].needsPhoto,
     /* thumb: 썸네일로 쓰는 틀(화면의 첫 목록). aspect: 세로(9:16)로 잰 틀 — 고르면 판형도 같이 옮긴다. */
     thumb: !!b[k].thumb, aspect: b[k].aspect || '',
@@ -123,8 +141,9 @@ function listTemplates(brand) {
     logo: b[k].logo === 'pep' ? { leftPct: PEP_LOGO.left / 10.8, topPct: PEP_LOGO.top / 10.8, widthPct: PEP_LOGO.width / 10.8 }
       /* 아래 가운데 — 표지와 같은 로고 자리(폭 15% · 아래 1% · 농도 85%). */
       : (b[k].logo === 'pap' ? { bottomCenter: true, widthPct: ARCHIVE.logoPct, padPct: ARCHIVE.logoPad, alpha: ARCHIVE.logoAlpha } : null),
-    fields: b[k].fields.map((f) => ({ ...f, options: f.options ? f.options.map((o) => ({ ...o })) : undefined })),
-  }));
+    /* style: 이 칸은 꾸밀 수 있다(크기 · 색 · 정렬 · 글꼴 · 강조 · 옮김 · 그림자) — 화면이 칸 아래에 '꾸미기' 를 단다. */
+    fields: b[k].fields.map((f) => ({ ...f, options: f.options ? f.options.map((o) => ({ ...o })) : undefined, style: sk.indexOf(f.key) >= 0 || undefined })),
+  }; });
 }
 
 function clean(v, max) {
@@ -132,13 +151,19 @@ function clean(v, max) {
 }
 
 /* 글자 블록을 만든다. 크기·행간·자간은 PSD 값, 색은 #rrggbb. */
-function blk(u, o) {
-  return {
+function blk(u, o, opt) {
+  const b = {
     key: o.key || 'b', font: o.font, fallback: o.fallback, text: o.text,
     x: o.x, align: o.align || 'left', maxW: o.maxW, maxLines: o.maxLines,
     px: o.px * u, lead: o.lead * u, trackEm: o.trackEm || 0, baseline: o.baseline, color: o.color,
     caps: !!o.caps, scaleY: o.scaleY || 1,
   };
+  /* 글 꾸미기(2026-12-14) — 칸마다 얹는 덮어쓰기(크기 · 색 · 정렬 · 글꼴 · 강조 · 옮김 · 그림자). opt.boxes 는 칸이 차지한 자리를 받는 그릇. */
+  if (opt) {
+    if (opt.sty && opt.sty[b.key]) TL.styleBlock(b, opt.sty[b.key], u);
+    if (opt.boxes) b.sink = opt.boxes;
+  }
+  return b;
 }
 function lineCount(b) { return TL.layoutBlock({ ...b, baseline: 0 }).lines.length; }
 
@@ -164,28 +189,28 @@ function solid(W, H, rgb, alpha) {
      영문  Inter-ExtraLight 38/58 자간 -40   (본문과 빈 줄 하나 띄고)
    글상자 폭 866. 본문 마지막 줄에서 영문 첫 줄까지 112 (빈 줄 54 + 영문 행간 58). */
 const LONG = { x: 99, titleX: 100.4, maxW: 866, titleBase: 127.4, bodyBase: 318.6, gap: 109, bottom: 110 };
-async function layersLong(W, H, text) {
+async function layersLong(W, H, text, opt) {
   const u = W / 1080, out = [solid(W, H, [0, 0, 0], 0.6)], blocks = [];
   const title = clean(text.title, 200), body = clean(text.body, 1200), sub = clean(text.sub, 1200);
   if (title.trim()) {
     blocks.push(blk(u, { key: 'title', font: 'interItalic', fallback: 'pretendardMedium', text: title, x: LONG.titleX * u, maxW: LONG.maxW * u,
-      maxLines: 2, px: 42, lead: 50, trackEm: -40, baseline: LONG.titleBase * u, color: '#ffffff' }));
+      maxLines: 2, px: 42, lead: 50, trackEm: -40, baseline: LONG.titleBase * u, color: '#ffffff' }, opt));
   }
   const floor = H - LONG.bottom * u;                    // 글이 이 아래로 내려가지 않는다
   let y = LONG.bodyBase * u;
   if (body.trim()) {
     const maxLines = Math.max(1, Math.floor((floor - y) / (70 * u)) + 1);
     const b = blk(u, { key: 'body', font: 'pretendardMedium', text: body, x: LONG.x * u, maxW: LONG.maxW * u,
-      maxLines, px: 50, lead: 70, trackEm: -20, baseline: y, color: '#ffffff' });
+      maxLines, px: 50, lead: 70, trackEm: -20, baseline: y, color: '#ffffff' }, opt);
     blocks.push(b);
-    y += (lineCount(b) - 1) * 70 * u + LONG.gap * u;
+    y += (lineCount(b) - 1) * b.lead + LONG.gap * u;                 // b.lead: 꾸미기로 키웠으면 그만큼 더 내려간다(안 건드리면 70)
   } else {
     y += (38 - 50) * 0.72 * u;                           // 본문이 없으면 영문이 그 자리에서 시작한다
   }
   if (sub.trim() && y <= floor) {
     const maxLines = Math.max(1, Math.floor((floor - y) / (58 * u)) + 1);
     blocks.push(blk(u, { key: 'sub', font: 'interExtraLight', fallback: 'pretendardMedium', text: sub, x: LONG.x * u, maxW: LONG.maxW * u,
-      maxLines, px: 38, lead: 58, trackEm: -40, baseline: y, color: '#ffffff' }));
+      maxLines, px: 38, lead: 58, trackEm: -40, baseline: y, color: '#ffffff' }, opt));
   }
   const png = await TL.textLayerPng({ W, H, blocks });
   if (png) out.push({ input: png, left: 0, top: 0 });
@@ -212,7 +237,7 @@ function rampAt(d) {                                     // d: 띠 가장자리�
   }
   return 1;
 }
-async function layersShort(W, H, text) {
+async function layersShort(W, H, text, opt) {
   const u = W / 1080, out = [];
   const band = Math.min(H, Math.round(SHORT.bandH * u)), top = Math.max(0, Math.round(H / 2 - band / 2));
   const col = Buffer.alloc(band * 4);
@@ -227,9 +252,9 @@ async function layersShort(W, H, text) {
   const quote = clean(text.quote, 300);
   if (quote.trim()) {
     const b = blk(u, { key: 'quote', font: 'interBold', fallback: 'pretendardBold', text: quote, x: W / 2, align: 'center', maxW: 900 * u,
-      maxLines: 3, px: 58, lead: 68, trackEm: -26, baseline: 0, color: '#ffffff', caps: true, scaleY: 1.3 });
+      maxLines: 3, px: 58, lead: 68, trackEm: -26, baseline: 0, color: '#ffffff', caps: true, scaleY: 1.3 }, opt);
     const n = lineCount(b);
-    b.baseline = H / 2 + SHORT.midBase * u - ((n - 1) / 2) * 68 * u;
+    b.baseline = H / 2 + SHORT.midBase * (b.px / 58) - ((n - 1) / 2) * b.lead;
     const png = await TL.textLayerPng({ W, H, blocks: [b] });
     if (png) out.push({ input: png, left: 0, top: 0 });
   }
@@ -278,7 +303,7 @@ async function bandLayer(W, H, midY, bandH, alpha, table) {
 function parseTerms(v) {
   return String(v == null ? '' : v).split(/[,\n，、]/).map((t) => t.trim().slice(0, 40)).filter(Boolean).slice(0, 6);
 }
-async function layersArchive(W, H, text, logoRaw) {
+async function layersArchive(W, H, text, logoRaw, opt) {
   const u = W / 1080, out = [];
   const pos = Object.prototype.hasOwnProperty.call(ARCHIVE.shift, text.pos) ? text.pos : 'center';
   /* 가운데 자리는 판형의 가운데를 따라간다(1350 높이에서 잰 값을 가운데 기준으로 옮긴다).
@@ -293,7 +318,7 @@ async function layersArchive(W, H, text, logoRaw) {
   let n = 2;
   if (ko.trim()) {
     const b = blk(u, { key: 'ko', font: 'pretendardBold', text: ko, x: ARCHIVE.cx * u, align: 'center', maxW: 900 * u,
-      maxLines: 2, px: 80, lead: ARCHIVE.koLead, trackEm: 0, baseline: ARCHIVE.koBase * u + dy, color: '#ffffff' });
+      maxLines: 2, px: 80, lead: ARCHIVE.koLead, trackEm: 0, baseline: ARCHIVE.koBase * u + dy, color: '#ffffff' }, opt);
     b.highlight = terms; b.highlightColor = ARCHIVE.red;
     b.box = { up: ARCHIVE.koBox.up * u, down: ARCHIVE.koBox.down * u, padX: ARCHIVE.koBox.padX * u };
     n = lineCount(b);
@@ -304,7 +329,7 @@ async function layersArchive(W, H, text, logoRaw) {
     const b = blk(u, { key: 'en', font: 'interRegular', fallback: 'pretendardMedium', text: en, x: ARCHIVE.enCx * u, align: 'center', maxW: 940 * u,
       /* 자간: PSD 는 -30 인데 0 으로 쓴다. 폴더에 있는 Inter 는 28pt 용(글자 사이가 좁게 깎인 것)뿐이라
          -30 을 더 주면 폭이 456 이 된다(템플릿 480). 0 일 때 480 에 맞는다. */
-      maxLines: 1, px: ARCHIVE.enPx, lead: 50, trackEm: 0, scaleY: ARCHIVE.enScaleY, baseline: (ARCHIVE.enBase - (2 - Math.max(1, n)) * ARCHIVE.koLead) * u + dy, color: '#ffffff', caps: true });
+      maxLines: 1, px: ARCHIVE.enPx, lead: 50, trackEm: 0, scaleY: ARCHIVE.enScaleY, baseline: (ARCHIVE.enBase - (2 - Math.max(1, n)) * ARCHIVE.koLead) * u + dy, color: '#ffffff', caps: true }, opt);
     b.highlight = terms; b.highlightColor = ARCHIVE.red;
     b.box = { up: ARCHIVE.enBox.up * u, down: ARCHIVE.enBox.down * u, padX: ARCHIVE.enBox.padX * u };
     blocks.push(b);
@@ -348,8 +373,10 @@ function cardAsset(name) {
 }
 /* 글자 한 덩이 + 아래로 떨어지는 그림자. 그림자는 글자 모양을 흐려 dy 만큼 내려 깐 검정이다. */
 async function textWithDrop(W, H, block, sh, u) {
-  const png = await TL.textLayerPng({ W, H, blocks: [block] });
+  /* 이 틀은 그림자를 직접 깐다 — 칸의 그림자 표시(sh)는 여기서 읽고, 글자 겹에는 넘기지 않는다(두 번 깔리지 않게). */
+  const png = await TL.textLayerPng({ W, H, blocks: [block.sh ? { ...block, sh: undefined } : block] });
   if (!png) return [];
+  if (block.sh === 'off') return [{ input: png, left: 0, top: 0 }];
   const a = await sharp(png).ensureAlpha().extractChannel(3).blur(Math.max(0.3, sh.sigma * u)).raw().toBuffer();
   const dy = Math.round(sh.dy * u), rgba = Buffer.alloc(W * H * 4);
   for (let y = dy; y < H; y++) {
@@ -358,7 +385,7 @@ async function textWithDrop(W, H, block, sh, u) {
   }
   return [{ input: rgba, raw: { width: W, height: H, channels: 4 }, left: 0, top: 0 }, { input: png, left: 0, top: 0 }];
 }
-async function layersCard(base, W, H, text, logoRaw) {
+async function layersCard(base, W, H, text, logoRaw, opt) {
   const u = W / 1080, out = [];
   const yb = (y) => H - (1350 - y) * u;                    // 1350 높이에서 잰 y 를 바닥 기준으로
   const bx = Math.round(CARD.ox * u), by = Math.round(yb(CARD.oy)), bw = Math.round(CARD.w * u), bh = Math.round(CARD.h * u);
@@ -380,16 +407,16 @@ async function layersCard(base, W, H, text, logoRaw) {
   const ko = clean(text.ko, 200), en = clean(text.en, 300), tag = clean(text.tag, 120).replace(/\n+/g, ' ');
   if (ko.trim()) {
     (await textWithDrop(W, H, blk(u, { key: 'ko', font: 'pretendardBold', text: ko, x: CARD.x * u, maxW: CARD.maxW * u,
-      maxLines: 2, px: 60, lead: 66, trackEm: 0, baseline: yb(CARD.koBase), color: '#ffffff' }), CARD.koShadow, u)).forEach((l) => out.push(l));
+      maxLines: 2, px: 60, lead: 66, trackEm: 0, baseline: yb(CARD.koBase), color: '#ffffff' }, opt), CARD.koShadow, u)).forEach((l) => out.push(l));
   }
   if (en.trim()) {
     (await textWithDrop(W, H, blk(u, { key: 'en', font: 'interItalic', fallback: 'pretendardMedium', text: en, x: CARD.x * u, maxW: CARD.maxW * u,
-      maxLines: 2, px: 30, lead: 36, trackEm: -40, baseline: yb(CARD.enBase), color: '#ffffff' }), CARD.enShadow, u)).forEach((l) => out.push(l));
+      maxLines: 2, px: 30, lead: 36, trackEm: -40, baseline: yb(CARD.enBase), color: '#ffffff' }, opt), CARD.enShadow, u)).forEach((l) => out.push(l));
   }
   if (tag.trim()) {
     (await textWithDrop(W, H, blk(u, { key: 'tag', font: 'pretendardMedium', text: tag, x: CARD.x * u, maxW: CARD.tagMaxW * u,
       /* 자간: PSD 는 -20 인데 -6 으로 쓴다 — 대문자 간격 보정(짧은 글 틀과 같은 이유). -20 이면 폭이 500, 템플릿은 512. */
-      maxLines: 1, px: 30, lead: 36, trackEm: -6, baseline: yb(CARD.tagBase), color: '#ffffff', caps: true }), CARD.tagShadow, u)).forEach((l) => out.push(l));
+      maxLines: 1, px: 30, lead: 36, trackEm: -6, baseline: yb(CARD.tagBase), color: '#ffffff', caps: true }, opt), CARD.tagShadow, u)).forEach((l) => out.push(l));
   }
   if (logoRaw) {
     /* 로고 파일에는 투명 여백이 있다 — 잘라 내고 글자 폭을 82 에 맞춘다. */
@@ -422,7 +449,7 @@ async function pepLogoLayer(logoRaw, W) {
 const BOX = { x: 103, w: 876, h: 262, bottom: 122, r: 28, blur: 10, line: 3, lineAlpha: 0.75,
   shadowAlpha: 0.10, shadowDy: 40, shadowSigma: 40, textMaxW: 836, midBase: 10.7 };
 let _veil = null;
-async function layersBox(base, W, H, text, logoRaw) {
+async function layersBox(base, W, H, text, logoRaw, opt) {
   const u = W / 1080, out = [];
   const bw = Math.round(BOX.w * u), bh = Math.round(BOX.h * u);
   const bx = Math.round(BOX.x * u), by = Math.round(H - BOX.bottom * u - BOX.h * u), r = BOX.r * u;
@@ -472,9 +499,9 @@ async function layersBox(base, W, H, text, logoRaw) {
   const body = clean(text.body, 400);
   if (body.trim()) {
     const b = blk(u, { key: 'body', font: 'notoRegular', text: body, x: W / 2, align: 'center', maxW: BOX.textMaxW * u,
-      maxLines: 4, px: 30, lead: 40, trackEm: 0, baseline: 0, color: '#1a1a1a' });
+      maxLines: 4, px: 30, lead: 40, trackEm: 0, baseline: 0, color: '#1a1a1a' }, opt);
     const n = lineCount(b);
-    b.baseline = by + bh / 2 + BOX.midBase * u - ((n - 1) / 2) * 40 * u;
+    b.baseline = by + bh / 2 + BOX.midBase * (b.px / 30) - ((n - 1) / 2) * b.lead;
     const png = await TL.textLayerPng({ W, H, blocks: [b] });
     if (png) out.push({ input: png, left: 0, top: 0 });
   }
@@ -488,20 +515,21 @@ async function layersBox(base, W, H, text, logoRaw) {
      상자 (247,208,222) · 왼쪽 92 · 아래 229 · 높이 36 + 줄 수 × 40
      글   Noto Sans KR Regular 30/40 검정, 상자 가운데 정렬 */
 const LABEL = { left: 92, bottom: 229, padW: 179, padH: 36, color: [247, 208, 222], firstBase: 49.7, minW: 260 };
-async function layersLabel(W, H, text, logoRaw) {
+async function layersLabel(W, H, text, logoRaw, opt) {
   const u = W / 1080, out = [];
   const body = clean(text.body, 200);
   if (body.trim()) {
     const b = blk(u, { key: 'body', font: 'notoRegular', text: body, x: 0, align: 'center', maxW: (1080 - 2 * LABEL.left - LABEL.padW) * u,
-      maxLines: 3, px: 30, lead: 40, trackEm: 0, baseline: 0, color: '#000000' });
-    const lines = TL.layoutBlock({ ...b }).lines;
+      maxLines: 3, px: 30, lead: 40, trackEm: 0, baseline: 0, color: '#000000' }, opt);
+    b.align = 'center';                                    // 딱지는 글 폭에 맞춰 늘어난다 — 정렬은 늘 가운데(꾸미기의 정렬은 여기서 뜻이 없다)
+    const lines = TL.layoutBlock({ ...b, dx: 0, dy: 0 }).lines;
     const measure = TL.measureWith(TL.fontOf(b), b.px, 0);
     const tw = Math.max.apply(null, lines.map((l) => measure(l)));
-    const bw = Math.round(Math.max(LABEL.minW * u, tw + LABEL.padW * u)), bh = Math.round((LABEL.padH + 40 * lines.length) * u);
+    const bw = Math.round(Math.max(LABEL.minW * u, tw + LABEL.padW * u)), bh = Math.round((LABEL.padH + (b.lead / u) * lines.length) * u);
     const bx = Math.round(LABEL.left * u), by = Math.round(H - LABEL.bottom * u - bh);
     out.push({ input: { create: { width: bw, height: bh, channels: 4, background: { r: LABEL.color[0], g: LABEL.color[1], b: LABEL.color[2], alpha: 1 } } }, left: bx, top: by });
     b.x = bx + bw / 2;
-    b.baseline = by + LABEL.firstBase * u;
+    b.baseline = by + (LABEL.padH / 2) * u + (LABEL.firstBase - LABEL.padH / 2) * (b.lead / 40);     // 키운 글은 상자 안에서 같은 비율로 앉는다
     const png = await TL.textLayerPng({ W, H, blocks: [b] });
     if (png) out.push({ input: png, left: 0, top: 0 });
   }
@@ -511,15 +539,15 @@ async function layersLabel(W, H, text, logoRaw) {
 }
 
 /* 틀의 겹(layer)들. base = 사진이 앉은 캔버스(PNG) — 유리 상자만 쓴다. */
-async function buildLayers(brand, template, base, W, H, text, logoRaw, photos) {
-  if (brand === 'pap' && template === 'long') return layersLong(W, H, text);
-  if (brand === 'pap' && template === 'short') return layersShort(W, H, text);
-  if (brand === 'pap' && template === 'archive') return layersArchive(W, H, text, logoRaw);
-  if (brand === 'pap' && template === 'card') return layersCard(base, W, H, text, logoRaw);
-  if (brand === 'pepperit' && template === 'box') return layersBox(base, W, H, text, logoRaw);
-  if (brand === 'pepperit' && template === 'label') return layersLabel(W, H, text, logoRaw);
+async function buildLayers(brand, template, base, W, H, text, logoRaw, photos, opt) {
+  if (brand === 'pap' && template === 'long') return layersLong(W, H, text, opt);
+  if (brand === 'pap' && template === 'short') return layersShort(W, H, text, opt);
+  if (brand === 'pap' && template === 'archive') return layersArchive(W, H, text, logoRaw, opt);
+  if (brand === 'pap' && template === 'card') return layersCard(base, W, H, text, logoRaw, opt);
+  if (brand === 'pepperit' && template === 'box') return layersBox(base, W, H, text, logoRaw, opt);
+  if (brand === 'pepperit' && template === 'label') return layersLabel(W, H, text, logoRaw, opt);
   const sheet = PS.getSheet(brand, template);
-  if (sheet) return PS.layersSheet(sheet, base, W, H, text, photos);
+  if (sheet) return PS.layersSheet(sheet, base, W, H, text, photos, opt);
   throw new Error('구현되지 않은 틀: ' + brand + '/' + template);
 }
 
@@ -529,10 +557,17 @@ function endPage(W, H) {
 }
 
 /* 사진 없이 들어가는 표 틀(글 카드 · 포스트잇) — 바탕색 위에 겹을 얹은 불투명 장. 미리보기도 같은 그림을 쓴다. */
-async function sheetPage(brand, template, W, H, text) {
+async function sheetPage(brand, template, W, H, text, opt) {
   const spec = PS.getSheet(String(brand).toLowerCase(), template);
-  const layers = await PS.layersSheet(spec, null, W, H, text);
+  const layers = await PS.layersSheet(spec, null, W, H, text, null, opt);
   return sharp({ create: { width: W, height: H, channels: 3, background: PS.sheetBg(spec, text) || '#000000' } }).composite(layers).png().toBuffer();
+}
+
+/* 글 꾸미기 — 요청의 style(칸 이름 → 덮어쓰기)을 걸러 그리기 쪽에 넘길 꼴로. boxes 가 있으면 칸이 차지한 자리를 거기 적는다. */
+function styleOpt(p) {
+  const sty = TL.cleanStyle(p && p.style);
+  const any = Object.keys(sty).length > 0;
+  return (any || (p && p.boxes)) ? { sty, boxes: (p && p.boxes) || null } : undefined;
 }
 
 /**
@@ -545,18 +580,18 @@ async function renderPage(p) {
   const tpl = getTemplate(p.brand, p.template);
   if (!tpl) throw new Error('알 수 없는 틀: ' + p.brand + '/' + p.template);
   const W = Math.round(p.W), H = Math.round(p.H), text = (p.text && typeof p.text === 'object') ? p.text : {};
-  if (!tpl.photo) return tpl.sheet ? sheetPage(p.brand, p.template, W, H, text) : endPage(W, H).png().toBuffer();
+  if (!tpl.photo) return tpl.sheet ? sheetPage(p.brand, p.template, W, H, text, styleOpt(p)) : endPage(W, H).png().toBuffer();
   if (!p.raw || !p.raw.length) throw new Error('이 틀은 사진이 필요합니다');
 
   if (tpl.split) {
     /* 분할 배치 — 사진은 판 전체가 아니라 위 창에 앉힌다(확대 · 이동이 창 안에서 먹는다). 판은 틀이 다 덮는다. */
     const fr = PS.splitFrames(tpl.split, W, H).top;
     const inFrame = await photoCanvas(p.raw, fr.w, fr.h, p.adj);
-    const ls = await buildLayers(String(p.brand).toLowerCase(), p.template, inFrame, W, H, text, p.logoRaw, p.photos);
+    const ls = await buildLayers(String(p.brand).toLowerCase(), p.template, inFrame, W, H, text, p.logoRaw, p.photos, styleOpt(p));
     return sharp({ create: { width: W, height: H, channels: 3, background: '#000000' } }).composite(ls).png().toBuffer();
   }
   const base = await photoCanvas(p.raw, W, H, p.adj);
-  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, p.logoRaw, p.photos);
+  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, p.logoRaw, p.photos, styleOpt(p));
   return sharp(base).flatten({ background: '#000000' }).composite(layers).png().toBuffer();
 }
 
@@ -581,7 +616,7 @@ async function renderOverlay(p) {
   const tpl = getTemplate(p.brand, p.template);
   if (!tpl) throw new Error('알 수 없는 틀: ' + p.brand + '/' + p.template);
   const W = Math.round(p.W), H = Math.round(p.H), text = (p.text && typeof p.text === 'object') ? p.text : {};
-  if (!tpl.photo) return tpl.sheet ? sheetPage(p.brand, p.template, W, H, text) : endPage(W, H).png().toBuffer();
+  if (!tpl.photo) return tpl.sheet ? sheetPage(p.brand, p.template, W, H, text, styleOpt(p)) : endPage(W, H).png().toBuffer();
   let base = null;
   if (tpl.needsPhoto) {
     /* 분할 배치의 base 는 창 크기 사진이다 — 판 크기로 늘리지 않고 그대로 넘긴다(틀이 창에 채워 넣는다). */
@@ -591,7 +626,7 @@ async function renderOverlay(p) {
       : await sharp({ create: { width: W, height: H, channels: 3, background: '#808080' } }).png().toBuffer();
   }
   /* 로고는 보통 화면이 그린다. 로고가 틀의 일부인 것(카드)만 여기서 같이 그린다. */
-  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, tpl.logo === 'overlay' ? (p.logoRaw || null) : null, p.photos);
+  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, tpl.logo === 'overlay' ? (p.logoRaw || null) : null, p.photos, styleOpt(p));
   return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer();
 }
 
@@ -606,10 +641,10 @@ async function renderBareFile(p) {
   if (!tpl) throw new Error('알 수 없는 틀: ' + p.brand + '/' + p.template);
   if (!tpl.photo || tpl.needsPhoto) throw new Error('이 틀은 사진 없이 만들 수 없습니다: ' + p.template);
   const W = Math.round(p.W), H = Math.round(p.H), text = (p.text && typeof p.text === 'object') ? p.text : {};
-  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, null, W, H, text, p.logoRaw || null, {});
+  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, null, W, H, text, p.logoRaw || null, {}, styleOpt(p));
   const buffer = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite(layers).png({ compressionLevel: 9 }).toBuffer();
   return { buffer, ext: 'png', mime: 'image/png' };
 }
 
-module.exports = { TEMPLATES, getTemplate, listTemplates, renderPage, renderPageFile, renderOverlay, renderBareFile, LONG, SHORT, ARCHIVE, CARD, BOX, LABEL, PEP_LOGO };
+module.exports = { TEMPLATES, getTemplate, listTemplates, styleKeys, renderPage, renderPageFile, renderOverlay, renderBareFile, LONG, SHORT, ARCHIVE, CARD, BOX, LABEL, PEP_LOGO };

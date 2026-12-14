@@ -71,11 +71,16 @@ module.exports = async function handler(req, res) {
       }
     }
 
+    /* 글 꾸미기(style) — 칸마다 얹는 덮어쓰기. boxes: 칸이 차지한 자리(미리보기 px) — 화면이 글을 손으로 끌 때 어디를 잡았는지 안다. */
+    const boxes = {};
     const png = await renderOverlay({
       brand: full.brand, template: key, W, H, base, logoRaw, photos,
       text: (body.text && typeof body.text === 'object') ? body.text : {},
+      style: (body.style && typeof body.style === 'object') ? body.style : null, boxes,
     });
-    return res.status(200).json({ png: 'data:image/png;base64,' + png.toString('base64'), w: W, h: H });
+    const r1 = (v) => Math.round(v * 10) / 10;
+    Object.keys(boxes).forEach((k) => { const b = boxes[k]; boxes[k] = { x: r1(b.x), y: r1(b.y), w: r1(b.w), h: r1(b.h) }; });
+    return res.status(200).json({ png: 'data:image/png;base64,' + png.toString('base64'), w: W, h: H, boxes });
   } catch (err) {
     console.error('[studio/page-preview] error:', err);
     return res.status(500).json({ message: '미리보기 실패', code: 'page_preview_failed' });

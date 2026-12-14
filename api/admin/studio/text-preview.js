@@ -46,16 +46,22 @@ module.exports = async function handler(req, res) {
     const want = Math.max(120, Math.min(MAX_W, Math.round(Number(body.previewW) || MAX_W)));
     const k = want / full.W;
     const W = Math.round(full.W * k), H = Math.round(full.H * k);
+    /* boxes: 칸(ko · en)이 차지한 자리(미리보기 px) — 화면이 제목을 손으로 끌 때 어디를 잡았는지 안다.
+       dx · dy 는 글 꾸미기의 옮김(brandLayout.resolveText 가 결과물 px 로 넣는다) — 같이 줄인다. */
+    const boxes = {};
     const blocks = full.text.blocks.map((b) => ({
       ...b,
       x: b.x * k, px: b.px * k, lead: b.lead * k, maxW: b.maxW * k, baseline: b.baseline * k,
+      dx: (Number(b.dx) || 0) * k, dy: (Number(b.dy) || 0) * k, sink: boxes,
     }));
 
     const shadow = full.text.shadow ? { opacity: full.text.shadow.opacity, sigma: full.text.shadow.sigma * k } : null;
     const png = await textLayerPng({ W, H, blocks, shadow });
+    const r1 = (v) => Math.round(v * 10) / 10;
+    Object.keys(boxes).forEach((n) => { const b = boxes[n]; boxes[n] = { x: r1(b.x), y: r1(b.y), w: r1(b.w), h: r1(b.h) }; });
     return res.status(200).json({
       png: png ? 'data:image/png;base64,' + png.toString('base64') : null,
-      w: W, h: H,
+      w: W, h: H, boxes,
     });
   } catch (err) {
     console.error('[studio/text-preview] error:', err);

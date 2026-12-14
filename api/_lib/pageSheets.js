@@ -739,24 +739,39 @@ function wrapBlocks(it, b, u) {
   ];
 }
 
-/* 글 뭉치 하나를 앉힌다 → 블록 배열. */
-function layoutStack(st, text, W, H, H0) {
-  const u = W / 1080;
+/* 글 뭉치 하나를 앉힌다 → 블록 배열.
+   opt.sty: 칸마다 얹는 꾸미기(textLayer.cleanStyle 을 거친 것). 크기 · 글꼴 · 정렬 · 강조는 쌓기 전에 넣어 뭉치가 다시
+   흐르고(키운 칸 아래가 밀려난다), 옮김(dx · dy)은 다 앉힌 뒤 그 칸만 옮긴다. opt.boxes: 칸이 차지한 자리를 받아 갈 그릇. */
+function layoutStack(st, text, W, H, H0, opt) {
+  const u = W / 1080, sty = (opt && opt.sty) || {};
   const live = [], boldTerms = parseTerms(text.bold);
   for (const it0 of st.items) {
     const t = clean(text[it0.f], it0.max || 900);
     if (!t.trim()) continue;
-    const it = styleOf(it0, t);
+    const s0 = sty[it0.f] || null, fo = s0 && s0.font && TL.FONT_OPTS[s0.font];
+    let it = styleOf(it0, t);
+    if (fo) it = { ...it, font: fo.font, fb: fo.fallback };         // 글꼴은 먼저 — 한 줄 맞춤(fit)이 이 글꼴로 잰다
     /* paras: 빈 줄로 나눈 문단을 따로 앉힌다(문단 사이 = 한 줄 + paraGap). 줄 수 한도는 문단들이 나눠 쓴다. */
     const parts = it.paras ? t.split(/\n[ \t]*\n+/).map((p) => p.trim()).filter(Boolean) : [t];
     let left = it.n || 2;
     parts.forEach((p, pi) => {
       if (left <= 0) return;
       const b = itemBlock(it, p, u, left, boldTerms);
+      let k = 1;
+      const px0 = b.px;
+      if (s0) {
+        k = Number(s0.s) > 0 ? s0.s / 100 : 1;
+        const one = it.fit && b.maxLines === 1;
+        TL.styleBlock(b, { ...s0, dx: 0, dy: 0 }, u);
+        /* 한 줄로 두는 칸(큰 낱말)은 키워도 접지 않는다 — 글상자를 같이 넓힌다. */
+        if (one && k !== 1) { b.maxLines = 1; if (k > 1) b.maxW *= k; }
+        if (k !== 1) b.shrink = (b.shrink || 1) * k;                  // 괄호 · 붙임 글자도 같이 커진다
+      }
       const n = TL.layoutBlock({ ...b, baseline: 0 }).lines.length;
       if (!n) return;
       left -= n;
-      live.push({ it, b, n, f: it0.f, para: pi });
+      /* 키운 만큼 위아래 이웃과의 사이를 벌린다(글자 키가 위로 0.75 · 아래로 0.2 자란다고 본다). 100% 면 0. */
+      live.push({ it, b, n, f: it0.f, para: pi, s0, k, up: (k - 1) * px0 * 0.75, down: (k - 1) * px0 * 0.2 });
     });
   }
   if (!live.length) return [];
@@ -765,7 +780,7 @@ function layoutStack(st, text, W, H, H0) {
   live.forEach((e, i) => {
     if (i > 0) {
       if (e.para > 0) cur += e.b.lead + (e.it.paraGap != null ? e.it.paraGap : e.it.lead) * u;
-      else cur += (e.it.gap || 0) * u;
+      else cur += (e.it.gap || 0) * u + e.up + live[i - 1].down;
     }
     e.first = cur; cur += (e.n - 1) * e.b.lead; e.last = cur;
   });
@@ -794,13 +809,24 @@ function layoutStack(st, text, W, H, H0) {
   const out = [];
   for (const e of live) {
     e.b.baseline = e.first + shift + (e.it.dy || 0) * u;
+    const from = out.length;
     out.push(e.b);
     if (e.it.wrap) wrapBlocks(e.it, e.b, u).forEach((x) => out.push(x));
     if (e.it.mark && e.para === 0) {
       /* 블록 옆에 붙는 고정 글자(인터뷰의 Q · 따옴표). 여럿이면 배열로 적는다. */
       (Array.isArray(e.it.mark) ? e.it.mark : [e.it.mark]).forEach((m, mi) => {
-        out.push({ key: e.f + '_m' + mi, font: m.font, text: m.t, x: m.x * u, align: 'left', maxW: 4000, maxLines: 1, px: m.px * u, lead: m.px * u, trackEm: 0, baseline: e.b.baseline + m.dy * u, color: e.b.color, scaleY: 1 });
+        out.push({ key: e.f + '_m' + mi, font: m.font, text: m.t, x: m.x * u, align: 'left', maxW: 4000, maxLines: 1, px: m.px * u * e.k, lead: m.px * u * e.k, trackEm: 0, baseline: e.b.baseline + m.dy * u * e.k, color: e.b.color, scaleY: 1 });
       });
+    }
+    /* 옮김 · 그림자 · 자리 적기는 그 칸에 딸린 블록(괄호 · 붙임 글자)까지 같이. */
+    for (let q = from; q < out.length; q++) {
+      const b = out[q];
+      if (e.s0) {
+        if (e.s0.dx) b.dx = e.s0.dx * u;
+        if (e.s0.dy) b.dy = e.s0.dy * u;
+        if (e.s0.sh) b.sh = e.s0.sh;
+      }
+      if (opt && opt.boxes) b.sink = opt.boxes;
     }
   }
   return out;
@@ -916,7 +942,7 @@ async function splitLayers(sp, base, photo2, W, H) {
  * photos: 둘째 사진들 { 칸 이름: Buffer } — 분할 배치의 아래 사진.
  * @returns {Promise<Array>} sharp composite 겹
  */
-async function layersSheet(spec, base, W, H, text, photos) {
+async function layersSheet(spec, base, W, H, text, photos, opt) {
   const v = pickVariant(spec, text), H0 = spec.H0 || 1350, u = W / 1080, out = [];
   if (v.split) (await splitLayers(v.split, base, photos && photos.p2, W, H)).forEach((l) => out.push(l));
   for (const sh of (v.shades || [])) {
@@ -935,7 +961,7 @@ async function layersSheet(spec, base, W, H, text, photos) {
     out.push({ input: await sharp(Buffer.from(svg)).png().toBuffer(), left: 0, top: 0 });
   }
   for (const st of (v.stacks || [])) {
-    const blocks = layoutStack(st, text, W, H, H0);
+    const blocks = layoutStack(st, text, W, H, H0, opt);
     if (!blocks.length) continue;
     for (const it of st.items) {
       if (!(it.box && it.box.darker)) continue;
@@ -943,9 +969,19 @@ async function layersSheet(spec, base, W, H, text, photos) {
       blocks.filter((b) => b.key === it.f).forEach((b) => (TL.layoutBlock(b).rects || []).forEach((r) => rects.push(r)));
       if (rects.length) out.push(await darkerBoxes(rects, it.box.rgb, base, W, H));
     }
-    const png = await TL.textLayerPng({ W, H, blocks });
+    if (!st.shadow) {
+      /* 그림자가 없는 뭉치 — 칸에서 그림자를 켰으면 글자 겹이 알아서 깐다(textLayerPng). */
+      const png0 = await TL.textLayerPng({ W, H, blocks });
+      if (png0) out.push({ input: png0, left: 0, top: 0 });
+      continue;
+    }
+    /* 그림자가 있는 뭉치 — 틀의 그림자(dropLayer)를 쓴다. 칸에서 끈 블록은 그림자 밑그림에서 뺀다. */
+    const plain = blocks.map((b) => (b.sh ? { ...b, sh: undefined } : b));
+    const png = await TL.textLayerPng({ W, H, blocks: plain });
     if (!png) continue;
-    if (st.shadow) out.push(await dropLayer(png, W, H, st.shadow, u));
+    const lit = blocks.some((b) => b.sh === 'off') ? plain.filter((b, i) => blocks[i].sh !== 'off').map((b) => ({ ...b, sink: undefined })) : null;
+    const src = lit ? (lit.length ? await TL.textLayerPng({ W, H, blocks: lit }) : null) : png;
+    if (src) out.push(await dropLayer(src, W, H, st.shadow, u));
     out.push({ input: png, left: 0, top: 0 });
   }
   return out;

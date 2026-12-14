@@ -1304,9 +1304,9 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
   {
     t('첫 장은 표지, 나머지는 사진만으로 시작한다', /tpl: i===0 \? 'cover' : 'photo'/.test(UI));
     t('틀 목록은 서버 표에서 온다 (화면에 다시 적지 않는다)', /function pageDefs\(\)\{ return \(CFG && brand\(\)\.pages\) \|\| \[\]; \}/.test(UI) && !/긴 글|글상자|딱지/.test(UI.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')));
-    t('장마다 틀 · 글 · 사진 자리를 보낸다', /var o = \{ path: p\.path, template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, adj: p\.adj \};/.test(UI));
+    t('장마다 틀 · 글 · 사진 자리를 보낸다', /var o = \{ path: p\.path, template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, style: styOf\(p\), adj: p\.adj \};/.test(UI));
     /* 2026-12-10: 사진 없는 장에 글이 있는 틀(글 카드 · 포스트잇)이 생겨 글도 같이 보낸다. 경로는 여전히 없다. */
-    t('마지막 장은 경로 없이 틀(과 글)만 보낸다', /if\(p\.noPhoto\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\} \};/.test(UI));
+    t('마지막 장은 경로 없이 틀(과 글)만 보낸다', /if\(p\.noPhoto\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, style: styOf\(p\) \};/.test(UI));
     t('마지막 장은 올릴 파일이 없으니 건너뛴다', /if\(!p\.path && p\.file\) todo\.push\(p\)/.test(UI));
     t('제목은 표지에서만 그린다', /if\(textOn && textImg && it\.tpl === 'cover'\) g\.drawImage\(textImg/.test(UI));
     t('제목 칸은 표지를 볼 때만 보인다', /var onCover = media !== 'image' \|\| !cur\(\) \|\| cur\(\)\.tpl === 'cover';/.test(UI));
@@ -1701,7 +1701,7 @@ console.log('\n[27] PAP 카드 — 테두리 상자 썸네일');
   const PP = R('api/admin/studio/page-preview.js');
   t('미리보기: 로고가 틀의 일부일 때만, 로고를 켰을 때만 받는다', /if \(tpl\.logo === 'overlay' && body\.logoEnabled !== false\) \{/.test(PP) && /getRawLogo\(full\.logoUrl\)/.test(PP));
   t('미리보기: 로고를 못 받아도 그림은 나간다', /catch \(e\) \{ console\.error\('\[studio\/page-preview\] 로고 받기 실패:'/.test(PP));
-  t('화면: 로고 켬/끔 · 로고 색이 바뀌면 덮개를 다시 받는다', /\(d && d\.logoInOverlay\) \? \[!!opts\.logoEnabled, logoVar\] : 0\]\);/.test(UI) && /logoEnabled: !!opts\.logoEnabled, logoVariant: logoVar \}\)/.test(UI)
+  t('화면: 로고 켬/끔 · 로고 색이 바뀌면 덮개를 다시 받는다', /\(d && d\.logoInOverlay\) \? \[!!opts\.logoEnabled, logoVar\] : 0,/.test(UI) && /logoEnabled: !!opts\.logoEnabled, logoVariant: logoVar \}\)/.test(UI)
     && /opts\.logoEnabled = !opts\.logoEnabled; syncRanges\(\); invalidate\(\); schedulePagePreview\(\); paint\(\);/.test(UI));
 }
 
@@ -1925,8 +1925,8 @@ console.log('\n[28] 레이아웃 폴더의 나머지 틀 — 값의 표(pageShee
     && PT.listTemplates('pepperit').filter((x) => x.once).map((x) => x.key).join(',') === 'end' && PT.listTemplates('pap').every((x) => !x.once));
   t('글만 있는 장은 자리를 옮길 수 있다 (마지막 장만 못 옮긴다)', /function fixedPage\(p\)\{ if\(p && p\.reelCover\) return true; var d = p && p\.noPhoto \? pageDef\(p\.tpl\) : null; return !!\(d && d\.once\); \}/.test(UI)
     && /return !!it && !fixedPage\(it\) && j >= 0 && j < picked\.length && !fixedPage\(picked\[j\]\);/.test(UI));
-  t('사진 없는 장도 글을 실어 보낸다', /if\(p\.noPhoto\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\} \};/.test(UI));
-  t('서버: 사진 없는 표 틀은 바탕색 위에 굽는다 (마지막 장 그림이 아니다)', /if \(!tpl\.photo\) return tpl\.sheet \? sheetPage\(p\.brand, p\.template, W, H, text\) : endPage\(W, H\)\.png\(\)\.toBuffer\(\);/.test(R('api/_lib/pageTemplates.js')));
+  t('사진 없는 장도 글을 실어 보낸다', /if\(p\.noPhoto\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, style: styOf\(p\) \};/.test(UI));
+  t('서버: 사진 없는 표 틀은 바탕색 위에 굽는다 (마지막 장 그림이 아니다)', /if \(!tpl\.photo\) return tpl\.sheet \? sheetPage\(p\.brand, p\.template, W, H, text, styleOpt\(p\)\) : endPage\(W, H\)\.png\(\)\.toBuffer\(\);/.test(R('api/_lib/pageTemplates.js')));
 }
 
 console.log('\n[29] 썸네일 틀부터 고른다 · 릴스 썸네일은 따로 만든다');
@@ -2029,8 +2029,8 @@ console.log('\n[30] 분할 배치 — 한 장에 사진 두 장');
   console.log('  · 서버');
   t('굽기: 둘째 사진 경로도 우리 업로드 경로만 받는다 · 틀의 사진 칸만', /for \(const f of tpl\.fields\.filter\(\(x\) => x\.type === 'photo'\)\) \{\s*const pth = String\(it\.photos\[f\.key\] \|\| ''\);\s*if \(!pth\) continue;\s*if \(!SAFE_PATH\.test\(pth\)\) \{/.test(RJ)
     && /code: 'bad_path', index: i \+ 1 \}\);\s*\}\s*extra\[f\.key\] = pth;/.test(RJ));
-  t('굽기: 둘째 사진을 받아 틀에 넘긴다 · 없으면 다시 올리라고 알린다', /for \(const k of Object\.keys\(pg\.extra \|\| \{\}\)\) photos\[k\] = await downloadSource\(pg\.extra\[k\]\);/.test(RJ) && /adj: pg\.adj, text: pg\.text, photos \}\);/.test(RJ));
-  t('굽기: 사진 없는 장에도 글을 실어 보낸다 (글 카드가 바탕만 구워지던 것을 고침)', /raw: null, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text \}\);/.test(RJ));
+  t('굽기: 둘째 사진을 받아 틀에 넘긴다 · 없으면 다시 올리라고 알린다', /for \(const k of Object\.keys\(pg\.extra \|\| \{\}\)\) photos\[k\] = await downloadSource\(pg\.extra\[k\]\);/.test(RJ) && /adj: pg\.adj, text: pg\.text, style: pg\.style, photos \}\);/.test(RJ));
+  t('굽기: 사진 없는 장에도 글을 실어 보낸다 (글 카드가 바탕만 구워지던 것을 고침)', /raw: null, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text, style: pg\.style \}\);/.test(RJ));
   {
     const a = await PT.renderPageFile({ brand: 'pap', template: 'fwQuote', raw: null, W: 216, H: 270, text: { big: 'AAAA', bg: 'black' } }), b = await PT.renderPageFile({ brand: 'pap', template: 'fwQuote', raw: null, W: 216, H: 270, text: { bg: 'black' } });
     t('글 카드: 글이 있으면 그림이 달라진다 (결과물 파일)', a.ext === 'jpg' && !a.buffer.equals(b.buffer));
@@ -2172,7 +2172,7 @@ console.log('\n[33] 사진 없이 글자만 — 투명 PNG');
   console.log('  · 굽기 요청');
   t('장에 bare 를 실으면 원본 경로를 요구하지 않는다', /const bare = it\.bare === true;/.test(RJ) && /const needsSource = !bare && \(!tpl \|\| tpl\.photo\);/.test(RJ));
   t('안 되는 것은 굽기 전에 거절한다 — 영상 · 사진만 · 사진이 있어야 그려지는 틀', /if \(bare && \(media !== 'image' \|\| key === 'photo' \|\| \(tpl && \(!tpl\.photo \|\| tpl\.needsPhoto\)\)\)\) \{\s*return res\.status\(400\)\.json\(\{[^}]*code: 'bare_not_supported'/.test(RJ));
-  t('틀은 renderBareFile, 표지는 영상에 얹는 덮개와 같은 그림(로고 · 그라디언트 · 제목)', /if \(pg\.tpl\) bareFile = await renderBareFile\(\{ brand: opts\.brand, template: pg\.key, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text \}\);\s*else bareFile = \{ buffer: await logoOverlayPng\(logoRaw, scrimFor\(opts, !!opts\.textPng\)\), ext: 'png', mime: 'image\/png' \};/.test(RJ));
+  t('틀은 renderBareFile, 표지는 영상에 얹는 덮개와 같은 그림(로고 · 그라디언트 · 제목)', /if \(pg\.tpl\) bareFile = await renderBareFile\(\{ brand: opts\.brand, template: pg\.key, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text, style: pg\.style \}\);\s*else bareFile = \{ buffer: await logoOverlayPng\(logoRaw, scrimFor\(opts, !!opts\.textPng\)\), ext: 'png', mime: 'image\/png' \};/.test(RJ));
   t('PNG 로 올려 둔다 — 이름에 bare 표시 · 응답에도 bare', /out\.push\(\{ \.\.\.\(await putOutput\(bareFile\.buffer, bareFile\.ext, bareFile\.mime, 'bare'\)\), bare: true \}\);\s*continue;/.test(RJ)
     && /const outPath = 'insta-studio\/out\/' \+ Date\.now\(\) \+ '_' \+ \(tag \|\| ''\) \+ Math\.random\(\)\.toString\(36\)\.slice\(2, 10\) \+ '\.' \+ ext;/.test(RJ));
   {
@@ -2193,7 +2193,7 @@ console.log('\n[33] 사진 없이 글자만 — 투명 PNG');
   t('고를 수 있는 틀: 표지 + 사진 없이도 그려지는 틀 (사진만 · 사진이 필요한 틀은 없다)', /if\(it\.bare\) return \[BASE_KINDS\[0\]\]\.concat\(pageDefs\(\)\.filter\(function\(p\)\{ return p\.photo && !p\.needsPhoto; \}\)\);/.test(UI)
     && /function bareOk\(k\)\{ if\(k === 'cover'\) return true; var d = pageDef\(k\); return !!\(d && d\.photo && !d\.needsPhoto\); \}/.test(UI));
   t('위의 썸네일 틀 고르기에서도 안 되는 틀은 막고 알려 준다', /if\(bareMode\(\) && !bareOk\(k\)\)\{ say\('이 틀은 사진이 있어야 그려져요/.test(UI));
-  t('굽기 요청에 bare 를 싣는다 (경로 없이)', /if\(p\.bare\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, bare: true \};/.test(UI));
+  t('굽기 요청에 bare 를 싣는다 (경로 없이)', /if\(p\.bare\) return \{ template: p\.tpl, text: p\.text\[p\.tpl\] \|\| \{\}, style: styOf\(p\), bare: true \};/.test(UI));
   t('미리보기는 투명한 자리를 체크무늬로 보여 준다', /if\(it\.bare\)\{[\s\S]{0,400}g\.fillRect\(cx, cy, q, q\);/.test(UI));
   t('사진 없이 구운 결과물이면 게시 단추를 감춘다 · 내려받기는 .png 로', /var hasPng = !!rendered && rendered\.items\.some\(function\(x\)\{ return !!\(x && x\.bare\); \}\);\s*[\s\S]{0,200}\$\('btnPub'\)\.classList\.toggle\('hide', !rendered \|\| !canPub \|\| noPub\);/.test(UI)
     && /m\.indexOf\('png'\)>=0 \? 'png' : 'jpg'/.test(UI));
@@ -2235,7 +2235,7 @@ console.log('\n[34] 릴스 — 커버용 · 본문용 따로 / 바이럴 틀 / �
   t('창이 있으면 영상을 창에 채워 검은 판 위 그 자리에 놓는다', f1 === '[0:v]scale=1080:964:force_original_aspect_ratio=increase,crop=1080:964,pad=1080:1920:0:526:color=black[bg];[1:v]format=rgba[ov];[bg][ov]overlay=0:0[v]', f1);
   t('판 밖으로 나가는 창은 무시한다', VO.buildFilter(VO.resolveOpts({ width: 1080, height: 1920, seconds: 0, window: { x: 0, y: 1500, w: 1080, h: 964 } })) === f0);
   t('영상에는 video 표시가 있는 틀만 받는다', /if \(media === 'video' && tpl && !tpl\.video\) \{/.test(RJ));
-  t('덮개는 사진 없이 굽는 그림(띠 · 글자), 창은 짝수 화소로', /if \(pg\.tpl\) \{\s*overlay = \(await renderBareFile\(\{ brand: opts\.brand, template: pg\.key, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text \}\)\)\.buffer;/.test(RJ)
+  t('덮개는 사진 없이 굽는 그림(띠 · 글자), 창은 짝수 화소로', /if \(pg\.tpl\) \{\s*overlay = \(await renderBareFile\(\{ brand: opts\.brand, template: pg\.key, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text, style: pg\.style \}\)\)\.buffer;/.test(RJ)
     && /const u = opts\.W \/ 1080, even = \(n\) => Math\.round\(n \/ 2\) \* 2;/.test(RJ) && /burnIntro\(raw, overlay, \{ width: opts\.W, height: opts\.H, seconds: 0, window: win \}\)/.test(RJ));
   t('화면: 영상 장에서 바이럴을 고를 수 있다 (릴스는 기본 · 바이럴)', /var vt = pageDefs\(\)\.filter\(function\(p\)\{ return p\.video; \}\);\s*return \(isReel\(\) \? \[\{ key:'cover', label:'기본', short:'영상' \}\] : \[BASE_KINDS\[0\], \{ key:'photo', label:'영상만', short:'영상' \}\]\)\.concat\(vt\);/.test(UI));
   t('화면: 미리보기에서 덮개를 영상 위에 얹고 영상을 창에 넣는다', /<img id="vov" class="vtext hide" alt="">/.test(UI) && /var wt = vdef\.win\.top \/ 1080 \/ hw \* 100, wb = vdef\.win\.bottom \/ 1080 \/ hw \* 100;/.test(UI) && /v\.style\.top = wt \+ '%'; v\.style\.height = \(100 - wt - wb\) \+ '%';/.test(UI));
@@ -2389,6 +2389,193 @@ console.log('\n[37] 릴스 그림자의 모양 — 가운데가 가장자리보�
   t('그림이 오기 전에는 고른 띠로 그렸다가, 오면 다시 그린다', /s\.img\.onload = function\(\)\{ s\.ok = true; paint\(\); \};/.test(UI) && /return s\.ok \? s\.img : null;/.test(UI));
   t('영상 미리보기의 그림자도 같은 그림이다', /sc\.style\.background = 'url\(' \+ shadeUrl\(opts\.scrimShape\) \+ '\) center \/ 100% 100% no-repeat';\s*sc\.style\.opacity = String\(Math\.max\(0, Math\.min\(1, opts\.scrimAlpha \/ 100\)\)\);/.test(UI));
   t('자리를 옮기면 모양도 따라 옮긴다 (layVals)', /scrimShape: typeof ov\.scrimShape === 'string' \? ov\.scrimShape : '' \};/.test(UI));
+}
+
+console.log('\n[38] 글 꾸미기 — 크기 · 색 · 정렬 · 글꼴 · 강조 · 자리 · 그림자');
+{
+  /* 도메니코 2026-12-14: "캐러셀 기사를 만들떄 사진 확대나 옮기는건 가능한데 글자는 확대나 축소 색깔지정 위치지정 좌정렬 우정렬
+     텍스트 지정 그림자 지정이 안되고 고정되어있음. 이런 기능을 더 넣어서 기본적으로 매거진의 아이덴티티를 베이스로 하지만
+     자유롭고 창의적이게". 틀의 조판 위에 칸마다 얹는 덮어쓰기다 — 여기서 지키는 것:
+       ① 안 건드리면 그림이 그대로다(같은 바이트)   ② 값은 서버가 거른다(범위 · 아는 글꼴 · #rrggbb)
+       ③ 값마다 실제로 그림이 달라진다               ④ 미리보기와 굽기가 같은 값을 같은 코드로 그린다
+     픽셀 수를 "내 맥에서 몇 개" 로 못 박지 않는다 — 자리(칸이 차지한 상자)와 색이 있느냐로 본다. */
+  const sharp = require('sharp');
+  const TL6 = require(path.join(ROOT, 'api/_lib/textLayer.js')), PT6 = require(path.join(ROOT, 'api/_lib/pageTemplates.js')), BL6 = require(path.join(ROOT, 'api/_lib/brandLayout.js'));
+  const W6 = 540, H6 = 675;
+  const ov = async (brand, template, text, style) => { const boxes = {}; const png = await PT6.renderOverlay({ brand, template, W: W6, H: H6, text, style, boxes, photos: {} }); return { png, boxes }; };
+  const countColor = async (png, rgb, box) => {
+    const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let n = 0;
+    const x0 = Math.max(0, Math.floor(box ? box.x - 4 : 0)), x1 = Math.min(info.width, Math.ceil(box ? box.x + box.w + 4 : info.width));
+    const y0 = Math.max(0, Math.floor(box ? box.y - 4 : 0)), y1 = Math.min(info.height, Math.ceil(box ? box.y + box.h + 4 : info.height));
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * info.width + x) * 4; if (data[i + 3] > 200 && Math.abs(data[i] - rgb[0]) < 24 && Math.abs(data[i + 1] - rgb[1]) < 24 && Math.abs(data[i + 2] - rgb[2]) < 24) n++; }
+    return n;
+  };
+
+  console.log('  · 값 거르기');
+  {
+    const c = TL6.cleanStyle({ title: { s: 9999, al: 'justify', col: 'red', sh: 'maybe', font: 'comic', dx: 99999, dy: -99999, em: '파리', junk: 1 },
+      body: { s: 10, al: 'right', col: '#12AB34', sh: 'off', font: 'mono', dx: 12.5, em: 'a, b', emCol: '#ff0000', emB: true },
+      same: { s: 100 }, 'bad key!': { s: 150 }, arr: 7 });
+    t('크기 40~300 · 옮김은 판 안으로 자른다', c.title.s === 300 && c.title.dx === 1080 && c.title.dy === -1920 && c.body.s === 40, JSON.stringify(c));
+    t('모르는 정렬 · 색 · 그림자 · 글꼴 · 다른 값은 버린다', !('al' in c.title) && !('col' in c.title) && !('sh' in c.title) && !('font' in c.title) && !('junk' in c.title));
+    t('강조할 말은 색이나 굵게가 있어야 남는다', !('em' in c.title) && c.body.em === 'a, b' && c.body.emCol === '#ff0000' && c.body.emB === true);
+    t('아는 값은 그대로(색은 소문자로)', c.body.al === 'right' && c.body.col === '#12ab34' && c.body.sh === 'off' && c.body.font === 'mono' && c.body.dx === 12.5);
+    t('안 바꾼 칸 · 이상한 칸 이름은 통째로 빠진다', !('same' in c) && !('bad key!' in c) && !('arr' in c) && Object.keys(TL6.cleanStyle(null)).length === 0 && Object.keys(TL6.cleanStyle('x')).length === 0);
+  }
+  {
+    const keys = Object.keys(TL6.FONT_OPTS);
+    const bad = keys.filter((k) => { const f = TL6.FONT_OPTS[k]; return !TL6.FONT_FILES[f.font] || (f.fallback && !TL6.FONT_FILES[f.fallback]) || !f.label; });
+    t('고를 수 있는 글꼴은 전부 우리가 싣고 있는 것이다 (' + keys.length + '개)', keys.length >= 10 && bad.length === 0, bad.join(','));
+    let loaded = 0; keys.forEach((k) => { try { if (TL6.loadFont(TL6.FONT_OPTS[k].font)) loaded++; } catch (_) { /* 아래에서 센다 */ } });
+    t('그 글꼴 파일이 전부 열린다', loaded === keys.length, loaded + '/' + keys.length);
+    const m = /var STY_FONTS = \[([\s\S]*?)\];/.exec(UI);
+    const ui = m ? (m[1].match(/\['([A-Za-z]+)'/g) || []).map((x) => x.slice(2, -1)) : [];
+    t('화면의 글꼴 목록이 서버와 같다 (이름 · 순서)', ui.join(',') === keys.join(','), ui.join(',') + ' / ' + keys.join(','));
+  }
+
+  console.log('  · 안 건드리면 그대로');
+  {
+    const text = { title: 'What to look forward to in\nParis this week', body: '이번 주 파리에서 기대할 것들. 둘째 문장입니다.', sub: 'English body text here.' };
+    const a = await ov('pap', 'long', text, undefined), b = await ov('pap', 'long', text, {}), c = await ov('pap', 'long', text, { title: { s: 100 }, zzz: { s: 150 } });
+    const plain = await PT6.renderOverlay({ brand: 'pap', template: 'long', W: W6, H: H6, text, photos: {} });
+    t('꾸미기가 없거나 비었거나 기본값뿐이면 같은 그림이다 (긴 글)', a.png.equals(b.png) && a.png.equals(c.png) && a.png.equals(plain));
+    const tn = { title: '나나 자택에 흉기 강도 침입', desc: '사건을 두세 줄로 풀어 적어 주세요' };
+    const n1 = await PT6.renderOverlay({ brand: 'pap', template: 'news', W: W6, H: H6, text: tn, photos: {} }), n2 = await ov('pap', 'news', tn, { title: { s: 100 }, nope: { col: '#ff0000' } });
+    t('표 틀도 같다 (시사 썸네일) — 없는 칸의 꾸미기는 아무 일도 하지 않는다', n1.equals(n2.png));
+    const o1 = BL6.resolveStudioOpts({ brand: 'pap', aspect: '4:5', textEnabled: true, text: { ko: '제니가 파리에서 보낸 하루', en: 'A day with Jennie' } });
+    const o2 = BL6.resolveStudioOpts({ brand: 'pap', aspect: '4:5', textEnabled: true, text: { ko: '제니가 파리에서 보낸 하루', en: 'A day with Jennie' }, textStyle: { ko: { s: 100 }, zz: { s: 200 } } });
+    t('표지 제목도 같다', JSON.stringify(o1.text.blocks) === JSON.stringify(o2.text.blocks));
+    t('칸이 차지한 자리를 내려 준다 (미리보기에서 끌 때 쓴다)', ['title', 'body', 'sub'].every((k) => a.boxes[k] && a.boxes[k].w > 10 && a.boxes[k].h > 5) && a.boxes.title.y < a.boxes.body.y && a.boxes.body.y < a.boxes.sub.y, JSON.stringify(a.boxes));
+  }
+
+  console.log('  · 값마다 그림이 달라진다 (긴 글 · 손으로 짠 틀)');
+  {
+    const text = { title: 'Paris this week', body: '이번 주 파리에서 기대할 것들', sub: 'English body' };
+    const base = await ov('pap', 'long', text);
+    const big = await ov('pap', 'long', text, { title: { s: 200 } });
+    t('크기 200% — 글자 키와 폭이 두 배쯤', big.boxes.title.h / base.boxes.title.h > 1.8 && big.boxes.title.h / base.boxes.title.h < 2.2 && big.boxes.title.w / base.boxes.title.w > 1.8, JSON.stringify([base.boxes.title, big.boxes.title]));
+    const small = await ov('pap', 'long', text, { body: { s: 50 } });
+    t('크기 50% — 절반쯤', small.boxes.body.w / base.boxes.body.w > 0.4 && small.boxes.body.w / base.boxes.body.w < 0.6);
+    const mv = await ov('pap', 'long', text, { body: { dx: 100, dy: -60 } });
+    t('옮김 — 1080 폭 기준 px 만큼 그 칸만 옮겨진다', Math.abs(mv.boxes.body.x - base.boxes.body.x - 50) < 0.6 && Math.abs(mv.boxes.body.y - base.boxes.body.y + 30) < 0.6 && Math.abs(mv.boxes.title.x - base.boxes.title.x) < 0.01 && Math.abs(mv.boxes.body.w - base.boxes.body.w) < 0.01, JSON.stringify([base.boxes.body, mv.boxes.body]));
+    const right = await ov('pap', 'long', text, { title: { al: 'right' } }), center = await ov('pap', 'long', text, { title: { al: 'center' } });
+    const edge = (PT6.LONG.titleX + PT6.LONG.maxW) * W6 / 1080, mid = (PT6.LONG.titleX + PT6.LONG.maxW / 2) * W6 / 1080;
+    t('오른쪽 정렬 — 글상자의 오른쪽 끝에 붙는다', Math.abs(right.boxes.title.x + right.boxes.title.w - edge) < 2 && right.boxes.title.x > base.boxes.title.x + 50, JSON.stringify([right.boxes.title, edge]));
+    t('가운데 정렬 — 글상자의 가운데에 온다', Math.abs(center.boxes.title.x + center.boxes.title.w / 2 - mid) < 2);
+    const col = await ov('pap', 'long', text, { title: { col: '#12ab34' } });
+    t('색 — 그 칸에만 그 색 글자가 생긴다', (await countColor(col.png, [0x12, 0xab, 0x34], col.boxes.title)) > 40 && (await countColor(base.png, [0x12, 0xab, 0x34])) === 0 && (await countColor(col.png, [0x12, 0xab, 0x34], col.boxes.body)) === 0);
+    const mono = await ov('pap', 'long', text, { title: { font: 'mono' } });
+    t('글꼴 — 폭이 달라진다 (모노)', Math.abs(mono.boxes.title.w - base.boxes.title.w) > 8, JSON.stringify([base.boxes.title.w, mono.boxes.title.w]));
+    const em = await ov('pap', 'long', text, { body: { em: '파리', emCol: '#ff2d55' } });
+    const nEm = await countColor(em.png, [0xff, 0x2d, 0x55], em.boxes.body);
+    t('강조 색 — 적은 말만 그 색이다', nEm > 20 && nEm < (await countColor(base.png, [255, 255, 255], base.boxes.body)) && (await countColor(em.png, [0xff, 0x2d, 0x55], em.boxes.title)) === 0, String(nEm));
+    /* 한글은 굵기가 달라도 글자 폭이 같다 — 폭이 달라지는 것은 영문 칸으로 본다(가는 Inter → 아주 굵은 Pretendard). */
+    const bold = await ov('pap', 'long', text, { sub: { em: 'English', emB: true } });
+    t('강조 굵게 — 그 말만 굵은 글꼴로 바뀐다 (줄의 폭이 달라진다)', Math.abs(bold.boxes.sub.w - base.boxes.sub.w) > 0.5 && Math.abs(bold.boxes.sub.w - base.boxes.sub.w) < base.boxes.sub.w * 0.4 && !bold.png.equals(base.png), JSON.stringify([base.boxes.sub.w, bold.boxes.sub.w]));
+    const both = await ov('pap', 'long', text, { body: { em: '파리에서', emCol: '#ff2d55', emB: true } });
+    t('굵게와 색을 같이 줘도 그 말에 색이 먹는다', (await countColor(both.png, [0xff, 0x2d, 0x55], both.boxes.body)) > 30);
+  }
+
+  console.log('  · 그림자');
+  {
+    const blk = (o) => ({ key: 'a', font: 'pretendardBold', text: '그림자', x: 40, align: 'left', maxW: 400, maxLines: 1, px: 60, lead: 60, trackEm: 0, baseline: 120, color: '#ffffff', ...o });
+    const ink = async (png) => { const d = await sharp(png).ensureAlpha().extractChannel(3).raw().toBuffer(); let n = 0; for (let i = 0; i < d.length; i++) if (d[i] > 8) n++; return n; };
+    const none = await TL6.textLayerPng({ W: 480, H: 200, blocks: [blk({})] }), on = await TL6.textLayerPng({ W: 480, H: 200, blocks: [blk({ sh: 'on' })] });
+    t('그림자가 없는 틀에서 켜면 글자 둘레에 그림자가 깔린다', (await ink(on)) > (await ink(none)) * 1.5, (await ink(none)) + ' → ' + (await ink(on)));
+    const sh = { opacity: 60, sigma: 12 };
+    const all = await TL6.textLayerPng({ W: 480, H: 200, blocks: [blk({})], shadow: sh }), off = await TL6.textLayerPng({ W: 480, H: 200, blocks: [blk({ sh: 'off' })], shadow: sh });
+    t('그림자가 있는 틀에서 끄면 그 칸의 그림자가 사라진다', (await ink(all)) > (await ink(none)) * 1.5 && (await ink(off)) === (await ink(none)));
+    const two = await TL6.textLayerPng({ W: 480, H: 200, blocks: [blk({ sh: 'off' }), blk({ key: 'b', text: '둘째', baseline: 190, px: 30 })], shadow: sh });
+    const onlyB = await TL6.textLayerPng({ W: 480, H: 200, blocks: [blk({ key: 'b', text: '둘째', baseline: 190, px: 30 })], shadow: sh });
+    t('한 칸만 꺼도 다른 칸의 그림자는 남는다', (await ink(two)) > (await ink(none)) + (await ink(onlyB)) * 0.6 && (await ink(two)) < (await ink(all)) + (await ink(onlyB)));
+    /* 카드 틀은 그림자를 직접 깐다 — 끄면 그 칸의 그림자 겹이 빠진다. */
+    const ct = { ko: '버섯 가죽 드레스', en: 'English subtitle', tag: '#TAG' };
+    const c1 = await ov('pap', 'card', ct), c2 = await ov('pap', 'card', ct, { ko: { sh: 'off' } }), c3 = await ov('pap', 'card', ct, { ko: { sh: 'on' } });
+    t('카드 틀 — 끄면 달라지고, 켜기는 틀대로와 같다(이미 켜져 있다)', !c1.png.equals(c2.png) && c1.png.equals(c3.png));
+    /* 표 틀 가운데 그림자가 있는 뭉치 — 끈 칸은 그림자 밑그림에서 빠진다. */
+    const withShadow = [];
+    for (const b of ['pap', 'pepperit']) for (const tp of PT6.listTemplates(b)) { const sp = require(path.join(ROOT, 'api/_lib/pageSheets.js')).getSheet(b, tp.key); if (sp && (sp.stacks || []).some((st) => st.shadow)) withShadow.push([b, tp, sp]); }
+    if (withShadow.length) {
+      const [b, tp, sp] = withShadow[0], st0 = sp.stacks.filter((s) => s.shadow)[0], f0 = st0.items[0].f, tx = {};
+      tp.fields.forEach((f) => { if (f.style) tx[f.key] = '그림자 Shadow'; else if (f.options) tx[f.key] = f.options[0].key; });
+      const s1 = await ov(b, tp.key, tx), s2 = await ov(b, tp.key, tx, { [f0]: { sh: 'off' } });
+      t('표 틀의 그림자 뭉치(' + tp.key + ' · ' + f0 + ') — 끄면 달라진다', !s1.png.equals(s2.png));
+    } else t('그림자가 있는 표 틀이 없다 — 건너뛴다', true);
+  }
+
+  console.log('  · 표 틀 — 키우면 뭉치가 다시 흐른다');
+  {
+    const tn = { title: '나나 자택에 흉기 강도 침입', desc: '사건을 두세 줄로 풀어 적어 주세요' };
+    const a = await ov('pap', 'news', tn), b = await ov('pap', 'news', tn, { title: { s: 200 } });
+    const gapA = a.boxes.desc.y - (a.boxes.title.y + a.boxes.title.h), gapB = b.boxes.desc.y - (b.boxes.title.y + b.boxes.title.h);
+    t('제목을 두 배로 키워도 아래 글과 겹치지 않는다', b.boxes.title.h > a.boxes.title.h * 1.8 && gapB > -2 && gapB > gapA - 12, JSON.stringify([gapA, gapB]));
+    const c = await ov('pap', 'news', tn, { desc: { dx: 40, dy: 80 } });
+    t('옮김은 그 칸만 — 다른 칸은 제자리', Math.abs(c.boxes.desc.x - a.boxes.desc.x - 20) < 0.6 && Math.abs(c.boxes.desc.y - a.boxes.desc.y - 40) < 0.6 && Math.abs(c.boxes.title.y - a.boxes.title.y) < 0.01);
+    const v1 = await ov('pap', 'viral', { l1: 'PFW Men’s 2027', l2: '지금 파리' }), v2 = await ov('pap', 'viral', { l1: 'PFW Men’s 2027', l2: '지금 파리' }, { l1: { s: 150 } });
+    t('한 줄로 두는 칸은 키워도 한 줄이다 (바이럴)', v2.boxes.l1.h / v1.boxes.l1.h > 1.35 && v2.boxes.l1.h / v1.boxes.l1.h < 1.65 && v2.boxes.l1.w / v1.boxes.l1.w > 1.35, JSON.stringify([v1.boxes.l1, v2.boxes.l1]));
+  }
+
+  console.log('  · 모든 틀 — 꾸밀 칸의 표와, 전부 넣어도 그려지는지');
+  {
+    let fieldsN = 0, drew = 0, wrong = [], failed = [];
+    for (const b of ['pap', 'pepperit']) for (const tp of PT6.listTemplates(b)) {
+      const sk = tp.fields.filter((f) => f.style);
+      sk.forEach((f) => { if (f.type === 'photo' || f.type === 'choice' || f.key === 'hi' || f.key === 'bold') wrong.push(b + '/' + tp.key + '/' + f.key); });
+      if (tp.fields.some((f) => f.type !== 'photo' && f.type !== 'choice' && f.key !== 'hi' && f.key !== 'bold') && !sk.length) wrong.push(b + '/' + tp.key + ' (꾸밀 칸 없음)');
+      if (!sk.length) continue;
+      const text = {}, style = {};
+      tp.fields.forEach((f) => { if (f.options) text[f.key] = f.options[0].key; else if (f.type !== 'photo') text[f.key] = '꾸미기 Style 가나다'; });
+      sk.forEach((f) => { fieldsN++; style[f.key] = { s: 130, al: 'center', col: '#12ab34', sh: 'on', font: 'pBold', em: 'Style', emCol: '#ff2d55', emB: true, dx: 10, dy: -10 }; });
+      try { const r = await PT6.renderOverlay({ brand: b, template: tp.key, W: 270, H: tp.aspect === '9:16' ? 480 : 338, text, style, boxes: {}, photos: {} }); if (r && r.length > 100) drew++; }
+      catch (e) { failed.push(b + '/' + tp.key + ': ' + e.message); }
+    }
+    t('꾸밀 수 있는 칸은 글자로 찍히는 칸뿐이고, 글 칸이 있는 틀은 전부 꾸밀 수 있다 (' + fieldsN + '칸)', wrong.length === 0 && fieldsN > 60, wrong.join(' · '));
+    t('모든 틀이 모든 꾸미기를 한꺼번에 넣어도 그려진다 (' + drew + '틀)', failed.length === 0 && drew >= 38, failed.join(' | '));
+    const bare = await PT6.renderBareFile({ brand: 'pap', template: 'news', W: 540, H: 675, text: { title: '제목', desc: '설명' }, style: { title: { col: '#12ab34' } } });
+    t('사진 없이 굽는 투명 PNG 에도 꾸미기가 먹는다', (await countColor(bare.buffer, [0x12, 0xab, 0x34])) > 30);
+  }
+
+  console.log('  · 표지 제목');
+  {
+    const mk = (ts, extra) => BL6.resolveStudioOpts({ brand: 'pap', aspect: '4:5', textEnabled: true, text: { ko: '제니가 파리에서 보낸 하루', en: 'A day with Jennie' }, textStyle: ts, ...(extra || {}) }).text.blocks;
+    const a = mk(null), b = mk({ ko: { s: 150, col: '#12ab34', dx: 30, dy: -200 } }), c = mk({ en: { s: 200 } });
+    const ko = (l) => l.filter((x) => x.key === 'ko')[0], en = (l) => l.filter((x) => x.key === 'en')[0];
+    t('국문만 키우면 국문만 커진다 — 색 · 옮김도 그 칸에', Math.abs(ko(b).px / ko(a).px - 1.5) < 0.001 && en(b).px === en(a).px && ko(b).color === '#12ab34' && ko(b).dx === 60 && ko(b).dy === -400 && en(b).dx === undefined, JSON.stringify([ko(b).px, ko(b).dx, ko(b).dy]));
+    /* 영문은 한 줄 — 마지막 줄(= 그 한 줄)의 자리는 그대로고, 키가 자란 만큼 국문이 위로 비킨다. */
+    t('영문을 키우면 영문은 제 줄에 있고 그 위의 국문이 올라가 겹치지 않는다', Math.abs(en(c).baseline - en(a).baseline) < 0.01 && ko(c).baseline < ko(a).baseline - 20, JSON.stringify([ko(a).baseline, ko(c).baseline, en(a).baseline, en(c).baseline]));
+    const d = mk({ ko: { s: 200 } });
+    t('국문을 키워 줄이 늘어도 마지막 줄은 틀의 자리에 있다 (위로 자란다)', ko(d).baseline < ko(a).baseline && en(d).baseline === en(a).baseline, JSON.stringify([ko(a).baseline, ko(d).baseline]));
+    const p = BL6.resolveStudioOpts({ brand: 'pepperit', aspect: '4:5', textEnabled: true, textHighlight: '제니', text: { ko: '제니가 파리에서 보낸 하루' }, textStyle: { ko: { al: 'right' } } }).text.blocks[0];
+    t('Pepperit 제목 — 정렬을 바꿔도 분홍 강조는 그대로다', p.align === 'right' && p.highlight.join() === '제니' && /^#ff98b9$/i.test(p.highlightColor));
+  }
+
+  console.log('  · 미리보기와 굽기');
+  {
+    const PV = R('api/admin/studio/page-preview.js'), TV = R('api/admin/studio/text-preview.js');
+    t('속지 미리보기: 꾸미기를 받아 그리고, 칸의 자리(boxes)를 돌려준다', /style: \(body\.style && typeof body\.style === 'object'\) \? body\.style : null, boxes,/.test(PV) && /w: W, h: H, boxes \}\)/.test(PV));
+    t('제목 미리보기: 옮김도 미리보기 크기로 줄이고, 자리를 돌려준다', /dx: \(Number\(b\.dx\) \|\| 0\) \* k, dy: \(Number\(b\.dy\) \|\| 0\) \* k, sink: boxes,/.test(TV) && /w: W, h: H, boxes,/.test(TV));
+    t('굽기: 장마다 꾸미기를 받아 네 갈래(사진 · 사진 없는 장 · 투명 PNG · 영상 덮개) 모두에 넘긴다', /style: \(it\.style && typeof it\.style === 'object'\) \? it\.style : null,/.test(RENDER) && (RENDER.match(/style: pg\.style/g) || []).length === 4, String((RENDER.match(/style: pg\.style/g) || []).length));
+    t('값은 그리는 쪽이 거른다 — 미리보기와 굽기가 같은 문을 지난다', /const sty = TL\.cleanStyle\(p && p\.style\);/.test(R('api/_lib/pageTemplates.js')) && /TLs\.cleanStyle\(i && i\.textStyle\)/.test(R('api/_lib/brandLayout.js')));
+  }
+
+  console.log('  · 화면');
+  t('글 칸 아래에 「꾸미기」 — 속지는 꾸밀 수 있는 칸에, 표지는 제목 칸마다', /if\(f\.style\) styUI\(wrap, it, f\.key, false\);/.test(UI) && /styUI\(wrap, null, b\.key, true\);/.test(UI));
+  t('조절판: 크기 · 정렬 · 색 · 그림자 · 글꼴 · 강조 · 자리 · 되돌리기', ['sty_s', 'sty_al', 'sty_col', 'sty_sh', 'sty_font', 'sty_em', 'sty_emCol', 'sty_emB', 'sty_dx', 'sty_dy', 'sty_reset'].every((id) => UI.indexOf("'" + id + "'") >= 0));
+  t('안 건드린 값은 보내지 않는다 (틀대로 = 값 없음)', /if\(val === undefined \|\| val === null \|\| val === '' \|\| val === false\) delete o\[prop\]; else o\[prop\] = val;/.test(UI) && /return \(m && Object\.keys\(m\)\.length\) \? m : undefined;/.test(UI));
+  t('속지 미리보기 요청에 꾸미기가 실리고, 바뀌면 다시 받는다', /text: it\.text\[it\.tpl\] \|\| \{\}, style: styOf\(it\),/.test(UI) && /styOf\(it\) \|\| 0\]\);/.test(UI));
+  t('제목 미리보기 요청에 textStyle 이 실린다', /textShadow: textShadow, textStyle: textSty, previewW: PREVIEW_W/.test(UI));
+  t('굽기 요청: 제목은 textStyle, 장마다 style (사진 · 사진 없는 장 · 투명 PNG)', /textShadow: textShadow, textStyle: textSty,\s*\/\*/.test(UI) && (UI.match(/style: styOf\(p\)/g) || []).length === 3);
+  t('글 손으로 옮기기 — 단추가 있고, 켜면 사진 옮기기는 꺼진다', /id="btnHandText"/.test(UI) && /handText = !handText; if\(handText\) handOn = false;/.test(UI) && /handOn = !handOn; if\(handOn\) handText = false;/.test(UI));
+  t('끌면 조절판의 「자리」 와 같은 값(dx · dy · 1080 폭 기준)이 바뀐다', /var u = 1080 \/ tdrag\.w;/.test(UI) && /stySet\(map, tdrag\.key, 'dx', ndx \|\| ''\); stySet\(map, tdrag\.key, 'dy', ndy \|\| ''\);/.test(UI));
+  t('놓으면 바로 서버에 다시 그려 달라고 한다 — 결과물도 다시 만들게 한다', /tghost = d;[\s\S]{0,120}invalidate\(\);[\s\S]{0,200}fetchTextPreview\(\);[\s\S]{0,200}fetchPagePreview\(\);/.test(UI));
+  t('글에서 먼 곳을 잡으면 아무것도 옮기지 않는다', /if\(!best \|\| bd > 36\) return;/.test(UI));
+  {
+    const m = /var STY_COLORS = (\{[^;]+\});/.exec(UI);
+    let ok = false, cols = null;
+    try { cols = (new Function('return ' + m[1]))(); ok = ['pap', 'pepperit'].every((b) => Array.isArray(cols[b]) && cols[b].length >= 3 && cols[b].every((c) => /^#[0-9a-f]{6}$/.test(c))); } catch (_) { /* 아래에서 잡는다 */ }
+    t('브랜드 색 — 두 브랜드 모두 #rrggbb 로 적혀 있고 Pepperit 에는 분홍이 있다', ok && cols.pepperit.indexOf('#ff98b9') >= 0 && cols.pap.indexOf('#ffffff') >= 0);
+  }
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);
