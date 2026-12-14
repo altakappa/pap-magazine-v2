@@ -2216,6 +2216,11 @@ ${ogImage && !(cfg.schemaType === 'VideoObject' && isValidYtId)
   @media(min-width:900px){.seo-kind-article .seo-gallery{grid-template-columns:1fr 1fr;gap:4px}}
   .seo-kind-article .seo-video-section{max-width:800px;padding:0 20px}
   .seo-kind-article .seo-body{font-size:16px;line-height:1.9;letter-spacing:.02em}
+  /* 2026-12-14 도메니코 "기사의 글자 간격을 보기 편하게 정렬해줘" — 한국어는 낱말 중간에서 줄을 바꾸지 않고
+     (keep-all, 일본어·중국어는 줄바꿈이 막히므로 한국어 화면만), 자간은 0. 문단 사이는 빈 줄 하나(1.9em, SPA 와 같음). */
+  .seo-kind-article .seo-body p{margin:0 0 1.9em}
+  .seo-kind-article .seo-body p:last-child{margin-bottom:0}
+  html[lang="ko"] .seo-kind-article .seo-body,html[lang="ko"] .seo-kind-article .seo-meta .seo-desc-primary{word-break:keep-all;overflow-wrap:break-word;letter-spacing:0}
   @media(max-width:768px){
     .seo-kind-article .seo-meta h1{font-size:22px}
     .seo-kind-article .seo-meta .seo-desc-primary{font-size:15px;line-height:1.85}

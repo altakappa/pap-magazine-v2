@@ -1249,6 +1249,14 @@
 </div>
 <!-- 2026-07 통일 — articles.html 오버레이와 동일한 모바일 타이포 축소(패리티). -->
 <style>
+  /* 2026-12-14 도메니코 "기사의 글자 간격을 보기 편하게 정렬해줘" — 기사 본문 읽기 편하게.
+     ① 한국어는 낱말 중간에서 줄을 바꾸지 않는다(밝/혔다, BB크/림으로 → 낱말째 다음 줄).
+        keep-all 은 띄어쓰기 없는 일본어·중국어에선 줄바꿈을 막으므로 한국어 화면에만 건다.
+     ② 문단 사이를 빈 줄 하나만큼 띄운다 (줄 높이 1.9 와 같은 1.9em, 도메니코가 보낸 예시 화면 기준). SSR 도 같음.
+     ③ 한국어 자간을 0 으로 (기존 .02em 은 한글에선 벌어져 보인다). */
+  #artDetailDesc p{margin:0 0 1.9em}
+  #artDetailDesc p:last-child{margin-bottom:0}
+  html[lang="ko"] #artDetailDesc{word-break:keep-all;overflow-wrap:break-word;letter-spacing:0 !important}
   @media (max-width:640px){
     #artDetailOverlay .art-detail-container{ margin:30px auto !important; padding:0 18px !important; }
     #artDetailOverlay .art-detail-header{ padding:28px 0 22px !important; margin-bottom:28px !important; }
