@@ -2521,6 +2521,10 @@ ${(kind === 'article' || kind === 'editorial') && UUID_RE.test(String(record.id 
       <a class="igf-btn" href="/api/ig-out?src=${IG_SRC}&to=post&url=${encodeURIComponent(String(record.source_instagram_url).split('?')[0])}" target="_blank" rel="noopener">${FT.srcBtn}</a>
     </aside>` : ''}
 
+    ${/* 2026-12-14 도메니코: "얘는 빼도 되지 않아?" — 인스타 원본이 없는 기사(웹 전용)는 위의 인스타 프로필
+        카드(pap-ig-card.js)가 같은 일을 한다. 하단 상자가 겹쳐 나오므로 그 기사에서만 뺀다.
+        인스타 원본이 있는 기사·화보·필름은 그대로. SPA #artIgFunnel 도 같은 조건으로 숨긴다. */ ''}
+    ${kind === 'article' && !(record.source_instagram_url && /instagram\.com/.test(String(record.source_instagram_url))) ? '' : `
     <aside class="ig-funnel">
       <div class="igf-kicker">${escText(LT.papIg)}</div>
       ${(() => {
@@ -2541,6 +2545,7 @@ ${(kind === 'article' || kind === 'editorial') && UUID_RE.test(String(record.id 
            여기 두면 SSR 에만 있고 SPA 에는 없어서 화면이 갈라진다. -->
       <div class="igf-sub">${FT.sub}</div>
     </aside>
+    `}
 
     <!-- 2026-08-08 도메니코 지시 — More Articles/Editorials 는 페이지 제일
          아래. SPA(#artMoreArticles)와 같은 위치라 두 화면 순서가 일치한다. -->

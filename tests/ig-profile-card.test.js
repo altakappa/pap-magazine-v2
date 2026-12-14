@@ -57,7 +57,7 @@ const art = fs.readFileSync(path.join(ROOT, 'frontend/pap-content-article.js'), 
 t('SPA: 원본 없으면 카드 자리를 만든다', /igCta\.innerHTML='<div data-pap-igcard data-src="igcard"/.test(art) && /_papLoadIgCard\(igCta\)/.test(art));
 t('SPA: 같은 파일을 한 번만 불러온다', /s\.id='papIgCardJs'; s\.src='\/pap-ig-card\.js\?v=2'/.test(art));
 const htmls = ['about', 'articles', 'business', 'community', 'contact', 'films', 'index', 'pullletter', 'submission', 'subscribe'];
-t('캐시버스트: pap-content-article.js v=56 (10개 HTML)', htmls.every((h) => /pap-content-article\.js\?v=56/.test(fs.readFileSync(path.join(ROOT, 'frontend', h + '.html'), 'utf8'))));
+t('캐시버스트: pap-content-article.js v=57 (10개 HTML)', htmls.every((h) => /pap-content-article\.js\?v=57/.test(fs.readFileSync(path.join(ROOT, 'frontend', h + '.html'), 'utf8'))));
 
 // ── 5. API: 가짜 supabase 로 실제 실행 ──
 const supaPath = require.resolve(path.join(ROOT, 'api/_lib/supabase.js'));

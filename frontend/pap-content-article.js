@@ -583,7 +583,9 @@ function _renderArticleDetail(a,det){
   // IG 소스가 있으면(위 박스에 Follow 포함) 아래 깔때기는 숨긴다.
   var funnelEl=document.getElementById('artIgFunnel');
   if(funnelEl){
-    funnelEl.style.display=(a.ig && /instagram\.com/.test(a.ig)) ? 'none' : '';
+    /* 2026-12-14 도메니코 "얘는 빼도 되지 않아?" — 원본이 있으면 위 상자에 Follow 가 있고, 원본이 없으면
+       (웹 전용 기사) 위에 인스타 프로필 카드가 뜬다. 어느 쪽이든 이 하단 상자는 겹치므로 늘 숨긴다. */
+    funnelEl.style.display='none';
     // 허브-스포크: 카테고리 니치 계정 버튼 + 네트워크 링크 (기사마다 갱신)
     var _nn=_papNicheIg(a.cat);
     var _nEl=funnelEl.querySelector('[data-niche-follow]');
