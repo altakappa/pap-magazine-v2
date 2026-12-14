@@ -29,6 +29,7 @@ const { withCronGuard } = require('../_lib/cronGuard');   // 실행기록·실�
 const { reportAiResponse } = require('../_lib/aiCreditWatch');   // AI 장애 알림 (2026-07-30)
 const { supabaseAdmin } = require('../_lib/supabase');
 const { parseJsonObject } = require('../_lib/jsonRepair');   // 모델 JSON 복구 (2026-08-18)
+const { askAgain, retryableModelError } = require('../_lib/askAgain');   // 실패하면 다시 묻는다 (2026-12-14)
 const { requireAdmin } = require('../_lib/auth');
 
 const FEEDS = [
@@ -67,6 +68,9 @@ function parseRss(xml, source) {
 /* 마지막 복구 종류. note 에 실어 '조용히 고치지 않는다' 를 지킨다.
    선언을 claude() 위에 둔다 — 이 저장소는 TDZ ReferenceError 로 한 번 데였다. */
 let lastRepair = 'none';
+/* 마스터 큐레이션이 몇 번째 시도에 됐는가, 영어 번역을 다시 물었는가 — 역시 note 에 싣는다 (2026-12-14). */
+let masterAttempts = 1;
+let enRetried = false;
 
 async function claude(system, userContent, maxTokens, timeoutMs) {
   const model = claudeModel(process.env.ANTHROPIC_MODEL);
@@ -322,10 +326,24 @@ module.exports = withCronGuard('weekly-news', async function handler(req, res) {
         note: note(res, '시간 부족으로 마스터 큐레이션 생략 (남은 ' + Math.round(msLeft() / 1000) + '초) — 다음 실행이 재시도'),
       });
     }
-    const master = await claude(MASTER_SYSTEM, JSON.stringify(headlines), 6000, masterMs);
-    if (!Array.isArray(master.newsItems) || master.newsItems.length < 10 || !master.subject) {
-      throw new Error('마스터 큐레이션 검증 실패 (items=' + (master.newsItems || []).length + ')');
-    }
+    /* 2026-12-14 — 한 번 묻고 끝이라 12/14 호가 통째로 안 나갔다(JSON 구조 깨짐, 복구 불가).
+       최대 3번 묻는다. 번역 몫(90초)과 마무리 여유가 안 남으면 더 묻지 않는다.
+       열쇠·잔액 같은 4xx 는 다시 물어도 같으니 바로 실패한다(_lib/askAgain). */
+    const masterBudget = () => Math.min(90000, msLeft() - 90000 - SLACK_MS);
+    lastRepair = 'none'; masterAttempts = 1; enRetried = false;
+    const masterTry = await askAgain(3, async () => {
+      const m = await claude(MASTER_SYSTEM, JSON.stringify(headlines), 6000, Math.max(20000, masterBudget()));
+      if (!Array.isArray(m.newsItems) || m.newsItems.length < 10 || !m.subject) {
+        throw new Error('마스터 큐레이션 검증 실패 (items=' + (m.newsItems || []).length + ')');
+      }
+      return m;
+    }, {
+      budgetOk: () => masterBudget() >= 20000,
+      shouldRetry: retryableModelError,
+      onFail: (n, e) => console.warn('[weekly-news] 마스터 큐레이션 ' + n + '번째 시도 실패:', (e && e.message) || e),
+    });
+    const master = masterTry.value;
+    masterAttempts = masterTry.attempts;
     master.newsItems = master.newsItems.slice(0, 10).map((n) => ({
       title: String(n.title || ''), summary: String(n.summary || ''),
       category: String(n.category || 'CULTURE'), url: String(n.url || ''), image: '',
@@ -364,6 +382,22 @@ module.exports = withCronGuard('weekly-news', async function handler(req, res) {
         failed.push(loc);
       }
     });
+    /* 2026-12-14 — 영어는 다른 언어가 기대는 받침이라 빠지면 호 전체가 안 나간다. 한 번 더 묻는다. */
+    if (!i18n.en && msLeft() - SLACK_MS >= 25000) {
+      try {
+        const t = await claude(translateSystem('en'), masterJson, 6000, Math.min(90000, msLeft() - SLACK_MS));
+        if (t && Array.isArray(t.newsItems) && t.newsItems.length === 10) {
+          t.newsItems = t.newsItems.map((n, idx) => ({
+            title: String(n.title || ''), summary: String(n.summary || ''),
+            category: master.newsItems[idx].category,
+            url: master.newsItems[idx].url, image: '',
+          }));
+          i18n.en = t;
+          enRetried = true;
+          const at = failed.indexOf('en'); if (at > -1) failed.splice(at, 1);
+        }
+      } catch (e) { console.warn('[weekly-news] 영어 번역 재시도 실패:', (e && e.message) || e); }
+    }
     // en 실패는 전체 폴백 체계를 무너뜨리므로 치명 처리
     if (!i18n.en) throw new Error('영어 번역 실패 — 발송 중단 (실패 로케일: ' + failed.join(',') + ')');
 
@@ -401,7 +435,9 @@ module.exports = withCronGuard('weekly-news', async function handler(req, res) {
       ok: true, campaign: data,
       note: note(res, '주간 뉴스레터 생성: ' + data.name + ' · ' + data.status
         + ' · 발송예정 ' + String(data.scheduled_at || '').slice(0, 16)
-        + (lastRepair !== 'none' ? ' · ⚠️ JSON 복구함(' + lastRepair + ')' : '')),
+        + (lastRepair !== 'none' ? ' · ⚠️ JSON 복구함(' + lastRepair + ')' : '')
+        + (masterAttempts > 1 ? ' · ⚠️ 큐레이션 ' + masterAttempts + '번째 시도에 성공' : '')
+        + (enRetried ? ' · ⚠️ 영어 번역 다시 물음' : '')),
       locales: Object.keys(i18n), failedLocales: failed,
       headlines: master.newsItems.map((n) => n.title),
       papItems: papItems.length,
