@@ -281,7 +281,8 @@ module.exports = withCronGuard('weekly-briefing', async function handler(req, re
     // 2026-07-21 (도메니코 지시) — 주간 브리핑도 이메일 발송.
     // 기존엔 weekly_briefings 저장만 해서 대시보드를 열어봐야 했다. 데일리와
     // 2026-09-21 — 수신자를 DIGEST_TO 에서 떼어냈다(도메니코 지시: 주간 브리핑은
-    // 본인 메일로만). 기본값은 contact@pap-magazine.com, 바꾸려면 WEEKLY_BRIEFING_TO.
+    // 본인 메일로만). 기본값은 domenicokang@pap-magazine.com (2026-12-14 도메니코 지시로
+    // contact@ 에서 옮김), 바꾸려면 WEEKLY_BRIEFING_TO.
     // 월요일 아침 메일로 도착시킨다. 이로써 맥 앱이
     // 꺼져 있어도 주간 브리핑이 전달된다(Cowork 예약 의존 제거).
     // 발송 실패는 삼킨다 — 저장(핵심)은 이미 끝났으므로 크론을 실패로 만들지 않는다.

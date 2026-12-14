@@ -72,9 +72,15 @@ function briefingRecipients() {
  * DIGEST_TO 는 여러 명이 들어갈 수 있는 칸이다. 주간 브리핑은 거기에
  * 기대지 않고 기본값을 도메니코 주소로 고정한다. 나중에 팀에 돌리고 싶으면
  * WEEKLY_BRIEFING_TO 만 세팅하면 된다 — 코드 배포 불필요. */
+/* 2026-12-14 도메니코: "PAP 주간 브리핑 이메일은 domenicokang@pap-magazine.com 여기에만 보내줘".
+ * 종전 기본값은 회사 공용함 contact@ 였다. 본인 개인함으로 옮긴다.
+ * (채팅에는 domenciokang 으로 적혀 있었고, 물어서 domenicokang 으로 확인받았다.)
+ * 운영 환경에 WEEKLY_BRIEFING_TO 는 설정돼 있지 않다(12/14 Vercel 확인) → 이 기본값이 그대로 쓰인다. */
+const WEEKLY_BRIEFING_DEFAULT_TO = 'domenicokang@pap-magazine.com';
+
 function weeklyBriefingRecipients() {
   const v = String(process.env.WEEKLY_BRIEFING_TO || '').trim();
-  return v || 'contact@pap-magazine.com';
+  return v || WEEKLY_BRIEFING_DEFAULT_TO;
 }
 
-module.exports = { mdToBasicHtml, briefingEmailHtml, briefingRecipients, weeklyBriefingRecipients };
+module.exports = { mdToBasicHtml, briefingEmailHtml, WEEKLY_BRIEFING_DEFAULT_TO, briefingRecipients, weeklyBriefingRecipients };
