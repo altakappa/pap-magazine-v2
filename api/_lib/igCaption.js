@@ -43,11 +43,13 @@ const HOUSE_HANDLE = '@pap_magazine';
 /** 발행인 줄 — 타이틀 바로 아래 (2026-10-11 도메니코). 어드민 미러(pap-admin.js)와 같이 바꿀 것 */
 const PUBLISHED_BY_LINE = 'Published by @kangdm';
 /** 구독 안내 줄 — 브랜드 줄 다음, 해시태그 앞 (2026-10-18 도메니코, MATISSE 캡션 예시). 어드민 미러와 같이 바꿀 것 */
-/* 2026-12-11 도메니코 문구 수정: 앞의 ** 와 tag 뒤 * 는 도메니코가 준 그대로다(지우지 말 것). */
-const SUBSCRIBE_LINE = '**Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, IG collaborator tag*, and more.';
+/* 2026-12-11 도메니코 문구 수정: 앞의 ** 와 tag 뒤 * 는 도메니코가 준 그대로다(지우지 말 것).
+   2026-12-14 도메니코 문구 수정: 'modify credit,' 추가 (텔레그램 서브미션 캡션 맨 아래 줄). */
+const SUBSCRIBE_LINE = '**Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, modify credit, IG collaborator tag*, and more.';
 /** 예전 문구 — 이미 저장된 캡션을 텔레그램으로 보낼 때 새 문구로 바꿔 보낸다 (telegram.js) */
 const LEGACY_SUBSCRIBE_LINES = [
   'Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, collaborator selection, and more.',
+  '**Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, IG collaborator tag*, and more.',  // 2026-12-11 문구 (12-14 교체)
 ];
 /** 브랜드 줄 머리말 — 장르가 BEAUTY 이고 FASHION 이 아니면 'Beauty by', 그 외 'Fashion by' (2026-10-18 MATISSE 예시).
  *  genres 는 서브미션 desc.genre 또는 editorials.tags (둘 다 'FASHION'/'BEAUTY'/… 대문자). */

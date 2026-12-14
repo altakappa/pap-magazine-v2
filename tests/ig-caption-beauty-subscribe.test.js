@@ -13,8 +13,8 @@ let pass = 0, fail = 0;
 function t(n, c, d) { if (c) { pass++; console.log('  ✓', n); } else { fail++; console.log('  ✗', n); if (d) console.log('     ', d); } }
 const ig = require('../api/_lib/igCaption');
 
-/* 2026-12-11 도메니코 문구 수정 — ** 와 tag* 는 원문 그대로 */
-const SUB = '**Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, IG collaborator tag*, and more.';
+/* 2026-12-14 도메니코 문구 수정 — ** 와 tag* 는 원문 그대로, modify credit 추가 */
+const SUB = '**Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, modify credit, IG collaborator tag*, and more.';
 t('구독 안내 문구 원문 그대로', ig.SUBSCRIBE_LINE === SUB);
 t("BEAUTY·ART·PORTRAIT → 'Beauty by'", ig.brandLineLabel(['BEAUTY', 'ART', 'PORTRAIT']) === 'Beauty by');
 t("FASHION → 'Fashion by'", ig.brandLineLabel(['FASHION']) === 'Fashion by');

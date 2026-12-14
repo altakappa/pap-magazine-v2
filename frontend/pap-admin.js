@@ -6876,7 +6876,7 @@ function _buildIgCaptionFromEditorial(ed){
   if(brandHandles.length){ lines.push(_brandLabel + ' ' + brandHandles.join(' ')); lines.push(''); }
 
   // 7-1) 구독 안내 — 서버 igCaption.js SUBSCRIBE_LINE 과 동일 (2026-10-18)
-  lines.push('**Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, IG collaborator tag*, and more.');   // 2026-12-11 문구 수정
+  lines.push('**Subscribe to the PAP platform to enjoy affordable access to a range of premium services, including tearsheet downloads, modify credit, IG collaborator tag*, and more.');   // 2026-12-14 문구 수정 (modify credit 추가)
   lines.push('');
 
   // 8) 해시태그 — 정확히 5개, 줄바꿈 구분 (2025.12 정책: 캡션+댓글 합산 최대 5)
