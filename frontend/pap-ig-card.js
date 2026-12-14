@@ -13,15 +13,15 @@
   if (window.PapIgCard) return;
   var PROFILE = 'https://www.instagram.com/pap_magazine/';
   var T = {
-    ko: { f: '팔로워', v: '프로필 보기', m: 'Instagram에서 더 보기', c: '더 많은 패션·뷰티·셀럽 소식은 PAP 인스타그램에서 매일 만나보세요.' },
-    en: { f: 'followers', v: 'View profile', m: 'View more on Instagram', c: 'More fashion, beauty and celebrity news every day on PAP’s Instagram.' },
-    it: { f: 'follower', v: 'Vedi profilo', m: 'Altro su Instagram', c: 'Ogni giorno più moda, bellezza e celebrità sull’Instagram di PAP.' },
-    fr: { f: 'abonnés', v: 'Voir le profil', m: 'Voir plus sur Instagram', c: 'Chaque jour, plus de mode, de beauté et de célébrités sur l’Instagram de PAP.' },
-    es: { f: 'seguidores', v: 'Ver perfil', m: 'Ver más en Instagram', c: 'Más moda, belleza y celebridades cada día en el Instagram de PAP.' },
-    de: { f: 'Follower', v: 'Profil ansehen', m: 'Mehr auf Instagram', c: 'Täglich mehr Mode, Beauty und Promis auf dem Instagram von PAP.' },
-    ja: { f: 'フォロワー', v: 'プロフィールを見る', m: 'Instagramでもっと見る', c: 'ファッション・ビューティー・セレブのニュースはPAPのInstagramで毎日。' },
-    zh: { f: '粉丝', v: '查看主页', m: '在 Instagram 上查看更多', c: '更多时尚、美妆与明星资讯，每天在 PAP 的 Instagram 更新。' },
-    ru: { f: 'подписчиков', v: 'Открыть профиль', m: 'Больше в Instagram', c: 'Больше моды, красоты и звёзд каждый день в Instagram PAP.' }
+    ko: { f: '팔로워', v: '프로필 보기', m: 'Instagram에서 더 보기', c: '더 많은 패션·뷰티·셀럽 소식은 PAP 인스타그램에서 만나보세요.' },
+    en: { f: 'followers', v: 'View profile', m: 'View more on Instagram', c: 'More fashion, beauty and celebrity news on PAP’s Instagram.' },
+    it: { f: 'follower', v: 'Vedi profilo', m: 'Altro su Instagram', c: 'Più moda, bellezza e celebrità sull’Instagram di PAP.' },
+    fr: { f: 'abonnés', v: 'Voir le profil', m: 'Voir plus sur Instagram', c: 'Plus de mode, de beauté et de célébrités sur l’Instagram de PAP.' },
+    es: { f: 'seguidores', v: 'Ver perfil', m: 'Ver más en Instagram', c: 'Más moda, belleza y celebridades en el Instagram de PAP.' },
+    de: { f: 'Follower', v: 'Profil ansehen', m: 'Mehr auf Instagram', c: 'Mehr Mode, Beauty und Promis auf dem Instagram von PAP.' },
+    ja: { f: 'フォロワー', v: 'プロフィールを見る', m: 'Instagramでもっと見る', c: 'ファッション・ビューティー・セレブのニュースはPAPのInstagramで。' },
+    zh: { f: '粉丝', v: '查看主页', m: '在 Instagram 上查看更多', c: '更多时尚、美妆与明星资讯，尽在 PAP 的 Instagram。' },
+    ru: { f: 'подписчиков', v: 'Открыть профиль', m: 'Больше в Instagram', c: 'Больше моды, красоты и звёзд в Instagram PAP.' }
   };
   var CSS = ''
     + '.pap-igcard{max-width:420px;margin:28px auto 0;background:#fff;color:#262626;border:1px solid #dbdbdb;border-radius:4px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;text-align:left;overflow:hidden}'

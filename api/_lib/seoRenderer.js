@@ -2510,7 +2510,7 @@ ${(kind === 'article' || kind === 'editorial') && UUID_RE.test(String(record.id 
         (SPA 와 같은 파일). 링크는 프로필 첫 화면. */ ''}
     ${kind === 'article' && !(record.source_instagram_url && /instagram\.com/.test(String(record.source_instagram_url))) ? `
     <div data-pap-igcard data-src="ssr_igcard" data-lang="${escAttr(lang)}" data-nosnippet></div>
-    <script src="/pap-ig-card.js?v=1" defer></script>` : ''}
+    <script src="/pap-ig-card.js?v=2" defer></script>` : ''}
 
     ${record.source_instagram_url && /instagram\.com/.test(String(record.source_instagram_url)) ? `
     <aside class="ig-funnel" style="margin-bottom:0">

@@ -50,12 +50,12 @@ t('ig-out 허용 라벨에 igcard·ssr_igcard', /'igcard', 'ssr_igcard'/.test(ig
 // ── 3. SSR: 인스타 원본이 없는 기사에만 ──
 const seo = fs.readFileSync(path.join(ROOT, 'api/_lib/seoRenderer.js'), 'utf8');
 t('SSR 자리: 기사 + 인스타 원본 없음 조건', /kind === 'article' && !\(record\.source_instagram_url && \/instagram\\\.com\/\.test\(String\(record\.source_instagram_url\)\)\) \? `\s*<div data-pap-igcard data-src="ssr_igcard"/.test(seo));
-t('SSR 이 같은 파일을 부른다', /<script src="\/pap-ig-card\.js\?v=1" defer><\/script>/.test(seo));
+t('SSR 이 같은 파일을 부른다', /<script src="\/pap-ig-card\.js\?v=2" defer><\/script>/.test(seo));
 
 // ── 4. SPA: 원본 없는 기사 분기 ──
 const art = fs.readFileSync(path.join(ROOT, 'frontend/pap-content-article.js'), 'utf8');
 t('SPA: 원본 없으면 카드 자리를 만든다', /igCta\.innerHTML='<div data-pap-igcard data-src="igcard"/.test(art) && /_papLoadIgCard\(igCta\)/.test(art));
-t('SPA: 같은 파일을 한 번만 불러온다', /s\.id='papIgCardJs'; s\.src='\/pap-ig-card\.js\?v=1'/.test(art));
+t('SPA: 같은 파일을 한 번만 불러온다', /s\.id='papIgCardJs'; s\.src='\/pap-ig-card\.js\?v=2'/.test(art));
 const htmls = ['about', 'articles', 'business', 'community', 'contact', 'films', 'index', 'pullletter', 'submission', 'subscribe'];
 t('캐시버스트: pap-content-article.js v=55 (10개 HTML)', htmls.every((h) => /pap-content-article\.js\?v=55/.test(fs.readFileSync(path.join(ROOT, 'frontend', h + '.html'), 'utf8'))));
 

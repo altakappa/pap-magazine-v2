@@ -981,7 +981,7 @@ function _papLoadIgEmbed(){
 function _papLoadIgCard(el){
   if(window.PapIgCard){ window.PapIgCard.mount(el); return; }
   if(document.getElementById('papIgCardJs')) return;   // 불러오는 중이면 끝나고 자동으로 그린다
-  var s=document.createElement('script'); s.id='papIgCardJs'; s.src='/pap-ig-card.js?v=1'; s.defer=true;
+  var s=document.createElement('script'); s.id='papIgCardJs'; s.src='/pap-ig-card.js?v=2'; s.defer=true;
   document.head.appendChild(s);
 }
 function _papLazyIgEmbed(el){
