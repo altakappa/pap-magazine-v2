@@ -1214,9 +1214,6 @@
     <!-- QA(2026-07) #5 — 해시태그를 본문 하단(콘텐츠 종료 후)으로 이동해 SSR·관리자
          등록 기사와 노출 위치 통일. -->
     <div id="artDetailTags" style="padding:12px 0 24px"></div>
-    <!-- 2026-08-08 — 자주 묻는 질문(FAQ). SSR seo-faq 의 SPA 미러.
-         pap-content-article.js#_renderArticleFaq 가 상세 GET 의 faq 로 채운다. -->
-    <div id="artFaq" style="display:none;padding:12px 0 24px"></div>
     <div id="artDetailLink" style="display:none"></div>
     <!-- 참여 증폭 (2026-07): 기사 원본 IG 게시물 딥링크 — 좋아요·저장·
          보내기는 게시물 위에서만 일어나므로 방문자를 게시물로 보낸다.
@@ -1225,6 +1222,10 @@
          SSR 화면과 같은 부품(/pap-engage.js)을 쓴다. 아래에 두면 인스타로
          나간 뒤라 아무도 안 본다. -->
     <div class="pap-engage" id="papEngageMount"></div>
+    <!-- 2026-08-08 — 자주 묻는 질문(FAQ). SSR seo-faq 의 SPA 미러.
+         pap-content-article.js#_renderArticleFaq 가 상세 GET 의 faq 로 채운다. -->
+    <!-- 2026-12-14 도메니코 "이것도 댓글창 밑으로" — FAQ 를 댓글(참여 블록) 아래로 옮김. SSR 도 같은 순서. -->
+    <div id="artFaq" style="display:none;padding:12px 0 24px"></div>
     <div id="artIgPostCta" style="display:none"></div>
     <!-- 검색→인스타 전환 깔때기 (2026-07): 검색으로 들어와 기사를 읽은
          방문자를 @pap_magazine 팔로우로 전환. SSR(seoRenderer)의

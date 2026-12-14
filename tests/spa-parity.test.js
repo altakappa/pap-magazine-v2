@@ -107,14 +107,15 @@ console.log('\n[3] FAQ·MORE ARTICLES — SSR 에만 있던 섹션이 SPA 에도
   t('index.html 에 두 마운트가 있다', /id="artMoreArticles"/.test(idx) && /id="artFaq"/.test(idx));
   t('articles.html 에도 두 마운트가 있다', /id="artMoreArticles"/.test(arts) && /id="artFaq"/.test(arts));
   /* 순서 (2026-08-08 도메니코 지시로 변경): 태그 → FAQ → 참여 → IG →
-     MORE ARTICLES **제일 아래**. SSR 도 같은 위치라 두 화면이 일치한다. */
-  t('index: 태그 < FAQ < 참여, MORE 는 제일 아래',
-    idx.indexOf('artDetailTags') < idx.indexOf('id="artFaq"')
-    && idx.indexOf('id="artFaq"') < idx.indexOf('papEngageMount')
+     MORE ARTICLES **제일 아래**. SSR 도 같은 위치라 두 화면이 일치한다.
+     2026-12-14 도메니코 "이것도 댓글창 밑으로" — FAQ 를 참여(댓글) 아래로: 태그 → 참여 → FAQ → IG → MORE. */
+  t('index: 태그 < 참여 < FAQ, MORE 는 제일 아래',
+    idx.indexOf('artDetailTags') < idx.indexOf('<div class="pap-engage" id="papEngageMount">')
+    && idx.indexOf('<div class="pap-engage" id="papEngageMount">') < idx.indexOf('id="artFaq"')
     && idx.indexOf('artMoreArticles') > idx.indexOf('artSocialSlot'));
-  t('articles: 태그 < FAQ < 참여, MORE 는 제일 아래',
-    arts.indexOf('artDetailTags') < arts.indexOf('id="artFaq"')
-    && arts.indexOf('id="artFaq"') < arts.indexOf('papEngageMount')
+  t('articles: 태그 < 참여 < FAQ, MORE 는 제일 아래',
+    arts.indexOf('artDetailTags') < arts.indexOf('<div class="pap-engage" id="papEngageMount">')
+    && arts.indexOf('<div class="pap-engage" id="papEngageMount">') < arts.indexOf('id="artFaq"')
     && arts.indexOf('artMoreArticles') > arts.indexOf('artSocialSlot'));
   t('SSR 도 MORE 가 마지막 IG 퍼널 뒤 (두 화면 순서 일치)',
     seo.indexOf('${moreEditorialsHtml}') > seo.indexOf('${FT.sub}'));

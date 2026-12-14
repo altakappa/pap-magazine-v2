@@ -2488,14 +2488,6 @@ ${(kind === 'article' || kind === 'editorial') && UUID_RE.test(String(record.id 
          해시태그를 노출하도록 tagHtml 을 이 위치로 이동한다. -->
     ${tagHtml}
 
-    ${faqItems.length ? `
-    <section class="seo-faq">
-      <h2>${escText(FAQ_HEADING[lang] || 'FAQ')}</h2>
-      ${faqItems.map(f => `<details open>
-        <summary>${escText(f.q)}</summary>
-        <p>${escText(f.a)}</p>
-      </details>`).join('\n')}
-    </section>` : ''}
 
     ${/* 2026-12-08 인용 도구 자리. 읽는 사람이 PAP 를 출처로 적기 쉽게 한다(한 줄 출처, 위키백과용, HTML 링크).
         상자 글자는 /pap-cite.js 가 그린다. 서버 HTML 에 안내 문구를 넣지 않는 이유:
@@ -2506,6 +2498,16 @@ ${(kind === 'article' || kind === 'editorial') && UUID_RE.test(String(record.id 
         위(별점 직후)로 옮겼다. 기사·필름은 종전 위치 유지. */ ''}
     ${ENGAGE_KINDS.has(kind) && kind !== 'editorial' && UUID_RE.test(String(record.id || '')) ? `
     <div class="pap-engage" id="papEngageMount"></div>` : ''}
+
+    ${/* 2026-12-14 도메니코 "이것도 댓글창 밑으로" — 자주 묻는 질문을 댓글(참여 블록) 아래로. SPA #artFaq 도 같은 자리. */ ''}
+    ${faqItems.length ? `
+    <section class="seo-faq">
+      <h2>${escText(FAQ_HEADING[lang] || 'FAQ')}</h2>
+      ${faqItems.map(f => `<details open>
+        <summary>${escText(f.q)}</summary>
+        <p>${escText(f.a)}</p>
+      </details>`).join('\n')}
+    </section>` : ''}
 
     ${/* 2026-12-14 (도메니코: "카드만 만들어줘") — 인스타 원본이 없는 기사(웹 전용 기사)는 원본 게시물
         버튼을 못 단다. 그 자리에 인스타 임베드처럼 생긴 프로필 카드를 둔다. 그리는 건 /pap-ig-card.js

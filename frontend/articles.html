@@ -152,9 +152,6 @@ body { background:#0a0a0a; color:#fff; font-family:'Montserrat',sans-serif; min-
          (/article/<slug>)·관리자 등록 기사와 노출 위치를 통일. 기존엔 본문 설명
          바로 아래(상단)라 유형별로 위치가 어긋났다. -->
     <div id="artDetailTags" style="padding:12px 0 24px"></div>
-    <!-- 2026-08-08 — 자주 묻는 질문(FAQ). SSR seo-faq 의 SPA 미러.
-         pap-content-article.js#_renderArticleFaq 가 채운다. -->
-    <div id="artFaq" style="display:none;padding:12px 0 24px"></div>
     <div id="artDetailLink" style="display:none"></div>
     <!-- 참여 증폭 CTA — 그동안 articles.html 오버레이엔 이 노드가 없어 /articles 진입 시
          Full Story 박스가 조용히 렌더되지 않았다. index 오버레이와 동일하게 추가. -->
@@ -162,6 +159,10 @@ body { background:#0a0a0a; color:#fff; font-family:'Montserrat',sans-serif; min-
          SSR 화면과 같은 부품(/pap-engage.js)을 쓴다. 아래에 두면 인스타로
          나간 뒤라 아무도 안 본다. -->
     <div class="pap-engage" id="papEngageMount"></div>
+    <!-- 2026-08-08 — 자주 묻는 질문(FAQ). SSR seo-faq 의 SPA 미러.
+         pap-content-article.js#_renderArticleFaq 가 채운다. -->
+    <!-- 2026-12-14 도메니코 "이것도 댓글창 밑으로" — FAQ 를 댓글(참여 블록) 아래로 옮김. SSR 도 같은 순서. -->
+    <div id="artFaq" style="display:none;padding:12px 0 24px"></div>
     <div id="artIgPostCta" style="display:none"></div>
     <!-- QA(2026-07) #9 — SSR(/article)과 동일한 .ig-funnel 공용 컴포넌트 사용.
          기존 인라인 스타일(박스 규격·자간이 SSR과 미묘하게 달랐다)을 제거. -->
