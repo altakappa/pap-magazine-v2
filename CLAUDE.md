@@ -121,6 +121,14 @@ auto-r&d 미세조정 → 월 약 $459 추세, 3개월 평균 $43의 10배). 원
   · 테스트(`tests/ui-i18n-coverage.test.js`)가 프론트 JS·인라인 스크립트·SSR·API 메시지의 한글 리터럴 조각이 사전에 있는지, 미니 사전에 빠진 언어가 없는지까지 검사한다(토크나이저 `tests/_lib/jsKoreanLiterals.js`, 의존성 없음).
   · 새 한글 문구를 JS 에 넣으면: 공용 스크립트/API 면 `_shared`, 페이지 인라인이면 그 페이지 사전 8개 파일에 같은 키를 넣는다. 번역은 세션에서 만든다(추출기 `_i18n_work/` 참고).
 
+## 웹 전용 기사(web_only) 본문 끝 인스타 안내 (2026-12-14 도메니코)
+웹 전용 기사는 PAP 인스타그램에 올라가지 않는다. 그래서 "사진·컷·세부 일정·소식을 PAP 인스타그램에서
+이어서 볼 수 있다/이어 전한다/가까이 볼 수 있다" 처럼 인스타에 그 기사 내용이 있는 것처럼 쓰지 않는다.
+'매일'도 넣지 않는다("매일만 빼줘"). 본문 마지막 질문 문단 다음, 출처 문단 앞에 아래 문단을 글자 그대로 하나만 넣는다.
+- content: `<p>더 많은 패션·뷰티·셀럽 소식은 PAP 인스타그램 <a href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener">@pap_magazine</a>에서 만날 수 있다.</p>`
+- content_en: `<p>For more fashion, beauty and celebrity news, visit PAP on Instagram at <a href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener">@pap_magazine</a>.</p>`
+- 화면에는 이와 별도로 인스타 프로필 카드(frontend/pap-ig-card.js)가 자동으로 붙는다. 본문에 카드를 흉내 내지 않는다.
+
 ## 배포 검증 (커밋→푸시 이후)
 1. push 후 ~95초 대기 → Vercel 배포 READY 확인
 2. 라이브에서 실제 동작 확인 (브라우저/HTTP) — "코드가 맞다"가 아니라 "라이브가 된다"까지
