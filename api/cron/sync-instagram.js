@@ -699,9 +699,37 @@ module.exports = withCronGuard('sync-instagram', async function handler(req, res
 
     // ═══ 최근-동기화(backfillDays===0) + dry 진단 경로 ═══
     // 1) 게시물 가져오기 — 기본: 최근 25개 / dry+백필: 기간 내 전체(페이지네이션)
+    /* 2026-12-14 — 따라잡기 창 (도메니코: "25개 밖으로 밀려난 게시물도 올려줘야해").
+       메타 토큰이 4일 죽어 있는 동안 40개 넘게 올라갔다. 평소처럼 최근 25개만 보면
+       26번째부터는 영영 안 들어온다. 전체 이력 백필(ig_backfill_done 삭제)은 4천 개를
+       다시 훑으며 예전에 AI 가 화보로 걸러낸 글까지 매번 Claude 에 다시 묻는다 → 비싸다.
+       그래서 기간을 정한 창을 연다: ops_alert_state 의 ig_recent_catchup(_계정) 행에
+       { until, sinceDays, maxCount } 가 있고 until 이 아직 미래면, 최근 25개 대신
+       최근 sinceDays 일치 전부를 본다. until 이 지나면 저절로 평소(25개)로 돌아간다.
+       삭제가 필요 없다. 처리 속도·이월·X/스레드 규칙은 평소 경로 그대로다. */
+    let catchup = null;
+    if (!backfillDays){
+      try {
+        const ckey = account ? ('ig_recent_catchup_' + account) : 'ig_recent_catchup';
+        const { data: cst } = await supabaseAdmin.from('ops_alert_state')
+          .select('last_payload').eq('key', ckey).maybeSingle();
+        const cp = cst && cst.last_payload;
+        if (cp && cp.until && Date.parse(cp.until) > Date.now()){
+          catchup = {
+            until: cp.until,
+            sinceDays: Math.max(1, Math.min(14, Number(cp.sinceDays) || 5)),
+            maxCount: Math.max(25, Math.min(200, Number(cp.maxCount) || 150)),
+          };
+        }
+      } catch (_) { catchup = null; }
+    }
+    if (catchup) results.catchup = catchup;
     const media = backfillDays > 0
       ? await listMediaPaged({ sinceDays: backfillDays, maxCount: 2000, ...(cred || {}) })
-      : await listRecentMedia({ limit: 25, ...(cred || {}) });
+      : catchup
+        ? await listMediaPaged({ sinceDays: catchup.sinceDays, maxCount: catchup.maxCount, ...(cred || {}) })
+        : await listRecentMedia({ limit: 25, ...(cred || {}) });
+    if (catchup) results.catchup.seen = media.length;
     if (!media.length) return res.status(200).json({ imported: 0, message: '게시물 없음.' });
 
     // 2) 이미 import된 게시물 ID들 조회 (중복 방지).
@@ -827,6 +855,7 @@ module.exports = withCronGuard('sync-instagram', async function handler(req, res
       res.locals.cronNote = 'account=' + (account || 'magazine')
         + ' · 수집 ' + (results.imported || 0) + '건'
         + (results.deferred ? ' · 다음 회차로 이월 ' + results.deferred + '건' : '')
+        + (results.catchup ? ' · 따라잡기 창(최근 ' + results.catchup.sinceDays + '일, ' + results.catchup.seen + '개 확인, ~' + String(results.catchup.until).slice(0, 16) + ')' : '')
         + (results.failed ? ' · 실패 ' + results.failed + '건' : '')
         + (twArr.length ? ' · X ' + (twArr.length - twFail.length) + '/' + twArr.length + '건'
             + (twFail.length ? ' [' + twFail.join('; ').slice(0, 160) + ']' : '') : '')
