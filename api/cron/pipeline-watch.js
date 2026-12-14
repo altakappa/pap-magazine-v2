@@ -154,7 +154,18 @@ module.exports = withCronGuard('pipeline-watch', async function handler(req, res
   }
   const dry = !!(req.query && req.query.dry === '1');
 
-  const media = await listRecentMedia({ limit: 25 });
+  /* 2026-12-14 사고: 12/10 15:16 KST 메타 토큰이 죽자 이 첫 줄이 예외를 던져 크론 전체가 죽었다.
+     그래서 바로 이 상황을 알리려고 만든 checkIgToken(아래)과 연속 실패 감시(checkFailingCrons)까지
+     한 번도 돌지 못했고, 4일 동안 아무 알림이 없었다. 감시견이 감시 대상과 같은 줄에 묶여 있으면
+     안 된다. IG 목록을 못 읽으면 IG 진단만 건너뛰고 나머지 검사는 그대로 돈다. */
+  let media = null;
+  let igListError = null;
+  try {
+    media = await listRecentMedia({ limit: 25 });
+  } catch (e) {
+    igListError = String((e && e.message) || e).slice(0, 300);
+    console.error('[pipeline-watch] IG 목록 조회 실패 — IG 진단만 건너뛰고 계속:', igListError);
+  }
   const ids = (media || []).map(m => m && m.id).filter(Boolean).map(String);
   const { data: rows } = ids.length
     ? await supabaseAdmin.from('articles')
@@ -169,7 +180,9 @@ module.exports = withCronGuard('pipeline-watch', async function handler(req, res
   const editorialShortcodes = new Set(
     (_eds || []).map((e) => _extractShortcode(e.source_instagram_url)).filter(Boolean)
   );
-  const d = diagnose(media, rows, { editorialShortcodes });
+  const d = igListError
+    ? { healthy: true, skipped: true, igListError, checked: 0, stuck: [], missing: [] }   // 토큰 사망은 checkIgToken 이 알린다
+    : diagnose(media, rows, { editorialShortcodes });
   if (dry) return res.status(200).json({ ok: true, dry: true, ...d });
 
   const { data: state } = await supabaseAdmin.from('ops_alert_state')
@@ -179,7 +192,9 @@ module.exports = withCronGuard('pipeline-watch', async function handler(req, res
 
   let pushed = null;
 
-  if (!d.healthy) {
+  if (d.skipped) {
+    /* IG 목록을 못 읽었다 — '정상화' 로 오인해 복구 알림을 보내지도, 미수집 알림을 보내지도 않는다 */
+  } else if (!d.healthy) {
     const cooled = Date.now() - lastAt > COOLDOWN_HOURS * 3600000;
     if (cooled) {
       pushed = await pushAlert({ ...buildAlert(d), personalOnly: true });
