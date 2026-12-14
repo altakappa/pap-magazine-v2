@@ -567,7 +567,14 @@ function _renderArticleDetail(a,det){
         +'</aside>';
       igCta.style.display='';
       if(_canEmbed) _papLazyIgEmbed(igCta); // 2026-08-17 — 보일 때만 embed.js 로드
-    } else { igCta.innerHTML=''; igCta.style.display='none'; }
+    } else {
+      /* 2026-12-14 (도메니코: "카드만 만들어줘") — 인스타에 원본 게시물이 없는 기사(웹 전용 기사)는
+         임베드 대신 인스타 임베드처럼 생긴 프로필 카드를 같은 자리에 그린다. 링크는 전부 프로필 첫 화면.
+         그리는 코드는 SSR 과 같은 /pap-ig-card.js 하나 (필요할 때만 한 번 불러온다). */
+      igCta.innerHTML='<div data-pap-igcard data-src="igcard" data-lang="'+(String(localStorage.getItem('pap-lang')||'ko').replace(/[^a-z]/gi,'').slice(0,2))+'"></div>';
+      igCta.style.display='';
+      _papLoadIgCard(igCta);
+    }
   }
   // 2026-07 — 원본 게시물 CTA 와 팔로우 깔때기의 역할 중복 해소:
   // IG 소스가 있으면(위 박스에 Follow 포함) 아래 깔때기는 숨긴다.
@@ -971,6 +978,12 @@ function _papLoadIgEmbed(){
 // 서드파티라, 임베드 블록이 뷰포트 600px 안에 들어올 때만 로드한다.
 // (임베드는 대개 본문 하단/갤러리 중간이라 첫 화면과 무관.)
 // IntersectionObserver 미지원 옛 브라우저는 예전처럼 즉시 로드로 폴백.
+function _papLoadIgCard(el){
+  if(window.PapIgCard){ window.PapIgCard.mount(el); return; }
+  if(document.getElementById('papIgCardJs')) return;   // 불러오는 중이면 끝나고 자동으로 그린다
+  var s=document.createElement('script'); s.id='papIgCardJs'; s.src='/pap-ig-card.js?v=1'; s.defer=true;
+  document.head.appendChild(s);
+}
 function _papLazyIgEmbed(el){
   try{
     if(!el || !('IntersectionObserver' in window)){ _papLoadIgEmbed(); return; }

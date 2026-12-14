@@ -2505,6 +2505,13 @@ ${(kind === 'article' || kind === 'editorial') && UUID_RE.test(String(record.id 
     ${ENGAGE_KINDS.has(kind) && kind !== 'editorial' && UUID_RE.test(String(record.id || '')) ? `
     <div class="pap-engage" id="papEngageMount"></div>` : ''}
 
+    ${/* 2026-12-14 (도메니코: "카드만 만들어줘") — 인스타 원본이 없는 기사(웹 전용 기사)는 원본 게시물
+        버튼을 못 단다. 그 자리에 인스타 임베드처럼 생긴 프로필 카드를 둔다. 그리는 건 /pap-ig-card.js
+        (SPA 와 같은 파일). 링크는 프로필 첫 화면. */ ''}
+    ${kind === 'article' && !(record.source_instagram_url && /instagram\.com/.test(String(record.source_instagram_url))) ? `
+    <div data-pap-igcard data-src="ssr_igcard" data-lang="${escAttr(lang)}" data-nosnippet></div>
+    <script src="/pap-ig-card.js?v=1" defer></script>` : ''}
+
     ${record.source_instagram_url && /instagram\.com/.test(String(record.source_instagram_url)) ? `
     <aside class="ig-funnel" style="margin-bottom:0">
       <div class="igf-kicker">${escText(LT.onIg)}</div>

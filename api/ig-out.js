@@ -51,6 +51,9 @@ const SRC_WHITELIST = new Set(['article', 'editorial', 'editorial_mid', 'ssr', '
      라벨을 따로 둬서 **아래(ssr_article·article·editorial)와 직접 비교**한다.
      이게 없으면 위아래가 한 통에 섞여 판정 자체가 불가능하다. */
   'ssr_top', 'spa_top',
+  /* 2026-12-14 — 웹 전용 기사의 인스타 프로필 카드 (frontend/pap-ig-card.js). 원본 게시물이 없어
+     프로필로만 보낸다. 다른 진입점과 섞이지 않게 라벨을 따로 둔다. */
+  'igcard', 'ssr_igcard',
   /* 2026-08-22 — 발신 채널이 IG 로 보낸 클릭 (api/_lib/igFirstLink.js).
      실측: 외부→웹 유입 30일 1,367 중 threads 560 · x 214 = 57%.
      그런데 성장 가이드라인은 이 둘을 "IG 로 보내는 파이프"로 정의한다.
