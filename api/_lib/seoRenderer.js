@@ -2419,6 +2419,9 @@ ${(kind === 'article' || kind === 'editorial') && UUID_RE.test(String(record.id 
     ${(() => {
       const igUrl = String(record.source_instagram_url || '');
       const hasPost = /instagram\.com/.test(igUrl);
+      /* 2026-12-14 도메니코 "이것도 제거해줘" → "웹 전용 기사에서만". 인스타 원본이 없는 기사(웹 전용)는
+         위 줄을 그리지 않는다 — 아래 인스타 프로필 카드가 대신. 원본 있는 기사·화보·필름은 그대로. */
+      if (kind === 'article' && !hasPost) return '';
       /* 결정적 반반 — id 문자 코드 합의 홀짝. 암호학적일 필요가 없다.
          원본이 없으면 선택지가 프로필뿐이라 나눌 것도 없다. */
       let bucketPost = hasPost;

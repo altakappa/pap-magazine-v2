@@ -620,7 +620,11 @@ function _renderArticleDetail(a,det){
      자리가 없는 옛 마크업이면 조용히 건너뛴다. */
   try {
     var _igTop = document.getElementById('artDetailIgTop');
-    if (_igTop && typeof window.papIgTopHtml === 'function') {
+    /* 2026-12-14 도메니코 "이것도 제거해줘" → "웹 전용 기사에서만" — 인스타 원본이 없는 기사는 위 줄을 비운다
+       (아래 인스타 프로필 카드가 대신한다). 원본이 있는 기사는 그대로(30일 클릭 대부분이 여기서 나온다). */
+    var _hasIgSrc = !!(a && a.ig && /instagram\.com/.test(a.ig));
+    if (_igTop && !_hasIgSrc) { _igTop.innerHTML = ''; }
+    else if (_igTop && typeof window.papIgTopHtml === 'function') {
       _igTop.innerHTML = window.papIgTopHtml(a && a.ig, { src: 'spa_top' });
     }
   } catch(_){}

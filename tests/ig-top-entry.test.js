@@ -80,9 +80,13 @@ console.log('\n=== 2. 목적지 반반 (팔로워 판정용) · 없으면 프로
   const withIg = renderSeoHtml('article', WITH_IG, { lang: 'ko' });
   const mu = withIg.match(/ig-out\?src=ssr_top&to=(post|profile)&url=([^"]*)/);
   t('추적 쿼리(?igsh=)를 떼고 보낸다', !!mu && mu[2].indexOf('igsh') === -1, mu && mu[2].slice(0, 80));
+  /* 2026-12-14 도메니코 "이것도 제거해줘"(범위: 웹 전용 기사에서만) — 원본 없는 기사는 위 줄 자체가 없다.
+     원본 없는 화보는 여전히 프로필로 보낸다. */
   const noIg = renderSeoHtml('article', BASE, { lang: 'ko' });
-  const m2 = noIg.match(/ig-out\?src=ssr_top&to=(post|profile)/);
-  t('원본이 없으면 to=profile (선택지가 하나뿐 — 나눌 것이 없다)', !!m2 && m2[1] === 'profile', m2 && m2[1]);
+  t('원본 없는 기사(웹 전용)는 위 줄이 없다', !/ig-out\?src=ssr_top/.test(noIg));
+  const noIgEd = renderSeoHtml('editorial', BASE, { lang: 'ko' });
+  const m2 = noIgEd.match(/ig-out\?src=ssr_top&to=(post|profile)/);
+  t('원본이 없는 화보는 to=profile (선택지가 하나뿐 — 나눌 것이 없다)', !!m2 && m2[1] === 'profile', m2 && m2[1]);
   t('문구가 목적지와 맞는다 (프로필인데 "원본 보기" 라고 하지 않는다)', (() => {
     for (let i = 0; i < 60; i++) {
       const h = renderSeoHtml('article', Object.assign({}, WITH_IG, { id: 'q-' + i, slug: 'q' + i }), { lang: 'ko' });
@@ -155,7 +159,7 @@ console.log('\n=== 5. SPA 자리와 배선 ===');
   t('화보 상세에 자리가 있다', /id="edDetailIgTop"/.test(html));
   const art = read('frontend/pap-content-article.js');
   const ed = read('frontend/pap-content-editorial.js');
-  t('기사 렌더러가 그 자리를 채운다', /artDetailIgTop[\s\S]{0,200}?papIgTopHtml/.test(art));
+  t('기사 렌더러가 그 자리를 채운다', /artDetailIgTop[\s\S]{0,800}?papIgTopHtml/.test(art));
   t('화보 렌더러가 그 자리를 채운다', /edDetailIgTop[\s\S]{0,200}?papIgTopHtml/.test(ed));
   t('화보는 두 진입 경로 모두에서 채운다 (popstate 복원 포함)',
     (ed.match(/edDetailIgTop/g) || []).length >= 2);

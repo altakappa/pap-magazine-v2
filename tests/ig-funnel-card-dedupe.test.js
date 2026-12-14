@@ -21,7 +21,7 @@ t('인스타 원본 기사: 하단 상자 그대로(원본 + 팔로우)', funnel
 t('화보: 하단 상자 그대로', funnels(ed) >= 1);
 const art = fs.readFileSync(path.join(ROOT, 'frontend/pap-content-article.js'), 'utf8');
 t('SPA: #artIgFunnel 은 늘 숨김', /funnelEl\.style\.display='none';/.test(art) && !/funnelEl\.style\.display=\(a\.ig/.test(art));
-t('캐시버스트 v=57 (10개 HTML)', ['about', 'articles', 'business', 'community', 'contact', 'films', 'index', 'pullletter', 'submission', 'subscribe']
-  .every((h) => /pap-content-article\.js\?v=57/.test(fs.readFileSync(path.join(ROOT, 'frontend', h + '.html'), 'utf8'))));
+t('캐시버스트 v>=57 (10개 HTML)', ['about', 'articles', 'business', 'community', 'contact', 'films', 'index', 'pullletter', 'submission', 'subscribe']
+  .every((h) => (Number(((fs.readFileSync(path.join(ROOT, 'frontend', h + '.html'), 'utf8')).match(/pap-content-article\.js\?v=(\d+)/) || [])[1]) >= 57)));
 console.log(`\nig-funnel-card-dedupe: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
