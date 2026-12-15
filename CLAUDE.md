@@ -129,6 +129,12 @@ auto-r&d 미세조정 → 월 약 $459 추세, 3개월 평균 $43의 10배). 원
 - content_en: `<p>For more fashion, beauty and celebrity news, visit PAP on Instagram at <a href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener">@pap_magazine</a>.</p>`
 - 화면에는 이와 별도로 인스타 프로필 카드(frontend/pap-ig-card.js)가 자동으로 붙는다. 본문에 카드를 흉내 내지 않는다.
 
+## 웹 전용 기사: 내려간 기사 다시 올리지 않기 (2026-12-15)
+자동 발행 작업은 발행 전에 이 목록을 본다. 여기 있는 보도자료는 articles 에 없어도 "이미 처리한 소식"으로 보고 쓰지 않는다.
+- 구스범스(GooseBumps) 신곡 〈DAMMIT〉 12/18 발매, EXEX(work@exex.kr) 보도자료. 12/15 발행 뒤 내려감
+  (담당자가 앨범 커버가 엠바고 자료라고 알려옴). slug goosebumps-dammit-double-single-december-18. 다시 발행 금지.
+  같은 소식의 후속 보도자료가 와도 자동 발행하지 않고 보고에만 "도메니코 판단 필요"로 남긴다.
+
 ## 배포 검증 (커밋→푸시 이후)
 1. push 후 ~95초 대기 → Vercel 배포 READY 확인
 2. 라이브에서 실제 동작 확인 (브라우저/HTTP) — "코드가 맞다"가 아니라 "라이브가 된다"까지
