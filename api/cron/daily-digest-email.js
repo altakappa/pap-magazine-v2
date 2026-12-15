@@ -6,7 +6,8 @@
  *   - competitor : 경쟁사가 터뜨렸고 우리가 안 다룬 선점 토픽 (각도·키워드)
  *   - ad-candidate: 참여 검증된 부스트 후보 게시물 (참여 목표 광고용)
  *
- * 수신자: DIGEST_TO 환경변수 (기본 contact@pap-magazine.com)
+ * 수신자: DIGEST_TO 환경변수 (기본 contact@pap-magazine.com) + 선점 브리핑 전용 추가 주소
+ *         (mdEmail.dailyDigestRecipients, 2026-12-15 yoonchul@ 추가)
  * 수동: 관리자 토큰 GET ?dry=1 (발송 없이 HTML 미리보기 반환)
  */
 
@@ -15,6 +16,7 @@ const { supabaseAdmin } = require('../_lib/supabase');
 const { withCronGuard } = require('../_lib/cronGuard');
 const { requireAdmin } = require('../_lib/auth');
 const { sendEmail } = require('../_lib/email');
+const { dailyDigestRecipients } = require('../_lib/mdEmail');
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -77,7 +79,7 @@ module.exports = withCronGuard('daily-digest-email', async function handler(req,
       '<div style="margin-top:24px;padding-top:14px;border-top:1px solid #eee;font-size:11px;color:#aaa">' +
       '30분 주기 경쟁사 감시 + 매일 아침 광고 후보 스캔 자동 요약. 문의는 이 메일에 회신.</div></div>';
 
-    const to = process.env.DIGEST_TO || 'contact@pap-magazine.com';
+    const to = dailyDigestRecipients();
     const subject = '[PAP] 오늘의 선점 브리핑 — 선점 ' + comp.length + ' · 광고후보 ' + ads.length + ' (' + today + ')';
 
     if (dry) return res.status(200).json({ dry: true, to, subject, itemCounts: { comp: comp.length, ads: ads.length, trends: trends.length }, html });

@@ -62,6 +62,28 @@ function briefingRecipients() {
   return process.env.DIGEST_TO || 'contact@pap-magazine.com';
 }
 
+/* 선점 브리핑(매일 아침 "[PAP] 오늘의 선점 브리핑", daily-digest-email) 전용 수신자.
+ * 2026-12-15 도메니코: "이거 보낼 메일 하나 추가해줘 yoonchul@pap-magazine.com".
+ *
+ * 왜 DIGEST_TO 를 고치지 않나 — 그 칸은 데일리 성장 브리핑(briefingRecipients)도 같이 쓴다.
+ * 거기에 주소를 넣으면 말하지 않은 메일까지 그 사람에게 간다(9/21 주간 브리핑 때와 같은 이유).
+ * 그래서 선점 브리핑만: 기존 수신자(DIGEST_TO, 없으면 contact@)는 그대로 두고 추가 주소를 덧붙인다.
+ * 추가 주소를 바꾸려면 DAILY_DIGEST_EXTRA_TO(쉼표 구분)만 세팅한다. 빈 값이면 추가 없음. */
+const DAILY_DIGEST_EXTRA_DEFAULT = ['yoonchul@pap-magazine.com'];
+
+function dailyDigestRecipients() {
+  const split = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const base = split(process.env.DIGEST_TO || 'contact@pap-magazine.com');
+  const extra = process.env.DAILY_DIGEST_EXTRA_TO === undefined
+    ? DAILY_DIGEST_EXTRA_DEFAULT : split(process.env.DAILY_DIGEST_EXTRA_TO);
+  const seen = new Set(); const out = [];
+  for (const a of base.concat(extra)) {
+    const k = a.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); out.push(a); }
+  }
+  return out.join(', ');   // nodemailer 규격: 쉼표 구분 다중 주소
+}
+
 /* 주간 브리핑 전용 수신자 (2026-09-21, 도메니코 지시: "해당 주간 브리핑의
  * 경우 domenico 이메일에만 보내줘").
  *
@@ -83,4 +105,4 @@ function weeklyBriefingRecipients() {
   return v || WEEKLY_BRIEFING_DEFAULT_TO;
 }
 
-module.exports = { mdToBasicHtml, briefingEmailHtml, WEEKLY_BRIEFING_DEFAULT_TO, briefingRecipients, weeklyBriefingRecipients };
+module.exports = { mdToBasicHtml, briefingEmailHtml, WEEKLY_BRIEFING_DEFAULT_TO, DAILY_DIGEST_EXTRA_DEFAULT, dailyDigestRecipients, briefingRecipients, weeklyBriefingRecipients };
