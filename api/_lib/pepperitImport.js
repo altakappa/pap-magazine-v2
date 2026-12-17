@@ -11,7 +11,7 @@
  * 소비자: api/cron/sync-pepperit.js
  */
 
-const { claudeModel } = require('./claudeModel');
+const { claudeModel, claudeText, claudeBlockTypes } = require('./claudeModel');
 const { reportAiFailure } = require('./aiCreditWatch');   // AI 장애 알림 (2026-07-30)
 const { parseJsonObject } = require('./jsonRepair');
 
@@ -155,7 +155,9 @@ async function generatePepperitArticle(post) {
       'x-api-key': process.env.ANTHROPIC_API_KEY,
       'anthropic-version': '2023-06-01',
     },
-    body: JSON.stringify({ model, max_tokens: 2500, messages: [{ role: 'user', content: blocks }] }),
+    /* 2026-12-17: 2500 → 4000. 생각 칸이 붙는 모델은 그 글자도 이 상한에서 깎는다.
+       상한일 뿐이라 안 쓰면 비용이 늘지 않는다 (PAP 본지는 6000). */
+    body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content: blocks }] }),
     signal: AbortSignal.timeout(60000),
   });
   if (!apiRes.ok) {
@@ -164,8 +166,15 @@ async function generatePepperitArticle(post) {
     throw new Error('Claude API 실패 (' + apiRes.status + '): ' + body.slice(0, 300));
   }
   const j = await apiRes.json();
-  let raw = '';
-  try { raw = String(j.content[0].text || '').trim(); } catch (_) { throw new Error('Claude 응답 형식 이상.'); }
+  /* 2026-12-17 — 12/01 에 다른 8곳은 claudeText 로 바꿨는데(947b608e) 여기만 남았다.
+     첫 칸이 글자 칸이 아니면 답을 통째로 버려서, 12/01~12/17 헛호출 약 7,010회 ·
+     주간 수집 42 → 16 → 5건. 글자가 정말 0이면 칸 종류를 사유로 남긴다
+     ("모델이 빈 답을 했다" 와 "우리가 엉뚱한 칸을 읽었다" 를 가르기 위해). */
+  let raw = claudeText(j).trim();
+  if (!raw) {
+    throw new Error('Claude 응답 글자 0 · stop_reason=' + ((j && j.stop_reason) || '?') +
+      ' · blocks=' + (claudeBlockTypes(j) || '없음'));
+  }
   raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
   /* 2026-08-18 — JSON.parse 두 번 시도가 전부였다. 실측 실패:
      sync-pepperit 2건 · sync-instagram 1건 ('Claude 응답 JSON 파싱 실패').

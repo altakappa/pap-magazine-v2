@@ -16,12 +16,27 @@ const { requireAdmin } = require('../_lib/auth');
 const { archiveImagesToStorage, archiveVideosToStorage } = require('../_lib/instagramImport');
 const { listPepperitMedia, normalizePepperitMedia, generatePepperitArticle } = require('../_lib/pepperitImport');
 const { submitIndexNowPepperit, pingWebSub, PEPPERIT_SITE } = require('../_lib/pingSearch');
+const { _scrub: scrubSecret } = require('../_lib/discoveryTally');   // 사유 속 토큰 가림 (공용 규칙)
 const { postPepperitTweet, buildPepperitTweet, isPepperitConfigured, isPepperitEnabled } = require('../_lib/xPost');
 
 /** 메타 레이트리밋(code 4·17·32·613 / 'request limit reached') 인가. 판단 안 서면 false. */
 function isMetaRateLimit(msg) {
   const t = String(msg == null ? '' : msg);
   return /"code"\s*:\s*(4|17|32|613)\b/.test(t) || /application request limit reached/i.test(t);
+}
+
+/**
+ * 실패가 있을 때만 쓰는 note (2026-12-17). 실패 0 이면 null → 종전 자동요약 그대로.
+ * 왜: 12/01~12/17 매 회차 'failed 7 · errors 7건' 만 남고 사유가 없어 16일을 못 봤다.
+ * ok=false 로는 바꾸지 않는다 — 영영 안 되는 글 1편이면 매 회차 거짓 경보가 된다.
+ */
+function failureNote(r) {
+  if (!r || !(r.failed > 0)) return null;
+  const first = scrubSecret((r.errors && r.errors[0] && r.errors[0].error) || '사유 없음')
+    .replace(/\s+/g, ' ').slice(0, 140);
+  return '⚠️ imported ' + r.imported + ' · skipped_existing ' + r.skipped_existing +
+    ' · failed ' + r.failed + ' [' + first + ']' +
+    (r.remaining ? ' · remaining ' + r.remaining : '');
 }
 
 module.exports = withCronGuard('sync-pepperit', async function handler(req, res) {
@@ -118,6 +133,8 @@ module.exports = withCronGuard('sync-pepperit', async function handler(req, res)
         try { results.search_ping.websub = await pingWebSub(); } catch (_) {}
       } catch (e) { results.search_ping = { error: String(e && e.message || e).slice(0, 100) }; }
     }
+    const fnote = failureNote(results);
+    if (fnote) results.note = fnote;
     return res.status(200).json(results);
   } catch (e) {
     const msg = (e && e.message) || String(e);
@@ -140,3 +157,4 @@ module.exports = withCronGuard('sync-pepperit', async function handler(req, res)
 }, { silenceTransient: true });
 
 module.exports.isMetaRateLimit = isMetaRateLimit;
+module.exports.failureNote = failureNote;
