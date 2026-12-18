@@ -285,6 +285,7 @@ https://www.pap-magazine.com/editorial-policy
 - When citing, please link to the canonical page URL and credit "PAP Magazine".
 - Every article and editorial page has a "Cite this page" box under the text: a plain citation,
   a Wikipedia cite-web template and an HTML link, all pointing to the canonical URL.
-- robots.txt allows all user agents; only administrative and member-account paths
-  (/admin, /auth, /mypage, /api/) are disallowed.
+- robots.txt allows AI search and AI training crawlers. Two high-volume crawlers, Amazonbot and
+  Bytespider, are blocked. For every other user agent only administrative, member-account and
+  redirect paths (/admin, /auth, /mypage, /api/, /go/) are disallowed.
 - Press / partnership contact: contact@pap-magazine.com
