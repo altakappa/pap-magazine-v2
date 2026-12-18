@@ -1714,6 +1714,19 @@ function renderSeoHtml(kind, record, opts) {
         : `<section class="seo-video-section"><a class="seo-embed-link" href="${escAttr(videoEmbed.href)}" target="_blank" rel="noopener noreferrer">${escText(videoEmbed.label)} ↗</a></section>`)
     : '';
 
+  /* 2026-12-18 — 저장소에 보관한 mp4(record.videos)를 SSR 에도 렌더.
+     SPA(pap-content-article.js)는 a.videos 를 갤러리 위 플레이어로 그리는데
+     SSR 은 빠져 있어, 링크로 직접 들어오면 영상이 안 보였다(보도자료 DAY6 영상 기사로 발견).
+     우리 Supabase media 버킷의 .mp4 만 허용(외부 주소·스크립트 주입 차단), 최대 4개.
+     SPA 와 같이 자동 재생은 muted+playsinline 조합, 미리 받는 건 metadata 만. */
+  const MP4_RE = /^https:\/\/igcazquhkwxtqsaqpznx\.supabase\.co\/storage\/v1\/object\/public\/media\/[^"'<>\s]+\.mp4$/i;
+  const mp4List = asArray(record.videos).filter((u) => typeof u === 'string' && MP4_RE.test(u)).slice(0, 4);
+  const mp4Html = mp4List.length
+    ? '<section class="seo-video-section seo-mp4" aria-label="Video">' + mp4List.map((u) =>
+        `<video src="${escAttr(u)}" autoplay muted loop playsinline controls preload="metadata"${isUsableImageUrl(ogImage) ? ` poster="${escAttr(ogImage)}"` : ''} style="width:100%;display:block;max-height:80vh;background:#000;margin:0 0 8px"></video>`
+      ).join('') + '</section>'
+    : '';
+
   /* QA #162 — Related Editorial card (films only). The /api/films join
    * embeds editorials!related_editorial_id under record.related_editorial,
    * so when a film has one we render a link card to /editorial/<slug>.
@@ -2465,6 +2478,7 @@ ${(kind === 'article' || kind === 'editorial') && UUID_RE.test(String(record.id 
       return `<a class="seo-top-note" href="${escAttr(href)}">🔒 ${escText(topText)} →</a>`;
     })() : ''}
     ${bodyHtml}
+    ${mp4Html}
     ${galleryHtml}
     ${galleryLockHtml}
     ${videoHtml}
