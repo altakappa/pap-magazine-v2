@@ -75,6 +75,13 @@ async function _sendAlert(cronName, error, durationMs) {
       '다음 스텝: Vercel Function Logs 상세 확인 · 이 알림은 6시간에 1회'
     );
     if (tg && tg.ok) return;
+    /* 2026-12-19 — 테스트 실행이라 텔레그램이 건너뛰었으면 이메일로 폴백하지 않는다.
+       배포 관문(scripts/vercel-build.js)이 운영 환경변수를 그대로 둔 채 npm test 를 돌린다.
+       tests/competitor-discovery-tally.test.js 가 '토큰 만료' 가짜 응답으로 실패 경로를 시험하면
+       텔레그램은 테스트라 건너뛰고 → 여기서 이메일로 폴백해 **진짜 메일**이 나갔다.
+       배포할 때마다 "[PAP 크론 실패] competitor-watch (소요 1~2ms)" 가 온 이유다(12/18 04:06·10:44, 12/19 13:33 UTC).
+       6시간 중복 방지도 안 먹었다 — 테스트는 DB 를 가짜로 바꿔 기록이 안 남는다. */
+    if (tg && tg.skipped === 'test_run') return;
 
     const subject = `[PAP 크론 실패] ${cronName}`;
     const html = `
