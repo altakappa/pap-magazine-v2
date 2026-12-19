@@ -72,6 +72,49 @@ function buildCaption(ed) {
   return '📸 PAP · 새 에디토리얼\n' + title + (dateStr ? ('\n' + dateStr) : '') + '\n' + link;
 }
 
+/* ── 텔레그램 요청 공통 (2026-12-19) ──
+   12/18~19 에디토리얼·공동작업자 사진이 텔레그램에 안 왔다. 런타임 기록:
+   ① 'The beauty of simplicity' 공동작업자 묶음: sendMediaGroup "Request Entity Too Large"
+      (2160×2700 PNG 10장이 한 요청에 들어가 텔레그램 봇 상한 50MB 를 넘음)
+   ② 'The Little Prince' 에디토리얼: 묶음 1/3 이 "fetch failed" 로 146초 만에 실패, 이어서 300초 상한으로 함수가 죽음.
+      같은 날 개인방 텍스트 알림도 "fetch failed" 8번. 원인(e.cause)이 기록에 안 남아 있었다.
+   그래서 ⓐ 요청마다 시간 제한(텍스트 20초, 파일 90초)을 두고 ⓑ 네트워크 오류면 1번 더 시도하고
+   ⓒ 실패 원인 코드(e.cause)를 기록에 남긴다. FormData 는 다시 보낼 수 있어 재시도에 안전하다. */
+const TG_TRIES = 2;
+async function tgFetch(method, init, opts) {
+  const isForm = init && typeof FormData !== 'undefined' && init.body instanceof FormData;
+  const timeoutMs = (opts && opts.timeoutMs) || (isForm ? 90000 : 20000);
+  let lastErr;
+  for (let t = 1; t <= TG_TRIES; t++) {
+    try {
+      return await fetch('https://api.telegram.org/bot' + BOT_TOKEN() + '/' + method,
+        Object.assign({}, init, { signal: AbortSignal.timeout(timeoutMs) }));
+    } catch (e) {
+      lastErr = e;
+      const c = e && e.cause;
+      const why = c ? (c.code || c.name || c.message || String(c)) : (e && e.name) || '';
+      console.warn('[telegram] ' + method + ' 네트워크 실패 ' + t + '/' + TG_TRIES + ': ' + (e && e.message) + (why ? ' (' + why + ')' : ''));
+      if (t < TG_TRIES) await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+  throw lastErr;
+}
+
+/* 한 요청(미디어 그룹)에 들어갈 파일 묶음 — 10개 상한과 함께 바이트 상한도 지킨다.
+   텔레그램 봇 API 는 요청 하나가 50MB 를 넘으면 "Request Entity Too Large" 로 거절한다. 여유를 두고 40MB. */
+const TG_GROUP_MAX_BYTES = 40 * 1024 * 1024;
+const TG_BUDGET_MS = 230000;   // 에디토리얼 묶음 전송 시간 예산 (telegram-send 함수 상한 300초)
+function chunkBySize(arr, n, maxBytes) {
+  const out = []; let cur = []; let bytes = 0;
+  for (const f of arr || []) {
+    const sz = (f && f.buffer && f.buffer.length) || 0;
+    if (cur.length && (cur.length >= n || bytes + sz > maxBytes)) { out.push(cur); cur = []; bytes = 0; }
+    cur.push(f); bytes += sz;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
 function chunk(arr, n) {
   const out = [];
   for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
@@ -125,7 +168,7 @@ async function sendGroup(buffers, caption) {
     form.append('chat_id', CHAT_ID());
     if (caption) form.append('caption', caption);
     form.append('photo', new Blob([buffers[0]], { type: 'image/jpeg' }), 'photo.jpg');
-    const r = await fetch('https://api.telegram.org/bot' + token + '/sendPhoto', { method: 'POST', body: form });
+    const r = await tgFetch('sendPhoto', { method: 'POST', body: form });
     const j = await r.json().catch(() => ({}));
     if (!j || j.ok !== true) throw new Error('sendPhoto: ' + ((j && j.description) || ('HTTP ' + r.status)));
     return;
@@ -140,7 +183,7 @@ async function sendGroup(buffers, caption) {
     return m;
   });
   form.append('media', JSON.stringify(media));
-  const r = await fetch('https://api.telegram.org/bot' + token + '/sendMediaGroup', { method: 'POST', body: form });
+  const r = await tgFetch('sendMediaGroup', { method: 'POST', body: form });
   const j = await r.json().catch(() => ({}));
   if (!j || j.ok !== true) throw new Error('sendMediaGroup: ' + ((j && j.description) || ('HTTP ' + r.status)));
 }
@@ -155,7 +198,7 @@ async function sendDocumentsToTelegram(files, caption, chatId) {
   if (!token || !chat) throw new Error('텔레그램 토큰/채팅 미설정');
   const list = (files || []).filter((f) => f && f.buffer && f.buffer.length);
   if (!list.length) throw new Error('보낼 파일이 없습니다');
-  const groups = chunk(list, 10);
+  const groups = chunkBySize(list, 10, TG_GROUP_MAX_BYTES);
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi];
     const cap = gi === 0 ? caption : '';
@@ -164,7 +207,7 @@ async function sendDocumentsToTelegram(files, caption, chatId) {
     if (g.length === 1) {
       if (cap) form.append('caption', cap);
       form.append('document', new Blob([g[0].buffer], { type: g[0].mime || 'image/png' }), g[0].name || 'file.png');
-      const r = await fetch('https://api.telegram.org/bot' + token + '/sendDocument', { method: 'POST', body: form });
+      const r = await tgFetch('sendDocument', { method: 'POST', body: form });
       const j = await r.json().catch(() => ({}));
       if (!j || j.ok !== true) throw new Error('sendDocument: ' + ((j && j.description) || ('HTTP ' + r.status)));
       continue;
@@ -177,7 +220,7 @@ async function sendDocumentsToTelegram(files, caption, chatId) {
       return m;
     });
     form.append('media', JSON.stringify(media));
-    const r = await fetch('https://api.telegram.org/bot' + token + '/sendMediaGroup', { method: 'POST', body: form });
+    const r = await tgFetch('sendMediaGroup', { method: 'POST', body: form });
     const j = await r.json().catch(() => ({}));
     if (!j || j.ok !== true) throw new Error('sendMediaGroup(document): ' + ((j && j.description) || ('HTTP ' + r.status)));
   }
@@ -263,6 +306,12 @@ async function sendEditorialToTelegram(ed) {
   const t0 = Date.now();
   let sentTotal = 0, groupTotal = 0, madeTotal = 0;
   for (let bi = 0; bi < batches.length; bi++) {
+    /* 2026-12-19 — 함수 상한(300초) 전에 멈춘다. 시간에 걸려 죽으면 끝 기록도 못 남긴다.
+       남은 묶음은 어드민 '텔레그램 재전송'으로 다시 보내면 된다. */
+    if (Date.now() - t0 > TG_BUDGET_MS) {
+      console.warn('[telegram] 시간 부족으로 묶음 ' + (bi + 1) + '~' + batches.length + ' 건너뜀 (' + (Date.now() - t0) + 'ms)');
+      break;
+    }
     const made = await mapPool(batches[bi], CONC, async (job) => {
       if (job.ready) return job.ready;
       try {
@@ -344,7 +393,7 @@ async function sendTextToTelegramSafe(text) {
   if (inTestRun()) return { ok: false, skipped: 'test_run' };
   try {
     if (!isConfigured() || !text) return { ok: false, skipped: 'not_configured_or_empty' };
-    const r = await fetch('https://api.telegram.org/bot' + BOT_TOKEN() + '/sendMessage', {
+    const r = await tgFetch('sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: CHAT_ID(), text: String(text).slice(0, 4000), disable_web_page_preview: true }),
@@ -368,7 +417,7 @@ async function sendTextToTelegramPersonalSafe(text) {
   try {
     const personal = process.env.TELEGRAM_PERSONAL_CHAT_ID || '';
     if (!BOT_TOKEN() || !personal || !text) return { ok: false, skipped: 'no_personal_chat_id' };
-    const r = await fetch('https://api.telegram.org/bot' + BOT_TOKEN() + '/sendMessage', {
+    const r = await tgFetch('sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: personal, text: String(text).slice(0, 4000), disable_web_page_preview: true }),
@@ -394,7 +443,7 @@ async function sendPhotosToTelegram(buffers, caption, chatId) {
   const list = (buffers || []).filter(Boolean);
   if (!list.length) throw new Error('보낼 이미지가 없습니다');
 
-  const groups = chunk(list, 10);
+  const groups = chunkBySize(list, 10, TG_GROUP_MAX_BYTES);
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi];
     const cap = gi === 0 ? caption : '';
@@ -403,7 +452,7 @@ async function sendPhotosToTelegram(buffers, caption, chatId) {
     if (g.length === 1) {
       if (cap) form.append('caption', cap);
       form.append('photo', new Blob([g[0]], { type: 'image/jpeg' }), 'photo.jpg');
-      const r = await fetch('https://api.telegram.org/bot' + token + '/sendPhoto', { method: 'POST', body: form });
+      const r = await tgFetch('sendPhoto', { method: 'POST', body: form });
       const j = await r.json().catch(() => ({}));
       if (!j || j.ok !== true) throw new Error('sendPhoto: ' + ((j && j.description) || ('HTTP ' + r.status)));
       continue;
@@ -416,7 +465,7 @@ async function sendPhotosToTelegram(buffers, caption, chatId) {
       return m;
     });
     form.append('media', JSON.stringify(media));
-    const r = await fetch('https://api.telegram.org/bot' + token + '/sendMediaGroup', { method: 'POST', body: form });
+    const r = await tgFetch('sendMediaGroup', { method: 'POST', body: form });
     const j = await r.json().catch(() => ({}));
     if (!j || j.ok !== true) throw new Error('sendMediaGroup: ' + ((j && j.description) || ('HTTP ' + r.status)));
   }
@@ -428,7 +477,7 @@ async function sendTextToChatSafe(chatId, text) {
   try {
     const chat = String(chatId || CHAT_ID() || '');
     if (!BOT_TOKEN() || !chat || !text) return { ok: false, skipped: 'not_configured_or_empty' };
-    const r = await fetch('https://api.telegram.org/bot' + BOT_TOKEN() + '/sendMessage', {
+    const r = await tgFetch('sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: chat, text: String(text).slice(0, 4000), disable_web_page_preview: true }),
@@ -454,7 +503,7 @@ async function sendMediaToTelegram(items, caption, chatId) {
   const list = (items || []).filter((x) => x && x.buffer && x.buffer.length);
   if (!list.length) throw new Error('보낼 미디어가 없습니다');
 
-  const groups = chunk(list, 10);
+  const groups = chunkBySize(list, 10, TG_GROUP_MAX_BYTES);
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi];
     const cap = gi === 0 ? caption : '';
@@ -474,7 +523,7 @@ async function sendMediaToTelegram(items, caption, chatId) {
       if (isVid && one.thumb && one.thumb.length) {
         form.append('thumbnail', new Blob([one.thumb], { type: 'image/jpeg' }), 'cover.jpg');
       }
-      const r = await fetch('https://api.telegram.org/bot' + token + (isVid ? '/sendVideo' : '/sendPhoto'),
+      const r = await tgFetch(isVid ? 'sendVideo' : 'sendPhoto',
         { method: 'POST', body: form });
       const j = await r.json().catch(() => ({}));
       if (!j || j.ok !== true) throw new Error((isVid ? 'sendVideo: ' : 'sendPhoto: ') + ((j && j.description) || ('HTTP ' + r.status)));
@@ -496,7 +545,7 @@ async function sendMediaToTelegram(items, caption, chatId) {
       return m;
     });
     form.append('media', JSON.stringify(media));
-    const r = await fetch('https://api.telegram.org/bot' + token + '/sendMediaGroup', { method: 'POST', body: form });
+    const r = await tgFetch('sendMediaGroup', { method: 'POST', body: form });
     const j = await r.json().catch(() => ({}));
     if (!j || j.ok !== true) throw new Error('sendMediaGroup: ' + ((j && j.description) || ('HTTP ' + r.status)));
   }
@@ -514,6 +563,9 @@ module.exports = {
   collectImageUrls,
   isConfigured,
   sendTextToTelegramSafe,
+  tgFetch,
+  chunkBySize,
+  TG_GROUP_MAX_BYTES,
   sendTextToTelegramPersonalSafe,
   mapPool,
 };
