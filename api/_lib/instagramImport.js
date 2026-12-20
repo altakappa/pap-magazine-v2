@@ -385,6 +385,12 @@ function isLikelyEditorialCaption(caption){
   const c = String(caption || '');
   if (!c) return false;
   if (/pap-magazine\.com\/editorial\//i.test(c)) return true;
+  /* 2026-12-20 — 우리 에디토리얼 캡션 틀(igCaption.js)의 고정 문구. 이 두 줄은 에디토리얼에만 들어간다.
+     에디터가 크레딧 줄을 빼고 올리면 위·아래 크레딧 개수 조건에 안 걸려 기사로 수집됐다:
+     12/08 '빛이 갈라지는 자리', 12/20 'These Women Are Always On My Mind' (캡션에 Published by @kangdm 외 핸들 0개).
+     이 문구가 든 기사는 잘못 수집된 위 두 건뿐이다(articles.instagram_caption 전수 확인). */
+  if (/오리지널\s*에디토리얼|original\s+editorial/i.test(c)) return true;
+  if (c.toLowerCase().includes(String(require('./igCaption').PUBLISHED_BY_LINE || 'Published by @kangdm').toLowerCase())) return true;
   const roleRe = /(photograph(?:er|y)|stylist|styling|starring|model|make.?up|mua|hair|retouch|art director|set design|videograph)/gi;
   const roles = (c.match(roleRe) || []).length;
   const handles = (c.match(/@[A-Za-z0-9._]{2,}/g) || []).length;
