@@ -16,12 +16,16 @@
  *
  * 인증: Bearer CRON_SECRET(서버 간) 또는 관리자 세션(수동 재전송용). 발행된 화보만 보낸다.
  * 스케줄 없음 — 크론 계약 테스트 대상이 아니라서 api/cron/ 이 아니라 여기 둔다(backfill-ig.js 와 같은 자리).
+ *
+ * 2026-12-21 — 어디까지 갔는지 기록한다(api/_lib/editorialTelegramState.js).
+ *   ?resume=1 : 지난번에 못 간 사진만 보낸다. api/cron/telegram-retry 가 매시 이걸로 깨운다.
+ *   resume 없이 부르면(발행 순간·관리자 재전송) 처음부터 전부 보낸다.
  */
 const { supabaseAdmin } = require('../_lib/supabase');
 const { handleCors } = require('../_lib/cors');
 const { safeEqual } = require('../_lib/secretCompare');
 const { requireAdmin } = require('../_lib/auth');
-const { sendEditorialToTelegramSafe } = require('../_lib/telegram');
+const { trackedSend } = require('../_lib/editorialTelegramState');
 
 function _cronAuthorized(req) {
   const expected = String(process.env.CRON_SECRET || '').trim();
@@ -58,8 +62,9 @@ module.exports = async function handler(req, res) {
       console.log('[telegram-send] 캡션만:', ed.title, 'by', who, JSON.stringify(r));
       return res.status(r.ok ? 200 : 502).json({ ok: !!r.ok, id, only: 'caption', result: r });
     }
-    console.log('[telegram-send] 시작:', ed.title, 'by', who);
-    const r = await sendEditorialToTelegramSafe(ed);
+    const resume = String((req.query && req.query.resume) || '') === '1';
+    console.log('[telegram-send] 시작:', ed.title, 'by', who, resume ? '(이어 보내기)' : '');
+    const r = await trackedSend(ed, { resume });
     const ms = Date.now() - started;
     console.log('[telegram-send] 끝:', ed.title, JSON.stringify(r), ms + 'ms');
     return res.status(200).json({ ok: true, id, result: r, ms });

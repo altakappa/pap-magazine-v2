@@ -49,11 +49,11 @@ const file = (mb, i) => ({ buffer: Buffer.alloc(Math.round(mb * MB)), name: i + 
     const ok = await tg.sendTextToChatSafe('-100', 'hi');
     t('첫 시도 fetch failed → 재시도로 성공', ok.ok === true && n === 2, JSON.stringify({ ok, n }));
 
-    // 4) 두 번 다 실패하면 실패로 돌려준다(무한 재시도 없음)
+    // 4) 전부 실패하면 실패로 돌려준다(무한 재시도 없음). 2026-12-21 2번 → 3번 (서울→텔레그램 연결이 가끔 멈춤)
     n = 0;
     global.fetch = async () => { n++; throw new TypeError('fetch failed'); };
     const bad = await tg.sendTextToChatSafe('-100', 'hi');
-    t('두 번 다 실패 → ok:false, 시도 2번', bad.ok === false && n === 2, JSON.stringify({ bad, n }));
+    t('세 번 다 실패 → ok:false, 시도 3번', bad.ok === false && n === 3, JSON.stringify({ bad, n }));
 
     // 5) 요청마다 시간 제한 신호가 붙는다
     let sig = null;

@@ -40,7 +40,7 @@ async function dispatchTelegramEditorial(ed) {
   if (!ed || !ed.id) return { dispatched: 'skip' };
   if (!secret) {
     console.warn('[editorial PUT] CRON_SECRET 미설정 — 텔레그램을 이 함수에서 직접 보낸다');
-    return { dispatched: 'inline', result: await sendEditorialToTelegramSafe(ed) };
+    return { dispatched: 'inline', result: await require('../_lib/editorialTelegramState').trackedSend(ed) };
   }
   const url = TG_WORKER_URL() + '?id=' + encodeURIComponent(ed.id);
   const call = (signal) => fetch(url, { method: 'GET', headers: { Authorization: 'Bearer ' + secret }, signal });
@@ -60,7 +60,7 @@ async function dispatchTelegramEditorial(ed) {
     const name = e && e.name;
     if (name === 'TimeoutError' || name === 'AbortError') return { dispatched: 'await-timeout' };   // 워커는 이미 돌고 있다
     console.warn('[editorial PUT] 텔레그램 워커 깨우기 실패 → 직접 전송:', (e && e.message) || e);
-    return { dispatched: 'inline-fallback', result: await sendEditorialToTelegramSafe(ed) };
+    return { dispatched: 'inline-fallback', result: await require('../_lib/editorialTelegramState').trackedSend(ed) };
   }
 }
 

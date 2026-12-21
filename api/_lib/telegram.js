@@ -80,10 +80,15 @@ function buildCaption(ed) {
       같은 날 개인방 텍스트 알림도 "fetch failed" 8번. 원인(e.cause)이 기록에 안 남아 있었다.
    그래서 ⓐ 요청마다 시간 제한(텍스트 20초, 파일 90초)을 두고 ⓑ 네트워크 오류면 1번 더 시도하고
    ⓒ 실패 원인 코드(e.cause)를 기록에 남긴다. FormData 는 다시 보낼 수 있어 재시도에 안전하다. */
-const TG_TRIES = 2;
+/* 2026-12-21 — 원인 코드가 잡혔다: 'HER THOUSAND FACES' 묶음 1/3 이 90초 기다리다 TimeoutError,
+   다시 보내자 UND_ERR_SOCKET(상대가 연결을 끊음). 같은 날 짧은 글 보내기도 20초 TimeoutError 가 띄엄띄엄 났다.
+   서울(icn1)에서 텔레그램으로 가는 연결이 가끔 멈춘다. 멈춘 연결을 90초 기다리면 묶음 하나에 시간을 다 쓴다.
+   → 파일은 45초, 글은 15초만 기다리고, 3번까지(1.5초·4초 쉬고) 다시 시도한다. 묶음도 20MB 로 줄여 한 번에 짧게 보낸다. */
+const TG_TRIES = 3;
+const TG_BACKOFF_MS = [1500, 4000];
 async function tgFetch(method, init, opts) {
   const isForm = init && typeof FormData !== 'undefined' && init.body instanceof FormData;
-  const timeoutMs = (opts && opts.timeoutMs) || (isForm ? 90000 : 20000);
+  const timeoutMs = (opts && opts.timeoutMs) || (isForm ? 45000 : 15000);
   let lastErr;
   for (let t = 1; t <= TG_TRIES; t++) {
     try {
@@ -94,7 +99,7 @@ async function tgFetch(method, init, opts) {
       const c = e && e.cause;
       const why = c ? (c.code || c.name || c.message || String(c)) : (e && e.name) || '';
       console.warn('[telegram] ' + method + ' 네트워크 실패 ' + t + '/' + TG_TRIES + ': ' + (e && e.message) + (why ? ' (' + why + ')' : ''));
-      if (t < TG_TRIES) await new Promise((r) => setTimeout(r, 1500));
+      if (t < TG_TRIES) await new Promise((r) => setTimeout(r, TG_BACKOFF_MS[t - 1] || 4000));
     }
   }
   throw lastErr;
@@ -102,7 +107,7 @@ async function tgFetch(method, init, opts) {
 
 /* 한 요청(미디어 그룹)에 들어갈 파일 묶음 — 10개 상한과 함께 바이트 상한도 지킨다.
    텔레그램 봇 API 는 요청 하나가 50MB 를 넘으면 "Request Entity Too Large" 로 거절한다. 여유를 두고 40MB. */
-const TG_GROUP_MAX_BYTES = 40 * 1024 * 1024;
+const TG_GROUP_MAX_BYTES = 20 * 1024 * 1024;   // 2026-12-21 40 → 20MB: 한 번에 짧게 (위 tgFetch 머리말)
 const TG_BUDGET_MS = 230000;   // 에디토리얼 묶음 전송 시간 예산 (telegram-send 함수 상한 300초)
 function chunkBySize(arr, n, maxBytes) {
   const out = []; let cur = []; let bytes = 0;
@@ -199,17 +204,20 @@ async function sendDocumentsToTelegram(files, caption, chatId) {
   const list = (files || []).filter((f) => f && f.buffer && f.buffer.length);
   if (!list.length) throw new Error('보낼 파일이 없습니다');
   const groups = chunkBySize(list, 10, TG_GROUP_MAX_BYTES);
+  let doneFiles = 0;   // 2026-12-21 — 중간에 실패하면 앞에서 몇 장 갔는지 예외에 실어 보낸다(재시도가 그 뒤부터 보내게)
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi];
     const cap = gi === 0 ? caption : '';
     const form = new FormData();
     form.append('chat_id', chat);
+    try {
     if (g.length === 1) {
       if (cap) form.append('caption', cap);
       form.append('document', new Blob([g[0].buffer], { type: g[0].mime || 'image/png' }), g[0].name || 'file.png');
       const r = await tgFetch('sendDocument', { method: 'POST', body: form });
       const j = await r.json().catch(() => ({}));
       if (!j || j.ok !== true) throw new Error('sendDocument: ' + ((j && j.description) || ('HTTP ' + r.status)));
+      doneFiles += 1;
       continue;
     }
     const media = g.map((f, i) => {
@@ -223,6 +231,11 @@ async function sendDocumentsToTelegram(files, caption, chatId) {
     const r = await tgFetch('sendMediaGroup', { method: 'POST', body: form });
     const j = await r.json().catch(() => ({}));
     if (!j || j.ok !== true) throw new Error('sendMediaGroup(document): ' + ((j && j.description) || ('HTTP ' + r.status)));
+    doneFiles += g.length;
+    } catch (e) {
+      if (e && typeof e === 'object') e.sentFiles = doneFiles;
+      throw e;
+    }
   }
   return { sent: list.length, groups: groups.length };
 }
@@ -250,15 +263,20 @@ function fileBase(title) {
 async function sendEditorialToTelegram(ed) {
   if (!isConfigured()) return { sent: 0, skipped: 'not_configured' };
   const { resolveInstaOpts, instaCompositeFile, getRawLogo } = require('./instaComposite');
+  /* 2026-12-21 — 이어 보내기. opts.skip = 이미 간 것(커버는 'cover', 갤러리는 URL).
+     캡션이 이미 갔으면 부르는 쪽이 instagram_caption 을 비운 ed 를 넘긴다(editorialTelegramState).
+     (함수 모양 '(ed)' 는 다른 테스트가 읽으므로 그대로 두고 두 번째 인자로 받는다) */
+  const opts = arguments[1] || {};
+  const skip = opts.skip instanceof Set ? opts.skip : new Set(opts.skip || []);
   const files = [];
   const isHttp = (u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim());
 
   // ① 커버 — 바이트 그대로 (이미 표지 디자인이 들어간 완성본; 2026-07-28 "커버엔 로고 안 얹는다")
   const coverUrl = ed && isHttp(ed.cover_image) ? ed.cover_image.trim() : '';
-  if (coverUrl) {
+  if (coverUrl && !skip.has('cover')) {
     try {
       const ext = extFromUrl(coverUrl);
-      files.push({ buffer: await fetchImageBuffer(coverUrl), name: fileBase(ed.title) + '-cover.' + ext, mime: mimeFromExt(ext) });
+      files.push({ key: 'cover', buffer: await fetchImageBuffer(coverUrl), name: fileBase(ed.title) + '-cover.' + ext, mime: mimeFromExt(ext) });
     } catch (e) { console.warn('[telegram] 커버 스킵:', coverUrl, e && e.message); }
   }
 
@@ -299,7 +317,9 @@ async function sendEditorialToTelegram(ed) {
 
   /* 커버는 이미 만들어진 파일이라 첫 묶음 맨 앞에 그대로 끼운다. */
   const jobs = files.map((f) => ({ ready: f }));
-  gallery.forEach((u, i) => jobs.push({ url: u, idx: i }));
+  gallery.forEach((u, i) => { if (!skip.has(u)) jobs.push({ url: u, idx: i, key: u }); });
+  const totalKeys = (coverUrl ? 1 : 0) + gallery.length;
+  const sentKeys = [];
   const batches = [];
   for (let i = 0; i < jobs.length; i += BATCH) batches.push(jobs.slice(i, i + BATCH));
 
@@ -327,7 +347,7 @@ async function sendEditorialToTelegram(ed) {
           const ext0 = extFromUrl(job.url);
           f = { buffer: raw, ext: ext0, mime: mimeFromExt(ext0) };
         }
-        return { buffer: f.buffer, name: String(job.idx + 1).padStart(2, '0') + '.' + f.ext, mime: f.mime };
+        return { key: job.key, buffer: f.buffer, name: String(job.idx + 1).padStart(2, '0') + '.' + f.ext, mime: f.mime };
       } catch (e) {
         console.warn('[telegram] 이미지 스킵:', job.url, e && e.message);
         return null;
@@ -341,14 +361,18 @@ async function sendEditorialToTelegram(ed) {
       /* 묶음 전송이 실패해도 다음 묶음은 계속 시도한다 — 전부 아니면 전무는 피한다. */
       const rr = await sendDocumentsToTelegram(batchFiles, bi === 0 ? buildCaption(ed) : '');
       sentTotal += rr.sent; groupTotal += rr.groups;
+      batchFiles.forEach((f) => { if (f.key) sentKeys.push(f.key); });
       console.log('[telegram] 묶음 ' + (bi + 1) + '/' + batches.length + ' 전송 ' + rr.sent + '장 ' +
         Math.round(bytes / 1048576) + 'MB ' + (Date.now() - t0) + 'ms');
     } catch (e) {
-      console.warn('[telegram] 묶음 ' + (bi + 1) + '/' + batches.length + ' 전송 실패:', e && e.message);
+      console.warn('[telegram] 묶음 ' + (bi + 1) + '/' + batches.length + ' 전송 실패' + ((e && e.sentFiles) ? ' (앞 ' + e.sentFiles + '장은 감)' : '') + ':', e && e.message);
+      const n = (e && e.sentFiles) || 0;   // 묶음 안에서 앞쪽 몇 장은 갔을 수 있다 → 재시도는 그 뒤부터
+      batchFiles.slice(0, n).forEach((f) => { if (f.key) sentKeys.push(f.key); });
+      sentTotal += n;
     }
   }
-  if (!madeTotal) return { sent: 0, captionSent, skipped: (coverUrl || gallery.length) ? 'no_usable_images' : 'no_images' };
-  const r = { sent: sentTotal, groups: groupTotal };
+  if (!madeTotal && !skip.size) return { sent: 0, captionSent, sentKeys, totalKeys, skipped: (coverUrl || gallery.length) ? 'no_usable_images' : 'no_images' };
+  const r = { sent: sentTotal, groups: groupTotal, sentKeys, totalKeys };
   r.captionSent = captionSent;
   console.log('[telegram] 업로드 완료:', r.sent + '파일', r.groups + '묶음', (Date.now() - t0) + 'ms');
   return r;
@@ -373,7 +397,7 @@ async function mapPool(items, limit, fn) {
 // 발행 응답을 절대 막지 않는 안전 래퍼 — 에러를 콘솔에만 남기고 삼킨다.
 async function sendEditorialToTelegramSafe(ed) {
   try {
-    const r = await sendEditorialToTelegram(ed);
+    const r = await sendEditorialToTelegram(ed, arguments[1]);
     if (r && r.sent > 0) {
       console.log('[telegram] 에디토리얼 전송 완료:', (ed && ed.title) || (ed && ed.id), '이미지', r.sent + '장');
     } else if (r && r.skipped) {

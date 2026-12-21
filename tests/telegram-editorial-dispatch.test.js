@@ -43,7 +43,12 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
       console: { warn() {}, log() {} },
       process: { env: Object.assign({ CRON_SECRET: 'sek' }, opts.env || {}) },
       fetch: (url, o) => { calls.push({ url, o }); return opts.fetchImpl ? opts.fetchImpl(url, o) : Promise.resolve({ ok: true, status: 200 }); },
-      require: (n) => { if (n === '@vercel/functions') { if (opts.noWaitUntil) throw new Error('no'); return { waitUntil: (p) => wu.push(p) }; } throw new Error('unexpected require ' + n); },
+      require: (n) => {
+        if (n === '@vercel/functions') { if (opts.noWaitUntil) throw new Error('no'); return { waitUntil: (p) => wu.push(p) }; }
+        // 2026-12-21 — 직접 전송도 기록을 남기는 trackedSend 로 간다(못 간 사진은 telegram-retry 크론이 이어 보낸다)
+        if (n === '../_lib/editorialTelegramState') return { trackedSend: async (ed) => { calls.push({ inline: ed.id }); return { sent: 1 }; } };
+        throw new Error('unexpected require ' + n);
+      },
       sendEditorialToTelegramSafe: async (ed) => { calls.push({ inline: ed.id }); return { sent: 1 }; },
       AbortSignal, Error,
     };
@@ -88,6 +93,7 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
       '../_lib/secretCompare': { safeEqual: (a, b) => a === b },
       '../_lib/auth': { requireAdmin: async (req, res) => { if (req.headers['x-admin']) return { id: 'u', email: 'a@b' }; res.status(403).json({ message: 'Admin access required' }); return null; } },
       '../_lib/telegram': { sendEditorialToTelegramSafe: async (ed) => { global.__sent = ed.id; return { sent: 3, captionSent: true }; } },
+      '../_lib/editorialTelegramState': { trackedSend: async (ed, o) => { global.__sent = ed.id; global.__resume = !!(o && o.resume); return { sent: 3, captionSent: true }; } },
     };
     const orig = Module.prototype.require;
     Module.prototype.require = function (n) { if (Object.prototype.hasOwnProperty.call(stubs, n)) return stubs[n]; return orig.apply(this, arguments); };
