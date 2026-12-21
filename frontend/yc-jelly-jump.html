@@ -17,8 +17,10 @@ canvas{display:block;width:100vw;height:100vh}
 #rk{text-align:left;margin:8px 0 0;padding-left:28px;font-size:16px;line-height:1.7}
 #rk li.me{font-weight:800;color:#e0522f}
 #msg{min-height:18px;color:#667}
+#mu{position:fixed;top:44px;left:50%;transform:translateX(-50%);font-size:14px;font-weight:700;padding:6px 12px;border:0;border-radius:14px;background:rgba(29,43,58,.75);color:#fff;z-index:2}
 </style></head><body>
 <canvas id="c"></canvas>
+<button id="mu" type="button">♪ ON</button>
 <div id="pn" hidden>
 <h2>Ouch!</h2><p id="sc"></p>
 <div id="nmrow"><input id="nm" maxlength="12" placeholder="Name" autocomplete="off"><button id="sv">Save score</button></div>
@@ -39,7 +41,7 @@ for(let i=0;i<5;i++)clouds.push({x:Math.random()*900,y:40+Math.random()*160,s:.6
 function reset(){p={y:0,vy:0,j:0,sq:0,rage:0,rice:0,mood:'',moodT:0};items=[];poops=[];nextI=2;obs=[];bottles=[];nextB=4;stars=[];sp=300;score=0;t=0;next=1;nextS=1.5}
 reset();
 function tap(){
-  if(st==='ready'){st='play';return}
+  if(st==='ready'){st='play';music();return}
   if(st==='over')return;
   if(p.j<2){p.vy=p.j?-620:-720;p.j++;p.sq=1}
 }
@@ -50,7 +52,7 @@ function upd(d){
   t+=d;
   for(const c of clouds){c.x-=sp*.08*d;if(c.x<-120)c.x=W+120}
   if(st!=='play')return;
-  sp+=d*9;if(p.rage>0)p.rage-=d;const v=sp*(p.rage>0?1.9:1);score+=d*v/40;
+  sp+=d*9;if(p.rage>0)p.rage-=d;bgm.playbackRate=p.rage>0?1.25:1;const v=sp*(p.rage>0?1.9:1);score+=d*v/40;
   nextB-=d;if(nextB<=0){bottles.push({x:W+40,y:R()*(1.2+Math.random()*3)});nextB=7+Math.random()*6}
   p.vy+=1900*d;p.y+=p.vy*d;if(p.y>0){p.y=0;p.vy=0;p.j=0}
   p.sq=Math.max(0,p.sq-d*4);
@@ -139,6 +141,10 @@ let db=null,pid='',myName='',lastScore=0;
 try{pid=localStorage.getItem('yc_id')||'';myName=localStorage.getItem('yc_name')||''}catch(e){}
 if(!pid){pid='p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);try{localStorage.setItem('yc_id',pid)}catch(e){}}
 nm.value=myName;
+const bgm=new Audio('yc-jelly-jump.mp3');bgm.loop=true;bgm.volume=.6;let mute=false;try{mute=localStorage.getItem('yc_mute')==='1'}catch(e){}
+const mu=$('mu');function muLabel(){mu.textContent=mute?'♪ OFF':'♪ ON'}muLabel();
+function music(){if(!mute){const q=bgm.play();if(q&&q.catch)q.catch(()=>{})}}
+mu.addEventListener('click',()=>{mute=!mute;try{localStorage.setItem('yc_mute',mute?'1':'0')}catch(e){}muLabel();if(mute)bgm.pause();else if(st!=='ready')music()});
 const SB='https://gsvknzfeooslpatubyjn.supabase.co/rest/v1/scores',KEY='sb_publishable_BFH-2_en84jSqMl_XSTw3w_h7eOGHbH',HD={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
 function onOver(){lastScore=Math.floor(score);$('sc').textContent='Score '+lastScore+' / My best '+Math.max(best,lastScore);$('msg').textContent='';pn.hidden=false;if(myName)save();else load()}
 async function save(){const n=nm.value.trim().slice(0,12);if(!n){$('msg').textContent='Type your name first';return}
@@ -155,7 +161,7 @@ async function load(){const ol=$('rk');
     if(!rows.length&&!$('msg').textContent)$('msg').textContent='No scores yet. Be the first.'}
   catch(e){if(!$('msg').textContent)$('msg').textContent='Could not load ranking.'}}
 $('sv').addEventListener('click',save);
-$('ag').addEventListener('click',()=>{pn.hidden=true;reset();st='play'});
+$('ag').addEventListener('click',()=>{pn.hidden=true;reset();st='play';music()});
 let last=performance.now();
 (function loop(n){const d=Math.min(.033,(n-last)/1000);last=n;upd(d);draw();requestAnimationFrame(loop)})(last);
 </script></body></html>
