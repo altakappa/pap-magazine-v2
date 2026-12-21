@@ -29,6 +29,8 @@ const MB = 1024 * 1024;
   t('3번 시도, 쉬는 간격 1.5초·4초', /const TG_TRIES = 3;/.test(tgSrc) && /TG_BACKOFF_MS = \[1500, 4000\]/.test(tgSrc));
   t('파일 45초 · 글 15초에서 끊고 다시', /isForm \? 45000 : 15000/.test(tgSrc));
   t('묶음 상한 20MB', /TG_GROUP_MAX_BYTES = 20 \* 1024 \* 1024/.test(tgSrc));
+  /* 2026-12-21 2차 — The Little Prince 이어 보내기가 217초에 묶음 3을 시작했다가 300초 상한에 죽었다 */
+  t('새 묶음은 130초 안에서만 시작한다 (재시도 최악 140초 + 합성 여유 → 300초 안)', /const TG_BUDGET_MS = 130000;/.test(tgSrc));
 
   console.log('\n=== 2. 묶음 중간 실패 → 앞에서 간 장수 ===');
   {
@@ -50,6 +52,7 @@ const MB = 1024 * 1024;
   t('갤러리는 skip 에 있는 주소를 뺀다', /gallery\.forEach\(\(u, i\) => \{ if \(!skip\.has\(u\)\) jobs\.push/.test(body));
   t('보낸 묶음의 키를 모아 돌려준다 (실패 묶음은 앞쪽 sentFiles 만큼)', /batchFiles\.forEach\(\(f\) => \{ if \(f\.key\) sentKeys\.push\(f\.key\); \}\);/.test(body) && /batchFiles\.slice\(0, n\)/.test(body) && /\{ sent: sentTotal, groups: groupTotal, sentKeys, totalKeys \}/.test(body));
   t('Safe 래퍼가 두 번째 인자를 넘긴다', /sendEditorialToTelegram\(ed, arguments\[1\]\)/.test(tgSrc));
+  t('묶음이 갈 때마다(일부만 가도) onProgress 로 바로 알린다', (body.match(/await opts\.onProgress\(sentKeys\.slice\(\)\)/g) || []).length === 2);
 
   console.log('\n=== 4. 기록 · 판정 · trackedSend (가짜 DB) ===');
   const db = new Map();
@@ -103,6 +106,17 @@ const MB = 1024 * 1024;
   t('원본 에디토리얼 객체는 건드리지 않는다', ed.instagram_caption === 'credits');
   const st = db.get('tg_send:e1');
   t('기록: 4/4 완료, 시도 2', st && st.done === true && st.sentKeys.length === 4 && st.attempts === 2 && st.running_since === null, JSON.stringify(st));
+
+  // 함수가 중간에 죽는 경우: 묶음 1 이 간 뒤 멈춘다(끝 기록 없음) → 기록에 간 사진과 시도 횟수가 남아 있어야 한다
+  console.log = () => {};
+  const ed2 = { id: 'e2', title: 'LP', instagram_caption: '' };
+  const hang = S.trackedSend(ed2, { sendFn: async (e, o) => { await o.onProgress(['cover', 'p1']); return new Promise(() => {}); } });
+  await new Promise((r) => setTimeout(r, 30));
+  console.log = realLog;
+  const mid = db.get('tg_send:e2');
+  t('중간에 죽어도: 간 사진(2장)이 이미 기록돼 있다', mid && JSON.stringify(mid.sentKeys) === '["cover","p1"]' && mid.done === false, JSON.stringify(mid));
+  t('중간에 죽어도: 시도 횟수는 시작할 때 올라가 있다 (5회 포기 규칙이 듣는다)', mid && mid.attempts === 1 && !!mid.running_since);
+  void hang;
 
   console.log('\n=== 5. 크론 · 워커 연결 ===');
   const vj = JSON.parse(R('vercel.json'));

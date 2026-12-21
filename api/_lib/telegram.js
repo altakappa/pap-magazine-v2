@@ -108,7 +108,11 @@ async function tgFetch(method, init, opts) {
 /* 한 요청(미디어 그룹)에 들어갈 파일 묶음 — 10개 상한과 함께 바이트 상한도 지킨다.
    텔레그램 봇 API 는 요청 하나가 50MB 를 넘으면 "Request Entity Too Large" 로 거절한다. 여유를 두고 40MB. */
 const TG_GROUP_MAX_BYTES = 20 * 1024 * 1024;   // 2026-12-21 40 → 20MB: 한 번에 짧게 (위 tgFetch 머리말)
-const TG_BUDGET_MS = 230000;   // 에디토리얼 묶음 전송 시간 예산 (telegram-send 함수 상한 300초)
+/* 에디토리얼 묶음 전송 시간 예산 (telegram-send 함수 상한 300초).
+   2026-12-21 230000 → 130000: 'The Little Prince' 이어 보내기 때 217초에 묶음 3을 시작했다가
+   재시도(최악 45초×3 + 5.5초 ≈ 140초) 중에 300초 상한에 걸려 함수째 죽었다. 기록도 못 남겼다.
+   새 묶음은 '최악의 경우에도 300초 안에 끝날 때'만 시작한다. 남은 묶음은 telegram-retry 크론이 다음 시간에 보낸다. */
+const TG_BUDGET_MS = 130000;
 function chunkBySize(arr, n, maxBytes) {
   const out = []; let cur = []; let bytes = 0;
   for (const f of arr || []) {
@@ -362,6 +366,7 @@ async function sendEditorialToTelegram(ed) {
       const rr = await sendDocumentsToTelegram(batchFiles, bi === 0 ? buildCaption(ed) : '');
       sentTotal += rr.sent; groupTotal += rr.groups;
       batchFiles.forEach((f) => { if (f.key) sentKeys.push(f.key); });
+      if (typeof opts.onProgress === 'function') { try { await opts.onProgress(sentKeys.slice()); } catch (_e) { /* 기록 실패가 전송을 막지 않는다 */ } }
       console.log('[telegram] 묶음 ' + (bi + 1) + '/' + batches.length + ' 전송 ' + rr.sent + '장 ' +
         Math.round(bytes / 1048576) + 'MB ' + (Date.now() - t0) + 'ms');
     } catch (e) {
@@ -369,6 +374,7 @@ async function sendEditorialToTelegram(ed) {
       const n = (e && e.sentFiles) || 0;   // 묶음 안에서 앞쪽 몇 장은 갔을 수 있다 → 재시도는 그 뒤부터
       batchFiles.slice(0, n).forEach((f) => { if (f.key) sentKeys.push(f.key); });
       sentTotal += n;
+      if (n && typeof opts.onProgress === 'function') { try { await opts.onProgress(sentKeys.slice()); } catch (_e) { /* 무시 */ } }
     }
   }
   if (!madeTotal && !skip.size) return { sent: 0, captionSent, sentKeys, totalKeys, skipped: (coverUrl || gallery.length) ? 'no_usable_images' : 'no_images' };

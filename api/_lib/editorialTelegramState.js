@@ -82,14 +82,25 @@ async function trackedSend(ed, opts) {
   if (!ed || !ed.id) return { sent: 0, skipped: 'no_id' };
   const prev = await readState(ed.id);
   const resume = !!(o.resume && prev);
-  await writeState(ed.id, Object.assign({}, prev || {}, { title: ed.title || '', done: false, running_since: new Date().toISOString() }));
-
+  /* 2026-12-21 — 시도 횟수는 **시작할 때** 올린다. 함수가 300초 상한에 걸려 죽으면 끝 기록이 안 남아서
+     횟수가 영영 0 에 머물렀다(The Little Prince 첫 이어 보내기). 그러면 5회 포기 규칙이 안 듣는다. */
+  const attempts = (resume ? (prev.attempts || 0) : 0) + 1;
   const skip = resume ? (prev.sentKeys || []) : [];
+  const base = Object.assign({}, prev || {}, {
+    title: ed.title || '', done: false, attempts, running_since: new Date().toISOString(),
+    sentKeys: skip.slice(), first_at: (prev && prev.first_at) || new Date().toISOString(),
+  });
+  await writeState(ed.id, base);
+  /* 묶음 하나가 갈 때마다 바로 적는다. 중간에 죽어도 이미 간 사진은 다음 회차에 다시 안 보낸다. */
+  const onProgress = async (keys) => {
+    base.sentKeys = Array.from(new Set(skip.concat(keys || [])));
+    await writeState(ed.id, base);
+  };
   // 캡션이 이미 갔으면 캡션 칸을 비운 사본을 넘긴다 — telegram.js 는 빈 캡션이면 안 보낸다.
   const edX = (resume && prev.captionSent) ? Object.assign({}, ed, { instagram_caption: '' }) : ed;
   let r;
   try {
-    r = await send(edX, { skip });
+    r = await send(edX, { skip, onProgress });
   } catch (e) {
     r = { sent: 0, error: String((e && e.message) || e) };
   }
