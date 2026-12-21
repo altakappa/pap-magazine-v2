@@ -17,6 +17,7 @@
 const { supabaseAdmin } = require('../../_lib/supabase');
 const { handleCors } = require('../../_lib/cors');
 const { parseBrandCredits } = require('../../_lib/fashionCredits');
+const { isOutageError, sendOutage } = require('../../_lib/dbOutage');
 
 const SITE = 'https://www.pap-magazine.com';
 /* IG 직링크 상수는 제거했다 (2026-07-30) — 모든 IG 링크가 계측 경유(/ig/brand)로
@@ -114,11 +115,16 @@ module.exports = async function handler(req, res) {
 
   try {
     // 1) 브랜드 마스터
-    const { data: brand } = await supabaseAdmin
+    const brandRes = await supabaseAdmin
       .from('brands')
       .select('brand_id, display_name, category, tier, instagram_handle, status')
       .eq('brand_id', brandId).neq('status', 'archived')
       .limit(1).maybeSingle();
+    /* 2026-12-20 — DB 장애를 404 로 말하지 않는다 (기사·화보와 같은 규칙, _lib/dbOutage.js).
+       12/19 DB 가 멈춘 동안 /brand/koifootwear, /brand/rodolfovera_couture 가 404 로 나갔고(5분 캐시까지),
+       서치콘솔 '찾을 수 없음(404)' 에 잡혔다. 지금은 둘 다 200. 장애면 503 + Retry-After 로 "잠깐 못 읽음"이라 말한다. */
+    if (isOutageError(brandRes && brandRes.error)) return sendOutage(res, 'brand ' + brandId);
+    const brand = brandRes.data;
 
     if (!brand || !brand.display_name) return notFound(res);
 
@@ -283,7 +289,8 @@ ${JSON.stringify(schema)}
     return res.status(200).send(html);
   } catch (err) {
     console.error('[brand] error:', err);
-    return res.status(500).send('brand page error');
+    /* 예외도 대부분 DB 연결 문제다 — 500 대신 503 + Retry-After (캐시 안 함) */
+    return sendOutage(res, 'brand exception ' + ((err && err.message) || err));
   }
 };
 module.exports._brandIndex = { buildBrandIndex, brandIndex, reset() { _idx = { at: 0, map: null, pending: null }; } };
