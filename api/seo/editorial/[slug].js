@@ -10,7 +10,10 @@
  * (2026-08-04 대소문자 무시 슬러그 단계 추가 — 구 Wix URL 대응)
  */
 
-const { supabaseAdmin } = require('../../_lib/supabase');
+/* 2026-12-21 — 페이지 그리기는 시간 제한·회로 차단기가 붙은 supabaseSsr 로 읽는다 (_lib/dbGuard.js).
+   테스트가 _lib/supabase.js 를 가짜로 바꾸면 supabaseSsr 가 없으니 supabaseAdmin 으로 돈다. */
+const _sb = require('../../_lib/supabase');
+const supabaseAdmin = _sb.supabaseSsr || _sb.supabaseAdmin;
 // 2026-11-04 — embedding(6KB, 한 줄의 50%)을 안 읽는다. 11/03 크롤 폭주 DB 다운 후속 (editorialCols.js 머리말)
 const { EDITORIAL_SELECT } = require('../../_lib/editorialCols');
 const { anyOutage, sendOutage } = require('../../_lib/dbOutage');

@@ -14,7 +14,10 @@
  * 캐시: 1h edge + 24h SWR.
  */
 
-const { supabaseAdmin } = require('../../_lib/supabase');
+/* 2026-12-21 — 페이지 그리기는 시간 제한·회로 차단기가 붙은 supabaseSsr 로 읽는다 (_lib/dbGuard.js).
+   테스트가 _lib/supabase.js 를 가짜로 바꾸면 supabaseSsr 가 없으니 supabaseAdmin 으로 돈다. */
+const _sb = require('../../_lib/supabase');
+const supabaseAdmin = _sb.supabaseSsr || _sb.supabaseAdmin;
 const { handleCors } = require('../../_lib/cors');
 const { parseBrandCredits } = require('../../_lib/fashionCredits');
 const { isOutageError, sendOutage } = require('../../_lib/dbOutage');

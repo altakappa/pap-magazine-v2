@@ -8,7 +8,10 @@
  *   - renders rich-text `content` field if present
  */
 
-const { supabaseAdmin } = require('../../_lib/supabase');
+/* 2026-12-21 — 페이지 그리기는 시간 제한·회로 차단기가 붙은 supabaseSsr 로 읽는다 (_lib/dbGuard.js).
+   테스트가 _lib/supabase.js 를 가짜로 바꾸면 supabaseSsr 가 없으니 supabaseAdmin 으로 돈다. */
+const _sb = require('../../_lib/supabase');
+const supabaseAdmin = _sb.supabaseSsr || _sb.supabaseAdmin;
 const { anyOutage, sendOutage } = require('../../_lib/dbOutage');
 // 2026-09-14 — select('*') 를 쓰면 렌더에 안 쓰는 embedding(19KB, 한 줄의 74%)까지
 // 끌어온다. 전송량 초과로 사이트가 멈춘 뒤 렌더에 쓰는 열만 고른다 (_lib/articleCols.js).
