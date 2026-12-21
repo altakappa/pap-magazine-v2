@@ -57,10 +57,24 @@ module.exports = async function handler(req, res) {
   try {
     let data = null;
 
+    /* 0) 빠른 길 (2026-12-21, B 2단계): 평범한 슬러그면 custom_url·slug 를 한 번에 묻는다.
+       종전엔 custom_url → slug 를 따로 물어 보통 기사도 DB 를 2번 읽었다. 우선순위는 그대로
+       (custom_url 일치가 먼저). 쉼표·괄호가 든 슬러그는 or() 문법을 깨므로 아래 원래 순서로 간다. */
+    let r = null;
+    if (/^[A-Za-z0-9._~-]+$/.test(slug)) {
+      r = await supabaseAdmin.from('articles').select(ARTICLE_SELECT)
+        .or(`custom_url.eq.${slug},slug.eq.${slug}`).eq('status', 'published').limit(2);
+      if (anyOutage(r)) return sendOutage(res, 'article ' + slug);
+      const rows = Array.isArray(r.data) ? r.data : [];
+      data = rows.find((x) => x && x.custom_url === slug) || rows.find((x) => x && x.slug === slug) || null;
+    }
+
     /* 1) custom_url match (articles use custom_url for SEO slugs) */
-    let r = await supabaseAdmin.from('articles').select(ARTICLE_SELECT)
-      .eq('custom_url', slug).eq('status', 'published').limit(1).maybeSingle();
-    data = r.data;
+    if (!data && !r) {
+      r = await supabaseAdmin.from('articles').select(ARTICLE_SELECT)
+        .eq('custom_url', slug).eq('status', 'published').limit(1).maybeSingle();
+      data = r.data;
+    }
 
     /* 2) decoded custom_url */
     if (!data && decoded !== slug) {
@@ -76,9 +90,11 @@ module.exports = async function handler(req, res) {
          error 를 안 보면 '전송량 초과로 잠김' 과 '그런 글 없음' 이 같은 404 가 되고,
          구글은 그걸 '페이지가 사라졌다' 로 읽어 색인에서 뺀다. */
       if (anyOutage(r)) return sendOutage(res, 'article ' + slug);
-      r = await supabaseAdmin.from('articles').select(ARTICLE_SELECT)
-        .eq('slug', decoded).eq('status', 'published').limit(1).maybeSingle();
-      data = r.data;
+      if (!(decoded === slug && /^[A-Za-z0-9._~-]+$/.test(slug))) {   // 빠른 길이 이미 물었다
+        r = await supabaseAdmin.from('articles').select(ARTICLE_SELECT)
+          .eq('slug', decoded).eq('status', 'published').limit(1).maybeSingle();
+        data = r.data;
+      }
     }
     if (!data && dehyphenated !== decoded) {
       r = await supabaseAdmin.from('articles').select(ARTICLE_SELECT)

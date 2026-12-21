@@ -211,16 +211,28 @@ function slimForPublicList(row, opts) {
   return out;
 }
 
-/** 최신 N편 id — FREE 등급의 '최신 10편'을 순위가 아닌 집합으로 확정한다. */
+/** 최신 N편 id — FREE 등급의 '최신 10편'을 순위가 아닌 집합으로 확정한다.
+ *  2026-12-21 (B 2단계) — 화보 페이지마다 같은 질문을 DB 에 했다. 인스턴스 메모리에 60초 둔다.
+ *  새 화보가 '최신 10편'에 들어가는 데 최대 60초 늦을 수 있다. 실패한 결과는 저장하지 않는다. */
+const _freeIdsMemo = new Map();   // limit → { at, set }
+const FREE_IDS_TTL_MS = 60 * 1000;
 async function latestFreeIds(db, n) {
   const limit = Number(n || FREE_RECENT_COUNT);
+  const hit = _freeIdsMemo.get(limit);
+  if (hit && Date.now() - hit.at < FREE_IDS_TTL_MS) return new Set(hit.set);
+  const set = await _latestFreeIdsDb(db, limit);
+  if (set) { _freeIdsMemo.set(limit, { at: Date.now(), set }); return new Set(set); }
+  return new Set();
+}
+latestFreeIds._reset = () => _freeIdsMemo.clear();
+async function _latestFreeIdsDb(db, limit) {
   const { data, error } = await db.from('editorials')
     .select('id')
     .eq('status', 'published')
     .order('published_date', { ascending: false })
     .order('id', { ascending: false })      // 같은 날짜 동점 → 항상 같은 10편
     .limit(limit);
-  if (error) return new Set();
+  if (error) return null;
   return new Set((data || []).map((r) => String(r.id)));
 }
 
