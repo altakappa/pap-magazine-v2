@@ -31,7 +31,9 @@ LOCK="$HOME/.pap-film-worker.lock"
 ENVF="${PAP_FILM_ENV:-$HOME/.pap-film-worker.env}"
 LOGO_URL="${PAP_FILM_LOGO_URL:-https://www.pap-magazine.com/pap-logo-white.png}"
 CRF="${PAP_FILM_CRF:-17}"
-MIN_FREE_GB="${PAP_FILM_MIN_FREE_GB:-20}"
+# 2026-12-22 20 → 8. 첫날 맥미니 여유가 18GB 라 20GB 기준에 걸려 서버에 한 번도 묻지 못했다.
+# 필름 한 편은 보통 원본 1~3GB + 결과 1~3GB 다. 8GB 면 한 편은 처리된다. (디스크는 도메니코에게 정리 요청)
+MIN_FREE_GB="${PAP_FILM_MIN_FREE_GB:-8}"
 
 mkdir -p "$(dirname "$LOG")" "$WORK"
 log() { echo "[$(date '+%F %T')] $*" >> "$LOG"; [ -t 1 ] && echo "$*"; return 0; }
