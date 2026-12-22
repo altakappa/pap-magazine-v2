@@ -79,6 +79,13 @@ const STATIC_PAGES = [
   // ja 는 유입 2위 언어. en 은 영어권 진입. 나머지 언어는 종전대로 / 로 301.
   { path: '/ja',          priority: '0.9', changefreq: 'daily'   },
   { path: '/en',          priority: '0.9', changefreq: 'daily'   },
+  // 2026-12-22: 나머지 여섯 언어의 진입 페이지도 열었다 (api/seo/locale-home.js 머리말).
+  { path: '/de',          priority: '0.8', changefreq: 'daily'   },
+  { path: '/es',          priority: '0.8', changefreq: 'daily'   },
+  { path: '/fr',          priority: '0.8', changefreq: 'daily'   },
+  { path: '/it',          priority: '0.8', changefreq: 'daily'   },
+  { path: '/zh',          priority: '0.8', changefreq: 'daily'   },
+  { path: '/ru',          priority: '0.8', changefreq: 'daily'   },
   { path: '/contact',     priority: '0.6', changefreq: 'monthly' },
   { path: '/submission',  priority: '0.7', changefreq: 'monthly' },
   { path: '/terms',       priority: '0.3', changefreq: 'yearly'  },

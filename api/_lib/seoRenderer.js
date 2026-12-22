@@ -1038,7 +1038,12 @@ function renderSeoHtml(kind, record, opts) {
     let tags = [];
     try {
       tags = asArray(record.tags).map(t => String(t || '').replace(/^#/, '').trim())
-        .filter(t => t && !/^\d+$/.test(t) && !/^pap:/i.test(t)).slice(0, 3);
+        .filter(t => t && !/^\d+$/.test(t) && !/^pap:/i.test(t));
+      /* 2026-12-22 (라이브 실측) 한국어판이 아닌 페이지에는 한글 태그를 붙이지 않는다.
+         영어판 설명이 "...patjuk. 동지 · 팥죽 · 서울맛집." 으로 나가고 있었다.
+         자르기(3개) 전에 걸러야 뒤에 있는 영어 태그가 대신 들어간다. */
+      if (!isKo) tags = tags.filter(t => !/[\u3131-\u318E\uAC00-\uD7A3]/.test(t));
+      tags = tags.slice(0, 3);
     } catch (_) {}
     if (tags.length && parts.join(' ').length < 130) parts.push(tags.join(' · ') + '.');
     // 여전히 짧으면 제목(유니크) + 매체 소개 서명으로 110자 이상 확보.

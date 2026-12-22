@@ -944,8 +944,24 @@ console.log('\n[20] 언어별 진입 페이지 /ja · /en');
   t('옛 `/en → /` 301 이 제거됐다', !rdSrc.includes('/en') && !rdSrc.includes('/en/'));
   t('로케일 루트 일괄 301 에서 ja 가 빠졌다',
     !rdSrc.some((s_) => /^\/:lang\([^)]*\bja\b[^)]*\)$/.test(s_)));
-  t('나머지 언어는 종전대로 / 로 301 유지 (열지 않은 언어를 열지 않는다)',
-    rdSrc.some((s_) => s_ === '/:lang(fr|it|es|de|ru|zh)'));
+  /* 2026-12-22 (도메니코 지시): 나머지 여섯 언어도 연다. 8/20 의 "두 언어만" 결정을 바꾼 것이다.
+     옛 301 이 남아 있으면 rewrite 가 실행되지 않으므로, 지워졌는지와 rewrite 가 생겼는지를 같이 본다.
+     핸들러를 진짜로 불러 보는 검사는 파일 맨 끝에 있다(비동기라서). */
+  const SIX = ['de', 'es', 'fr', 'it', 'zh', 'ru'];
+  t('여섯 언어 루트의 옛 301 이 지워졌다',
+    !rdSrc.some((s_) => /^\/:lang\([^)]*\)\/?$/.test(s_)) && SIX.every((c) => !rdSrc.includes('/' + c) && !rdSrc.includes('/' + c + '/')));
+  t('여섯 언어 루트가 로케일 홈으로 rewrite 된다 (끝에 / 가 붙은 주소 포함)',
+    ['/:lang(fr|it|es|de|ru|zh)', '/:lang(fr|it|es|de|ru|zh)/'].every((p_) => vj.rewrites.some((r) =>
+      r.source === p_ && r.destination === '/api/seo/locale-home?lang=:lang')));
+  t('여섯 언어 rewrite 도 캐치올(/:slug)보다 앞에 있다',
+    rwSrc.indexOf('/:lang(fr|it|es|de|ru|zh)') > -1
+    && rwSrc.indexOf('/:lang(fr|it|es|de|ru|zh)') < rwSrc.findIndex((s_) => /^\/:slug/.test(s_)));
+  for (const c of SIX) {
+    t('한국어 홈에 hreflang ' + c + ' 이 있다 (로케일 홈과 짝)',
+      idx.includes('<link rel="alternate" hreflang="' + c + '" href="https://www.pap-magazine.com/' + c + '">')
+      && lh.includes("['" + c + "', SITE + '/" + c + "']"));
+    t('사이트맵에 /' + c + ' 가 있다', R('api/sitemap.js').includes("path: '/" + c + "'"));
+  }
   t('rewrite 가 편집자 캐치올(/:slug)보다 앞에 있다',
     rwSrc.indexOf('/ja') < rwSrc.findIndex((s_) => /^\/:slug/.test(s_)));
 
@@ -1051,6 +1067,37 @@ console.log('\n[20] 언어별 진입 페이지 /ja · /en');
   t('해외 비중 신호 미노출 (3원칙 ①)', !/93% international|해외 비중|international audience/.test(im));
 }
 
-console.log('\npassed: ' + pass + '   failed: ' + fail);
-if (fail) { console.log('❌ kr-growth-surface tests FAILED'); process.exit(1); }
-console.log('✅ kr-growth-surface tests passed');
+/* ─── 언어별 진입 페이지를 진짜로 불러 본다 (2026-12-22) ─────────────
+   글자만 훑는 검사는 "그 언어로 실제로 나오는가"를 보장하지 않는다.
+   DB 는 빈 목록을 주는 가짜로 바꾸고 핸들러를 부른다. 비동기라 맨 끝에 둔다. */
+(async () => {
+  console.log('\n[끝] 언어별 진입 페이지 여섯 언어를 실제로 그린다');
+  const SIX = ['de', 'es', 'fr', 'it', 'zh', 'ru'];
+  const supaPath = require.resolve('../api/_lib/supabase.js');
+  const origMod = require.cache[supaPath];
+  const chain = () => { const q = { select: () => q, eq: () => q, or: () => q, order: () => q, in: () => q, limit: () => Promise.resolve({ data: [] }) }; return q; };
+  require.cache[supaPath] = { id: supaPath, filename: supaPath, loaded: true, exports: { supabaseAdmin: { from: chain }, supabaseSsr: { from: chain } } };
+  delete require.cache[require.resolve('../api/seo/locale-home.js')];
+  const handler = require('../api/seo/locale-home.js');
+  const call = (lang) => new Promise((resolve) => {
+    const res = { setHeader() {}, getHeader() {}, status(c) { this.code = c; return this; }, send(b) { resolve({ code: this.code, body: String(b) }); return this; }, end() { resolve({ code: this.code, body: '' }); } };
+    Promise.resolve(handler({ method: 'GET', query: { lang }, headers: {} }, res)).catch((e) => resolve({ code: 0, body: String(e && e.stack || e) }));
+  });
+  for (const c of SIX) {
+    const r = await call(c);
+    t('/' + c + ' 가 200 이고 html lang 이 ' + c + ' 다', r.code === 200 && r.body.includes('<html lang="' + c + '">'), r.code + ' ' + r.body.slice(0, 200));
+    t('/' + c + ' 의 canonical 이 자기 주소다', r.body.includes('<link rel="canonical" href="https://www.pap-magazine.com/' + c + '">'));
+    t('/' + c + ' 가 9개 언어와 x-default 를 alternate 로 낸다',
+      ['ko', 'ja', 'en'].concat(SIX).concat(['x-default']).every((h) => r.body.includes('hreflang="' + h + '" href=')));
+    t('/' + c + ' 제목과 소개 글에 한글이 섞이지 않는다',
+      !/[\uAC00-\uD7A3]/.test((r.body.match(/<p class="sub">[^<]*<\/p>/) || [''])[0] + (r.body.match(/<title>[^<]*<\/title>/) || [''])[0]));
+    t('/' + c + ' 언어 줄에 9개 언어가 다 있다', ['/', '/ja', '/en'].concat(SIX.map((x) => '/' + x)).every((h) => r.body.includes('<a href="' + h + '" hreflang=')));
+  }
+  const bad = await call('xx');
+  t('없는 언어는 여전히 404 다', bad.code === 404, bad.code);
+  if (origMod) require.cache[supaPath] = origMod; else delete require.cache[supaPath];
+
+  console.log('\npassed: ' + pass + '   failed: ' + fail);
+  if (fail) { console.log('❌ kr-growth-surface tests FAILED'); process.exit(1); }
+  console.log('✅ kr-growth-surface tests passed');
+})().catch((e) => { console.log('  ✗ 실행 오류', (e && e.stack) || e); process.exit(1); });

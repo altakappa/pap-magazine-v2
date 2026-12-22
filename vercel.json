@@ -482,6 +482,14 @@
       "destination": "/api/seo/locale-home?lang=en"
     },
     {
+      "source": "/:lang(fr|it|es|de|ru|zh)",
+      "destination": "/api/seo/locale-home?lang=:lang"
+    },
+    {
+      "source": "/:lang(fr|it|es|de|ru|zh)/",
+      "destination": "/api/seo/locale-home?lang=:lang"
+    },
+    {
       "source": "/en/editorial/:slug",
       "destination": "/api/seo/editorial/:slug?lang=en"
     },
@@ -1862,16 +1870,6 @@
     {
       "source": "/en/:slug/",
       "destination": "/en/editorial/:slug",
-      "permanent": true
-    },
-    {
-      "source": "/:lang(fr|it|es|de|ru|zh)",
-      "destination": "/",
-      "permanent": true
-    },
-    {
-      "source": "/:lang(fr|it|es|de|ru|zh)/",
-      "destination": "/",
       "permanent": true
     },
     {

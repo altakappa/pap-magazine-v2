@@ -56,6 +56,23 @@ t('EN 페이지에 한국어 본문을 넣지 않는다',
   !/올여름/.test(meta(renderSeoHtml('article', withBody, { lang: 'en' }))),
   '언어 신호가 섞이면 EN 색인 품질이 떨어진다');
 
+console.log('\n--- 2026-12-22: 영어판 설명에 한글 태그를 붙이지 않는다 ---');
+{
+  const mix = { title: '동지엔 팥죽, 서울 맛집 8곳', title_en: 'Eight Seoul Spots for Winter Solstice Patjuk', slug: 'patjuk', status: 'published',
+    published_date: '2026-12-22', cover_image: 'x.jpg',
+    description: '12월 22일 동지에 가볼 서울 팥죽집 8곳을 모았다.',
+    description_en: 'On the winter solstice, December 22, we picked eight places in Seoul to enjoy a bowl of patjuk.',
+    tags: ['동지', '팥죽', '서울맛집', 'patjuk', 'winter solstice', 'red bean porridge', '단팥죽'] };
+  const mEn = meta(renderSeoHtml('article', mix, { lang: 'en' }));
+  const mKo = meta(renderSeoHtml('article', mix, { lang: 'ko' }));
+  t('영어판 설명에 한글이 한 글자도 없다', !/[\u3131-\u318E\uAC00-\uD7A3]/.test(mEn), mEn);
+  t('영어판은 뒤에 있던 영어 태그 3개를 쓴다', /patjuk · winter solstice · red bean porridge\./.test(mEn), mEn);
+  t('한국어판은 종전대로 앞의 태그 3개다', /동지 · 팥죽 · 서울맛집\./.test(mKo), mKo);
+  const onlyKo = Object.assign({}, mix, { tags: ['동지', '팥죽'] });
+  const mEn2 = meta(renderSeoHtml('article', onlyKo, { lang: 'en' }));
+  t('영어 태그가 하나도 없으면 태그 줄을 아예 안 붙인다', !/[\u3131-\u318E\uAC00-\uD7A3]/.test(mEn2) && !/ · /.test(mEn2.split('patjuk.')[1] || '') , mEn2);
+}
+
 console.log(`\npassed: ${pass}   failed: ${fail}`);
 if(fail){ console.log('❌ seo-meta-desc-enrich tests FAILED'); process.exit(1); }
 console.log('✅ seo-meta-desc-enrich tests passed');

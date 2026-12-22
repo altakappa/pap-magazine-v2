@@ -468,6 +468,7 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
      학습이 아니라 도박이다(교훈 5). 실패 경과가 예산과 같으면 잘린 것이고,
      예산보다 짧으면 다른 이유다 — 이 두 줄이 그걸 가른다. */
   const slowest = { ok: 0, fail: 0, n: 0 };
+  let searchRetries = 0;   // 검색이 안 돌아 다시 물은 횟수 (2026-12-22)
   function markSearch(mode, ms, good) {
     if (mode !== 'search') return;
     slowest.n++;              // 0초 실패도 센다 — 즉사와 '검색 안 함' 은 다른 사건이다
@@ -488,10 +489,22 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
       const kind = mode === 'search' ? 'ai-search' : 'ai';
       if (!canStart(deadline, kind)) { skipped.push(p.key + '/' + engine + '/' + mode); continue; }
 
-      const budget = budgetFor(deadline, kind);
-      const startedAt = Date.now();
+      let budget = budgetFor(deadline, kind);
+      let startedAt = Date.now();
       try {
-        const { text, urls, searched, sources } = await ask(engine, p.q, mode, budget);
+        let ans = await ask(engine, p.q, mode, budget);
+        /* 2026-12-22: 검색 모드인데 검색이 안 돌았으면 **한 번만** 다시 묻는다.
+           28일 실측에서 검색 칸 112개 중 14개가 '웹검색 미실행' 으로 비었다(챗GPT 11, 클로드 3).
+           검색을 건너뛴 답은 금방 오므로, 남은 시간이 한 콜 문턱을 넘으면 다시 물을 수 있다.
+           판정 규칙은 그대로다. 두 번째에도 검색이 안 돌면 종전처럼 판정 불가(present=null)로 남긴다.
+           타임아웃은 다시 묻지 않는다(남은 예산이 없다). */
+        if (mode === 'search' && !ans.searched && canStart(deadline, kind)) {
+          searchRetries++;
+          budget = budgetFor(deadline, kind);
+          startedAt = Date.now();
+          ans = await ask(engine, p.q, mode, budget);
+        }
+        const { text, urls, searched, sources } = ans;
         markSearch(mode, Date.now() - startedAt, true);
 
         /* 검색 모드인데 검색이 실제로 안 돌았으면 그 답은 학습 레이어 답이다.
@@ -582,10 +595,12 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
     inserted: rows.length,
     engines: usable,
     skipped,
+    searchRetries,
     slowestSearchMs: slowest,
     note: 'SoV ' + present + '/' + done.length
       + (failed ? ' · 실패 ' + failed + (reasonMd ? ' [' + reasonMd + ']' : '') : '')
       + (skipped.length ? ' · 시간부족 ' + skipped.length : '')
+      + (searchRetries ? ' · 검색 재시도 ' + searchRetries : '')
       + (slowest.n
         ? ' · 검색 최장 성공 ' + sec(slowest.ok) + '/실패 ' + sec(slowest.fail) : ''),
   };

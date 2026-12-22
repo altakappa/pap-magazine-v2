@@ -128,6 +128,49 @@ const PROBES1 = [{ key: 'q1', lang: 'en', q: 'Which Korean digital fashion magaz
     t('다른 오류는 다시 넣지 않고 그대로 실패한다 (조용히 삼키지 않는다)', !!threw && attempts.length === 1, attempts.length);
   });
 
+  console.log('\n[4-2] 검색이 안 돌면 한 번만 다시 묻는다 (2026-12-22)');
+  {
+    /* 챗GPT 검색 칸: 첫 답은 검색 없이 오고, 두 번째에 검색이 돈다. */
+    let n = 0;
+    const flaky = ({ engine, mode }) => {
+      if (engine === 'chatgpt' && mode === 'search') { n++; return n === 1 ? OPENAI_PRETRAIN : OPENAI_SEARCH; }
+      return plan({ engine, mode });
+    };
+    await withFakes(flaky, null, async ({ attempts }) => {
+      const out = await V.runSovProbe({ timeoutMs: 600000, probes: PROBES1, concurrency: 1 });
+      const row = (attempts[0] || []).find((r) => r.engine === 'chatgpt' && r.mode === 'search');
+      t('챗GPT 검색을 두 번 물었다', n === 2, n);
+      t('두 번째 답으로 판정한다 (오류 없음, 인용 있음)', row && row.error === null && row.present === false && row.citations[0] === 'https://www.dazedkorea.com/', row);
+      t('다시 물은 횟수가 결과와 note 에 남는다', out.searchRetries === 1 && /검색 재시도 1/.test(out.note), out.note);
+    });
+    /* 두 번 다 검색이 안 돌면 종전처럼 판정 불가로 남는다. 세 번은 묻지 않는다. */
+    let m = 0;
+    const never = ({ engine, mode }) => {
+      if (engine === 'claude' && mode === 'search') { m++; return CLAUDE_SEARCH_FAILED_TOOL; }
+      return plan({ engine, mode });
+    };
+    await withFakes(never, null, async ({ attempts }) => {
+      await V.runSovProbe({ timeoutMs: 600000, probes: PROBES1, concurrency: 1 });
+      const row = (attempts[0] || []).find((r) => r.engine === 'claude' && r.mode === 'search');
+      t('딱 두 번만 물었다', m === 2, m);
+      t('판정 불가로 남는다 (present=null, 사유 그대로)', row && row.present === null && /웹검색 미실행/.test(row.error), row);
+    });
+    /* 남은 시간이 검색 한 콜 문턱(100초)에 못 미치면 다시 묻지 않는다. */
+    let k = 0;
+    const slowNo = ({ engine, mode }) => {
+      if (engine === 'chatgpt' && mode === 'search') { k++; return OPENAI_PRETRAIN; }
+      return plan({ engine, mode });
+    };
+    await withFakes(slowNo, null, async () => {
+      const realNow = Date.now; let shift = 0;
+      Date.now = () => realNow() + shift;
+      const origFetch = global.fetch;
+      global.fetch = function (url, opts) { const r = origFetch(url, opts); if (/openai/.test(url) && JSON.parse(opts.body).tools) shift += 150000; return r; };
+      try { await V.runSovProbe({ timeoutMs: 200000, probes: PROBES1, engines: ['chatgpt'], concurrency: 1 }); } finally { Date.now = realNow; }
+      t('시간이 모자라면 한 번만 묻고 끝낸다', k === 1, k);
+    });
+  }
+
   console.log('\n[5] 연결');
   const mig = R('supabase_migrations/196_ai_sov_sources.sql');
   t('마이그레이션 파일이 저장소에 있다', /alter table public\.ai_sov_probes add column if not exists sources text\[\]/.test(mig));

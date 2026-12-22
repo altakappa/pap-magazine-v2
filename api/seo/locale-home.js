@@ -19,6 +19,12 @@
  *     판단이었다. 이제 생기므로 그 결정의 전제가 바뀐다 (index.html 주석 참조).
  *
  * 캐시: 30분 edge + 24h SWR (listing.js 와 동일).
+ *
+ * 2026-12-22 (도메니코 "새로 찾은 문제는 모두 고쳐줘"): de·es·fr·it·zh·ru 를 연다.
+ *   8/20 에는 ja·en 만 열고 나머지는 `/` 로 301 로 뒀다. 그 뒤 이 여섯 언어가
+ *   구글 클릭의 32%(28일 16,320번)가 됐는데 그 언어의 목록이 없어, 기사 한 장을 보고
+ *   나가는 구조가 그대로였다. 최신 기사·화보 60편씩 번역 제목이 전부 있는 것을
+ *   DB 로 확인하고 열었다(12/22). hreflang 은 이제 9방향 + x-default 다.
  */
 
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -29,8 +35,8 @@ const SITE = 'https://www.pap-magazine.com';
 const LIMIT = 48;          // 언어별 최신 48편 (기사 + 에디토리얼 합산)
 const PER_KIND = 60;       // 각 표에서 넉넉히 뽑아 번역 있는 것만 남긴다
 
-/* 지원 언어. 여기 없는 값은 404 — 번역 품질이 확인된 언어만 연다.
-   ja: 유입 2위. en: 영어권 진입. 나머지는 종전대로 `/` 로 301 유지. */
+/* 지원 언어. 여기 없는 값은 404 — 기사를 발행하는 9개 언어만 연다.
+   ja·en: 2026-08-20. de·es·fr·it·zh·ru: 2026-12-22 (머리말 참조). */
 const LOCALES = {
   ja: {
     htmlLang: 'ja',
@@ -60,6 +66,90 @@ const LOCALES = {
       + 'More than 20 original editorials a month, published in nine languages.',
     more: 'See more',
   },
+  de: {
+    htmlLang: 'de',
+    title: 'PAP MAGAZINE | Koreanisches Magazin für Mode, Beauty und Kultur',
+    h1: 'PAP MAGAZINE',
+    tagline: 'Mode, Beauty und Kultur aus Korea, auf Deutsch',
+    desc: 'PAP MAGAZINE ist ein koreanisches Digitalmagazin mit Sitz in Seoul und Mailand. Editorials mit Kreativteams aus aller Welt, '
+      + 'dazu Fashion Weeks, Kollektionen, Celebrity-Style und Beauty-Trends, auf Deutsch.',
+    latest: 'Neueste Artikel',
+    aboutH: 'Über PAP MAGAZINE',
+    aboutP: 'PAP MAGAZINE wurde im Januar 2018 in Mailand gegründet und hat heute seinen Sitz in Seoul. '
+      + 'Die Redaktion arbeitet mit Einsendungen: Die Arbeiten kommen von Kreativteams aus aller Welt statt aus einem einzigen hauseigenen Studio. '
+      + 'Jeden Monat erscheinen mehr als 20 originale Editorials in neun Sprachen.',
+    more: 'Mehr anzeigen',
+  },
+  es: {
+    htmlLang: 'es',
+    title: 'PAP MAGAZINE | Revista coreana de moda, belleza y cultura',
+    h1: 'PAP MAGAZINE',
+    tagline: 'Moda, belleza y cultura de Corea, en español',
+    desc: 'PAP MAGAZINE es una revista digital coreana con sede en Seúl y Milán. Editoriales creados con equipos creativos de todo el mundo, '
+      + 'además de semanas de la moda, colecciones, estilo de celebridades y tendencias de belleza, en español.',
+    latest: 'Últimos artículos',
+    aboutH: 'Sobre PAP MAGAZINE',
+    aboutP: 'Fundada en Milán en enero de 2018 y hoy con sede en Seúl, PAP MAGAZINE trabaja con un modelo editorial basado en envíos: '
+      + 'el trabajo llega de equipos creativos de todo el mundo y no de un único estudio propio. '
+      + 'Publica más de 20 editoriales originales al mes en nueve idiomas.',
+    more: 'Ver más',
+  },
+  fr: {
+    htmlLang: 'fr',
+    title: 'PAP MAGAZINE | Magazine coréen de mode, beauté et culture',
+    h1: 'PAP MAGAZINE',
+    tagline: 'Mode, beauté et culture de Corée, en français',
+    desc: 'PAP MAGAZINE est un magazine numérique coréen basé à Séoul et à Milan. Des éditoriaux réalisés avec des équipes créatives du monde entier, '
+      + 'ainsi que les fashion weeks, les collections, le style des célébrités et les tendances beauté, en français.',
+    latest: 'Derniers articles',
+    aboutH: 'À propos de PAP MAGAZINE',
+    aboutP: 'Fondé à Milan en janvier 2018 et aujourd\u2019hui installé à Séoul, PAP MAGAZINE fonctionne sur un modèle éditorial fondé sur les soumissions : '
+      + 'le travail vient d\u2019équipes créatives du monde entier plutôt que d\u2019un seul studio interne. '
+      + 'Plus de 20 éditoriaux originaux sont publiés chaque mois en neuf langues.',
+    more: 'Voir plus',
+  },
+  it: {
+    htmlLang: 'it',
+    title: 'PAP MAGAZINE | Magazine coreano di moda, beauty e cultura',
+    h1: 'PAP MAGAZINE',
+    tagline: 'Moda, beauty e cultura dalla Corea, in italiano',
+    desc: 'PAP MAGAZINE è un magazine digitale coreano con sede a Seoul e Milano. Editoriali realizzati con team creativi di tutto il mondo, '
+      + 'oltre a fashion week, collezioni, stile delle celebrità e tendenze beauty, in italiano.',
+    latest: 'Ultimi articoli',
+    aboutH: 'Chi siamo',
+    aboutP: 'Fondato a Milano nel gennaio 2018 e oggi con sede a Seoul, PAP MAGAZINE adotta un modello editoriale basato sulle candidature: '
+      + 'i lavori arrivano da team creativi di tutto il mondo e non da un unico studio interno. '
+      + 'Ogni mese pubblica più di 20 editoriali originali in nove lingue.',
+    more: 'Vedi altro',
+  },
+  zh: {
+    htmlLang: 'zh',
+    title: 'PAP MAGAZINE | 韩国时尚、美妆与文化杂志',
+    h1: 'PAP MAGAZINE',
+    tagline: '用中文阅读韩国时尚、美妆与文化',
+    desc: 'PAP MAGAZINE 是一本立足首尔与米兰的韩国数字杂志。与全球创意团队共同制作的时尚大片，'
+      + '以及时装周、品牌系列、明星穿搭和美妆趋势，以中文呈现。',
+    latest: '最新文章',
+    aboutH: '关于 PAP MAGAZINE',
+    aboutP: 'PAP MAGAZINE 于2018年1月在意大利米兰创刊，现总部设在首尔。'
+      + '杂志采用投稿制的编辑模式，作品来自世界各地的创意团队，而非单一的自有工作室。'
+      + '每月以九种语言发布20多篇原创时尚大片。',
+    more: '查看更多',
+  },
+  ru: {
+    htmlLang: 'ru',
+    title: 'PAP MAGAZINE | Корейский журнал о моде, красоте и культуре',
+    h1: 'PAP MAGAZINE',
+    tagline: 'Мода, красота и культура Кореи на русском языке',
+    desc: 'Корейский цифровой журнал PAP MAGAZINE работает в Сеуле и Милане. Съёмки, созданные с творческими командами со всего мира, '
+      + 'а также недели моды, коллекции брендов, стиль знаменитостей и бьюти-тренды на русском языке.',
+    latest: 'Последние материалы',
+    aboutH: 'О журнале PAP MAGAZINE',
+    aboutP: 'Журнал PAP MAGAZINE основан в январе 2018 года в Милане, сейчас его штаб-квартира находится в Сеуле. '
+      + 'Редакция работает по модели открытых заявок: съёмки присылают творческие команды со всего мира, а не одна собственная студия. '
+      + 'Каждый месяц выходит более 20 оригинальных съёмок на девяти языках.',
+    more: 'Показать ещё',
+  },
 };
 
 /* hreflang 은 한 세트를 공유한다. 한 곳에서만 고치도록 상수로 둔다. */
@@ -69,6 +159,12 @@ const ALTERNATES = [
   ['ko', SITE],
   ['ja', SITE + '/ja'],
   ['en', SITE + '/en'],
+  ['de', SITE + '/de'],
+  ['es', SITE + '/es'],
+  ['fr', SITE + '/fr'],
+  ['it', SITE + '/it'],
+  ['zh', SITE + '/zh'],
+  ['ru', SITE + '/ru'],
   ['x-default', SITE],
 ];
 
@@ -276,6 +372,12 @@ ${cards}
     <a href="/" hreflang="ko">한국어</a>
     <a href="/ja" hreflang="ja">日本語</a>
     <a href="/en" hreflang="en">English</a>
+    <a href="/de" hreflang="de">Deutsch</a>
+    <a href="/es" hreflang="es">Español</a>
+    <a href="/fr" hreflang="fr">Français</a>
+    <a href="/it" hreflang="it">Italiano</a>
+    <a href="/zh" hreflang="zh">中文</a>
+    <a href="/ru" hreflang="ru">Русский</a>
   </p>
 
   <footer>

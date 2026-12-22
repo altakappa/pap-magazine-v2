@@ -87,6 +87,24 @@ const watch = R('api/cron/mediakit-link-watch.js');
 t('링크 점검이 KO·EN 공개 PDF 를 모두 본다',
   watch.includes('Media-Kit-2026-KO.pdf') && watch.includes('Media-Kit-2026-EN.pdf'));
 
+/* 2026-12-22: 한 번 공개한 미디어킷 주소는 죽이지 않는다.
+   챗GPT 검색이 2026 PDF 를 28일 동안 6번 근거로 들었다(ai_sov_probes). 2027판으로 바꾸면서 파일 이름이
+   바뀌면 그 인용과, 남의 글·검색엔진에 남은 옛 주소가 404 가 된다. 그래서 아래 주소는
+   "파일이 그대로 있거나, 실제로 있는 새 PDF 로 가는 301 이 vercel.json 에 있거나" 둘 중 하나여야 한다.
+   새 판을 낼 때 이 목록에 새 주소를 더한다(옛 주소는 지우지 않는다). */
+const EVER_PUBLIC = ['/media-kit/PAP-Magazine-Media-Kit-2026-KO.pdf', '/media-kit/PAP-Magazine-Media-Kit-2026-EN.pdf'];
+{
+  const vjAll = JSON.parse(R('vercel.json'));
+  const there = (u) => fs.existsSync(path.join(__dirname, '..', 'frontend', u));
+  for (const u of EVER_PUBLIC) {
+    const rd = (vjAll.redirects || []).find((r) => r.source === u);
+    const rdOk = !!rd && /^\/media-kit\/[^/]+\.pdf$/.test(rd.destination) && there(rd.destination)
+      && (rd.permanent === true || rd.statusCode === 301 || rd.statusCode === 308);
+    t('공개했던 미디어킷 주소가 살아 있다 (파일 또는 새 PDF 로 가는 301): ' + u, there(u) || rdOk,
+      rd ? ('301 대상이 없거나 PDF 가 아니다: ' + rd.destination) : '파일도 없고 301 도 없다');
+  }
+}
+
 const pkg = R('package.json');
 t('npm test 에 이 테스트가 묶여 있다', pkg.includes('node tests/mediakit-public-pdf.test.js'));
 
