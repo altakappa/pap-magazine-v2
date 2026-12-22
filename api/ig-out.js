@@ -70,7 +70,11 @@ const SRC_WHITELIST = new Set(['article', 'editorial', 'editorial_mid', 'ssr', '
   'x_digest',
   /* 2026-11-26 — /archive 푸터 링크(api/seo/archive.js, 8/12 신설). 링크는 src=archive 를
      달고 나갔는데 여기 등록이 빠져 있어서 석 달 동안 'other' 로 뭉개졌다. */
-  'archive']);
+  'archive',
+  /* 2026-12-22 — 정적 SEO 정리 페이지 CTA (frontend/instagram-magazine.html,
+     digital-magazine.html, about.html). 링크는 src=instamag·digitalmag 를 달고
+     나갔는데 등록이 빠져 'other' 로 뭉개졌다. about 직링크도 ig-out 경유로 전환. */
+  'instamag', 'digitalmag', 'about']);
 const IG_HOSTS = new Set(['instagram.com', 'www.instagram.com']);
 
 /* 경로형 단축 링크 /ig/:src (2026-07-30 신설).
