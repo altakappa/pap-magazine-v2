@@ -21,7 +21,7 @@
  * 수동 트리거: 관리자 토큰 POST 허용.
  */
 
-const { claudeModel } = require('../_lib/claudeModel');
+const { claudeModel, claudeText, claudeBlockTypes } = require('../_lib/claudeModel');
 const { bearerOk } = require('../_lib/secretCompare');
 const papVoice = require('../_lib/papVoice');
 const { withCronGuard } = require('../_lib/cronGuard');   // 실행기록·실패알림 (2026-08-07)
@@ -71,6 +71,21 @@ let lastRepair = 'none';
 /* 마스터 큐레이션이 몇 번째 시도에 됐는가, 영어 번역을 다시 물었는가 — 역시 note 에 싣는다 (2026-12-14). */
 let masterAttempts = 1;
 let enRetried = false;
+/* 마지막 답의 모양(멈춘 이유·칸 종류·쓴 토큰). 실패 사유와 note 에 싣는다 (2026-12-22). */
+let lastShape = '';
+
+/* 출력 상한 6000 → 12000 (2026-12-22).
+ *
+ * 12/14·12/21 두 호가 연달아 안 나갔다. 사유 글은 '쉼표가 없다' 였지만 실제로는
+ * 답이 항목 한가운데서 끊긴 것이다: 괄호만 모자란 답은 jsonRepair 의 bracket-kind 칸이
+ * 살리고, 끊긴 답만 던진다. 끊긴 자리(3,047·3,166자)는 멀쩡한 호의 길이(약 3,300~4,100자)에
+ * 못 미치고, 한 번 물을 때마다 약 45초로 똑같았다 = 늘 같은 상한에 닿는 모양.
+ * 12/01 에 바뀐 모델은 생각 칸을 쓸 수 있고, 그 글자도 이 상한에서 깎인다.
+ * (stop_reason 이 기록에 없어 '유력' 까지만 말한다. 이제 남는다.)
+ *
+ * 90초 제한 안에 다 쓸 수 있는 크기로 잡는다 (약 130토큰/초 × 90초 ≈ 11,700).
+ * 상한일 뿐이라 안 쓰면 비용이 늘지 않는다. */
+const MAX_OUT = 12000;
 
 async function claude(system, userContent, maxTokens, timeoutMs) {
   const model = claudeModel(process.env.ANTHROPIC_MODEL);
@@ -86,8 +101,12 @@ async function claude(system, userContent, maxTokens, timeoutMs) {
   });
   if (!resp.ok) { await reportAiResponse(resp, 'weekly-news'); throw new Error('Claude ' + resp.status); }
   const j = await resp.json();
-  const block = Array.isArray(j.content) ? j.content.find((b) => b && typeof b.text === 'string') : null;
-  if (!block) throw new Error('Claude 응답에 텍스트 블록 없음');
+  /* 첫 글자 칸만 읽지 않는다. 글자 칸을 전부 잇는다 (claudeText, 2026-12-22). */
+  const text = claudeText(j);
+  lastShape = 'stop=' + (j.stop_reason || '?') + ' · 칸=' + (claudeBlockTypes(j) || '없음')
+    + ' · 토큰=' + ((j.usage && j.usage.output_tokens) || '?') + '/' + maxTokens + ' · 글자=' + text.length;
+  const shape = lastShape;   // 번역은 병렬이라 전역값이 바뀐다. 오류에는 내 것만 싣는다
+  if (!text.trim()) throw new Error('Claude 응답에 텍스트 블록 없음 [' + shape + ']');
 
   /* 2026-08-18 — 여기서 뉴스레터가 통째로 죽고 있었다.
    *
@@ -102,7 +121,13 @@ async function claude(system, userContent, maxTokens, timeoutMs) {
    * (그때 실패율 87%였다). 복사하지 않고 공용 lib 으로 옮겨 규칙을 한 벌로 뒀다.
    * 복구했으면 조용히 넘기지 않고 note 에 남긴다 — 응답 품질이 나빠지고
    * 있다는 신호일 수 있으므로 보여야 한다. */
-  const parsed = parseJsonObject(block.text, 'Claude');
+  let parsed;
+  try { parsed = parseJsonObject(text, 'Claude'); }
+  catch (e) {
+    // 모양을 앞에 둔다. note 는 200자에서 잘린다
+    throw new Error((j.stop_reason === 'max_tokens' ? 'Claude 답이 상한에서 잘림' : 'Claude 답 파싱 실패')
+      + ' [' + shape + '] ' + ((e && e.message) || e));
+  }
   if (parsed.repaired !== 'none') {
     console.warn('[weekly-news] JSON 복구함 (' + parsed.repaired + ') — 모델 출력이 규격을 벗어났다');
     lastRepair = parsed.repaired;
@@ -332,7 +357,7 @@ module.exports = withCronGuard('weekly-news', async function handler(req, res) {
     const masterBudget = () => Math.min(90000, msLeft() - 90000 - SLACK_MS);
     lastRepair = 'none'; masterAttempts = 1; enRetried = false;
     const masterTry = await askAgain(3, async () => {
-      const m = await claude(MASTER_SYSTEM, JSON.stringify(headlines), 6000, Math.max(20000, masterBudget()));
+      const m = await claude(MASTER_SYSTEM, JSON.stringify(headlines), MAX_OUT, Math.max(20000, masterBudget()));
       if (!Array.isArray(m.newsItems) || m.newsItems.length < 10 || !m.subject) {
         throw new Error('마스터 큐레이션 검증 실패 (items=' + (m.newsItems || []).length + ')');
       }
@@ -344,6 +369,7 @@ module.exports = withCronGuard('weekly-news', async function handler(req, res) {
     });
     const master = masterTry.value;
     masterAttempts = masterTry.attempts;
+    const masterShape = lastShape;
     master.newsItems = master.newsItems.slice(0, 10).map((n) => ({
       title: String(n.title || ''), summary: String(n.summary || ''),
       category: String(n.category || 'CULTURE'), url: String(n.url || ''), image: '',
@@ -359,7 +385,7 @@ module.exports = withCronGuard('weekly-news', async function handler(req, res) {
     const papRaw = await papPicks();
     const transMs = Math.max(20000, Math.min(90000, msLeft() - SLACK_MS));
     const [translations, papTr] = await Promise.all([
-      Promise.allSettled(LOCALES.map((loc) => claude(translateSystem(loc), masterJson, 6000, transMs))),
+      Promise.allSettled(LOCALES.map((loc) => claude(translateSystem(loc), masterJson, MAX_OUT, transMs))),
       papRaw.length
         ? claude(PAP_TITLE_SYSTEM, JSON.stringify(papRaw.map((p) => (p.titles && (p.titles._ || p.titles.en || p.titles.ko)) || '')), 3000, transMs)
             .catch((e) => { console.warn('[weekly-news] PAP 제목 번역 실패 — 원제로 보낸다:', (e && e.message) || e); return null; })
@@ -385,7 +411,7 @@ module.exports = withCronGuard('weekly-news', async function handler(req, res) {
     /* 2026-12-14 — 영어는 다른 언어가 기대는 받침이라 빠지면 호 전체가 안 나간다. 한 번 더 묻는다. */
     if (!i18n.en && msLeft() - SLACK_MS >= 25000) {
       try {
-        const t = await claude(translateSystem('en'), masterJson, 6000, Math.min(90000, msLeft() - SLACK_MS));
+        const t = await claude(translateSystem('en'), masterJson, MAX_OUT, Math.min(90000, msLeft() - SLACK_MS));
         if (t && Array.isArray(t.newsItems) && t.newsItems.length === 10) {
           t.newsItems = t.newsItems.map((n, idx) => ({
             title: String(n.title || ''), summary: String(n.summary || ''),
@@ -437,7 +463,8 @@ module.exports = withCronGuard('weekly-news', async function handler(req, res) {
         + ' · 발송예정 ' + String(data.scheduled_at || '').slice(0, 16)
         + (lastRepair !== 'none' ? ' · ⚠️ JSON 복구함(' + lastRepair + ')' : '')
         + (masterAttempts > 1 ? ' · ⚠️ 큐레이션 ' + masterAttempts + '번째 시도에 성공' : '')
-        + (enRetried ? ' · ⚠️ 영어 번역 다시 물음' : '')),
+        + (enRetried ? ' · ⚠️ 영어 번역 다시 물음' : '')
+        + ' · 큐레이션 [' + masterShape + ']'),
       locales: Object.keys(i18n), failedLocales: failed,
       headlines: master.newsItems.map((n) => n.title),
       papItems: papItems.length,
@@ -450,6 +477,8 @@ module.exports = withCronGuard('weekly-news', async function handler(req, res) {
 });
 
 // 테스트용 (tests/newsletter-pap-picks.test.js)
+module.exports.claude = claude;   // tests/weekly-news-truncation.test.js
+module.exports.MAX_OUT = MAX_OUT;
 module.exports.papPicks = papPicks;
 module.exports.PAP_PICKS = PAP_PICKS;
 module.exports.mergePapTitles = mergePapTitles;
