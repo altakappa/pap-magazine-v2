@@ -490,6 +490,11 @@ module.exports = async function handler(req, res) {
         await dispatchTelegramEditorial(data);
         // 2026-09-25 — 지금 보이게 됐으면(예약 시각 없음·지남) 크리에이터에게 공유용 링크. 예약이면 cron 이 공개 때 보낸다.
         await sendEditorialLiveMail(data, { db: supabaseAdmin, sendEmail, templates, resolveEmailLang });
+        /* 2026-12-22 도메니코 — 서브미션에 패션 필름 링크(videoUrl)가 있으면 맥미니 대기열에 넣는다.
+           맥미니가 받아서 처음 2초에 PAP 로고를 겹치고 유튜브에 공개로 올린 뒤 필름 페이지에 등록한다.
+           (api/_lib/filmJobs.js · api/films/worker.js · tools/pap-film-worker.sh) 실패해도 발행은 막지 않는다. */
+        try { await require('../_lib/filmJobs').enqueueForEditorial(supabaseAdmin, data); }
+        catch (e) { console.warn('[editorial PUT] 필름 대기열 실패:', e && e.message); }
         // (2026-09-15 도메니코) 프리미엄 '피드 + 스토리 보장' 알림 폐지 — 승인된 에디토리얼은 회원 등급과 무관하게
         // 웹사이트 + PAP 의 모든 소셜 미디어에 게재된다. 텔레그램 전송이 그 출발점이다.
       }
