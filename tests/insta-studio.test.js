@@ -1034,8 +1034,8 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
   console.log('  · 틀 표');
   const papT = PT.listTemplates('pap'), pepT = PT.listTemplates('pepperit');
   /* 2026-12-10: 레이아웃 폴더의 나머지 틀이 뒤에 붙었다(pageSheets · [28]). 손으로 짠 틀이 앞에, 순서 그대로다. */
-  t('PAP: 긴 글 · 아카이브 · 카드 · 짧은 글 (그 뒤에 표로 옮긴 틀)', papT.map((x) => x.key).slice(0, 4).join(',') === 'long,archive,card,short' && papT.slice(4).every((x) => PT.getTemplate('pap', x.key).sheet === true), papT.map((x) => x.key).join(','));
-  t('페퍼릿: 아래 글상자 · 작은 글상자 · 마지막 장 (그 뒤에 표로 옮긴 틀)', pepT.map((x) => x.key).slice(0, 3).join(',') === 'box,label,end' && pepT.slice(3).every((x) => PT.getTemplate('pepperit', x.key).sheet === true), pepT.map((x) => x.key).join(','));
+  t('PAP: 긴 글 · 아카이브 · 카드 · 짧은 글 (그 뒤에 표로 옮긴 틀)', papT.map((x) => x.key).slice(0, 4).join(',') === 'long,archive,card,short' && papT.slice(4).every((x) => x.key === 'grid' || PT.getTemplate('pap', x.key).sheet === true) && papT[papT.length - 1].key === 'grid', papT.map((x) => x.key).join(','));
+  t('페퍼릿: 아래 글상자 · 작은 글상자 · 마지막 장 (그 뒤에 표로 옮긴 틀)', pepT.map((x) => x.key).slice(0, 3).join(',') === 'box,label,end' && pepT.slice(3).every((x) => x.key === 'grid' || PT.getTemplate('pepperit', x.key).sheet === true), pepT.map((x) => x.key).join(','));
   /* 도메니코 2026-12-09: "PAP은 마지막 장 없이". */
   t('PAP 에는 마지막 장이 없다', papT.every((x) => x.key !== 'end' && !x.once) && papT.filter((x) => !x.photo).every((x) => PT.getTemplate('pap', x.key).sheet === true));
   t('마지막 장은 사진이 필요 없다', pepT.filter((x) => !x.photo).map((x) => x.key).join(',') === 'end');
@@ -1043,7 +1043,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
     && PT.getTemplate('pap', 'constructor') === null && PT.getTemplate('pap', '__proto__') === null);
   t('칸마다 이름과 줄 수가 있다', papT.concat(pepT).every((x) => x.fields.every((f) => f.key && f.label && f.rows > 0)));
   t('장 띠에 적을 짧은 이름이 있다', papT.concat(pepT).every((x) => x.short && x.short.length <= 4));
-  t('사진을 흐려 쓰는 틀만 미리보기에 사진이 필요하다 (페퍼릿 글상자 · PAP 카드)', pepT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'box' && papT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'card,fwType2,fwSplit');
+  t('사진을 흐려 쓰는 틀만 미리보기에 사진이 필요하다 (페퍼릿 글상자 · PAP 카드)', pepT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'box,grid' && papT.filter((x) => x.needsPhoto).map((x) => x.key).join(',') === 'card,fwType2,fwSplit,grid');
   {
     const lg = pepT.filter((x) => x.key === 'box')[0].logo;
     t('페퍼릿 속지 로고 자리: 왼쪽 103 · 위 62 · 폭 227 (1080 기준)',
@@ -1224,7 +1224,7 @@ console.log('\n[22] 여러 장 — 표지 · 사진만 · 속지 · 마지막 �
     t("'사진만'은 제목 레이어를 빼고 굽는다", /if \(pg\.key === 'photo'\) o\.textPng = null;/.test(RENDER));
     t('사진 자리는 장마다 따로 받는다', /adj: clampAdj\(it\.adj, opts\)/.test(RENDER) && /const o = \{ \.\.\.opts, \.\.\.pg\.adj \};/.test(RENDER));
     t('마지막 장은 원본 경로를 요구하지 않는다', /const needsSource = !bare && \(!tpl \|\| tpl\.photo\);/.test(RENDER) && /if \(needsSource && !SAFE_PATH\.test\(srcPath\)\)/.test(RENDER));
-    t('영상에는 속지 틀을 못 쓴다 (영상에도 얹는 틀 — 바이럴 — 만 예외)', /if \(media === 'video' && tpl && !tpl\.video\) \{/.test(RENDER));
+    t('영상에는 사진이 있어야 그려지는 틀을 못 쓴다 (사진 없이 그려지는 틀은 얹는다 — [40])', /if \(media === 'video' && tpl && !videoOk\(tpl\)\) \{/.test(RENDER));
     const adj = BL.clampAdj({ imgScale: 99999, offsetX: 'x', offsetY: -99999 }, { imgScale: 100, offsetX: 7, offsetY: 0 });
     t('사진 자리 값은 표지와 같은 범위로 자른다', adj.imgScale === NUM_RANGES.imgScale.max && adj.offsetX === 7 && adj.offsetY === NUM_RANGES.offsetY.min, JSON.stringify(adj));
     t('값을 안 보낸 장은 요청 전체의 값을 쓴다', JSON.stringify(BL.clampAdj(undefined, { imgScale: 120, offsetX: 3, offsetY: -4 })) === '{"imgScale":120,"offsetX":3,"offsetY":-4}');
@@ -1388,7 +1388,9 @@ console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로�
     t('1 · 1 을 그리면 국문 916–986 · 영문 1010–1038 자리다 (±5)', Math.abs(k11[0] - 916) <= 5 && Math.abs(k11[1] - 986) <= 5 && Math.abs(e11[0] - 1010) <= 5 && Math.abs(e11[1] - 1038) <= 5, JSON.stringify([k11, e11]));
     t('2 · 1 을 그리면 국문 830–984 자리다 (±5)', Math.abs(k21[0] - 830) <= 5 && Math.abs(k21[1] - 984) <= 5, JSON.stringify(k21));
     const pep = BL.resolveStudioOpts({ brand: 'pepperit', textEnabled: true, text: { ko: '한 줄' } });
-    t('페퍼릿은 그대로다 (재지 않은 것을 바꾸지 않는다)', eq(pep.text.blocks[0].baseline, pep.H - pep.W * 27.817 / 100));
+    /* 2026-12-22 — 페퍼릿도 한 줄이면 아랫줄에 쓴다(도메니코: "한줄로 썼을 경우에는 두줄중 위가 아닌 아래에"). 종전에는 윗줄 그대로였다. */
+    t('페퍼릿도 한 줄이면 한 줄(행간)만큼 내려 아랫줄에 쓴다', eq(pep.text.blocks[0].baseline, pep.H - pep.W * 27.817 / 100 + pep.W * 9.045 / 100)
+      && eq(BL.resolveStudioOpts({ brand: 'pepperit', textEnabled: true, text: { ko: '첫 줄\n둘째 줄' } }).text.blocks[0].baseline, pep.H - pep.W * 27.817 / 100));
     t('글자를 껐을 때는 줄을 세지 않는다 (글꼴을 읽지 않는다)', BL.resolveStudioOpts({ brand: 'pap' }).text.blocks.every((b) => b.text === ''));
   }
 
@@ -1513,7 +1515,7 @@ console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로�
     t('제목이 그려지는 장만 그라디언트를 남긴다 (흰 제목을 받친다)', offTitle.length === 2 && offTitle[0] < 90 && Math.abs(offTitle[1] - 128) <= 3, String(offTitle));
     IC.getRawLogo = realLogo;
     t('영상에도 같은 규칙', /logoOverlayPng\(logoRaw, scrimFor\(ov, !!ov\.textPng\)\)/.test(RENDER));
-    t("영상도 '영상만'(제목 없음)으로 구울 수 있다", /if \(media === 'video' && tpl && !tpl\.video\) \{/.test(RENDER) && /const ov = pg\.key === 'photo' \? \{ \.\.\.opts, textPng: null \} : opts;/.test(RENDER));
+    t("영상도 '영상만'(제목 없음)으로 구울 수 있다", /if \(media === 'video' && tpl && !videoOk\(tpl\)\) \{/.test(RENDER) && /const ov = pg\.key === 'photo' \? \{ \.\.\.opts, textPng: null \} : opts;/.test(RENDER));
     t('화면도 같은 규칙으로 그린다', /function scrimOn\(it\)\{ return !!opts\.logoEnabled \|\| titleOn\(it\); \}/.test(UI) && /if\(scrimOn\(it\)\) drawScrim\(g, W, H, opts\);/.test(UI) && /opts\.scrimAlpha > 0 && scrimOn\(it\)/.test(UI));
   }
   Object.keys(old).forEach((p) => { if (old[p]) require.cache[p] = old[p]; else delete require.cache[p]; });
@@ -1571,7 +1573,8 @@ console.log('\n[25] PAP 아카이브 — 고른 말 뒤에 빨간 상자');
   const tallC = bands(await RA({ ko: KO, en: EN }, 1920), white, 1920), tallB = bands(await RA({ ko: KO, en: EN, pos: 'bottom' }, 1920), white, 1920), tallT = bands(await RA({ ko: KO, en: EN, pos: 'top' }, 1920), white, 1920);
   t('판형이 길어지면: 위는 위에서, 가운데는 가운데에서, 아래는 아래에서', Math.abs(tallT[0][1] - 308) <= 4 && Math.abs(tallC[0][1] - (577 + 285)) <= 4 && Math.abs(tallB[0][1] - (836 + 570)) <= 4, [tallT[0][1], tallC[0][1], tallB[0][1]].join(','));
   const one = bands(await RA({ ko: '한 줄 제목', en: EN }), white);
-  t('국문이 한 줄이면 영문이 한 줄만큼 올라온다 (뭉치가 벌어지지 않는다)', one.length >= 2 && Math.abs(one[1][1] - (745 - 85)) <= 4, JSON.stringify(one.map((r) => r[1])));
+  /* 2026-12-22 — 한 줄 제목은 두 줄 자리의 아랫줄(662~)에 쓰고 영문은 제자리(745~)에 둔다. 종전에는 국문이 윗줄에 남고 영문이 올라왔다. */
+  t('국문이 한 줄이면 아랫줄에 쓴다 — 영문은 제자리 (뭉치가 벌어지지 않는다)', one.length >= 2 && Math.abs(one[0][1] - 662) <= 4 && Math.abs(one[1][1] - 745) <= 4, JSON.stringify(one.map((r) => r[1])));
 
   const blank = await RA({});
   const a = (y) => 1 - blank[(y * W + 100) * 3] / 128;
@@ -1704,7 +1707,7 @@ console.log('\n[27] PAP 카드 — 테두리 상자 썸네일');
   t('다른 틀의 덮개에는 로고를 넘겨도 그리지 않는다 (화면이 그린다)', stray === 0, String(stray));
 
   const PP = R('api/admin/studio/page-preview.js');
-  t('미리보기: 로고가 틀의 일부일 때만, 로고를 켰을 때만 받는다', /if \(tpl\.logo === 'overlay' && body\.logoEnabled !== false\) \{/.test(PP) && /getRawLogo\(full\.logoUrl\)/.test(PP));
+  t('미리보기: 로고가 틀의 일부일 때만, 로고를 켰을 때만 받는다', /if \(\(tpl\.logo === 'overlay' \|\| withLogo\) && body\.logoEnabled !== false\) \{/.test(PP) && /getRawLogo\(full\.logoUrl\)/.test(PP));
   t('미리보기: 로고를 못 받아도 그림은 나간다', /catch \(e\) \{ console\.error\('\[studio\/page-preview\] 로고 받기 실패:'/.test(PP));
   t('화면: 로고 켬/끔 · 로고 색이 바뀌면 덮개를 다시 받는다', /\(d && d\.logoInOverlay\) \? \[!!opts\.logoEnabled, logoVar\] : 0,/.test(UI) && /logoEnabled: !!opts\.logoEnabled, logoVariant: logoVar \}\)/.test(UI)
     && /opts\.logoEnabled = !opts\.logoEnabled; syncRanges\(\); invalidate\(\); schedulePagePreview\(\); paint\(\);/.test(UI));
@@ -2160,7 +2163,7 @@ console.log('\n[33] 사진 없이 글자만 — 투명 PNG');
   t('글을 안 적어도 던지지 않는다', (await sharp(blank.buffer).metadata()).width === 1080);
   const lists = { pap: PT.listTemplates('pap'), pepperit: PT.listTemplates('pepperit') };
   const need = lists.pap.concat(lists.pepperit).filter((x) => x.photo && x.needsPhoto).map((x) => x.key).sort().join(',');
-  t('사진이 있어야 그려지는 틀은 표시가 있다 (카드 · 타입2 · 분할 · 아래 글상자)', need === 'box,card,fwSplit,fwType2', need);
+  t('사진이 있어야 그려지는 틀은 표시가 있다 (카드 · 타입2 · 분할 · 아래 글상자)', need === 'box,card,fwSplit,fwType2,grid,grid', need);
   let threw = 0;
   for (const k of ['card', 'fwType2', 'fwSplit', 'fwQuote', 'postit', 'end', 'nope']) { try { await PT.renderBareFile({ brand: 'pap', template: k, W: 540, H: 675, text: {} }); } catch (_) { threw++; } }
   t('그런 틀 · 사진 없는 틀 · 모르는 틀은 거절한다', threw === 7, String(threw));
@@ -2222,7 +2225,7 @@ console.log('\n[34] 릴스 — 커버용 · 본문용 따로 / 바이럴 틀 / �
   t('두 브랜드에 다 있다 — 영상에도 얹는 틀(video) · 9:16 · 썸네일 목록에도', !!pv && !!ev && pv.video && ev.video && pv.aspect === '9:16' && pv.thumb && pv.photo && !pv.needsPhoto && pv.short.length <= 4);
   t('영상이 드는 창: 위 띠 526 · 아래 띠 430 (1080 폭 기준, Pepperit PSD 의 띠와 같다)', JSON.stringify(pv.win) === '{"top":526,"bottom":430}' && JSON.stringify(ev.win) === '{"top":526,"bottom":430}'
     && JSON.stringify(PS.SHEETS.pap.viral.shades) === JSON.stringify(PS.SHEETS.pepperit.viral.shades));
-  t('영상에 얹는 틀은 바이럴뿐이다', PT.listTemplates('pap').concat(PT.listTemplates('pepperit')).filter((x) => x.video).map((x) => x.key).join(',') === 'viral,viral');
+  t('영상을 띠 사이의 창에 넣는 틀은 바이럴뿐이다 (다른 틀은 영상 전체 위에 얹는다 — [40])', PT.listTemplates('pap').concat(PT.listTemplates('pepperit')).filter((x) => x.win).map((x) => x.key).join(',') === 'viral,viral' && PT.listTemplates('pap').filter((x) => x.key === 'viral')[0].video === true);
   t('견본 그림이 있다', fs.existsSync(path.join(ROOT, 'frontend/studio-thumbs/pap-viral.jpg')));
   {
     const grey = await sharp({ create: { width: 300, height: 300, channels: 3, background: { r: 120, g: 160, b: 200 } } }).png().toBuffer();
@@ -2239,7 +2242,7 @@ console.log('\n[34] 릴스 — 커버용 · 본문용 따로 / 바이럴 틀 / �
   t('창이 없으면 종전 그대로 (판 전체에 채운다)', f0 === '[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[bg];[1:v]format=rgba[ov];[bg][ov]overlay=0:0[v]', f0);
   t('창이 있으면 영상을 창에 채워 검은 판 위 그 자리에 놓는다', f1 === '[0:v]scale=1080:964:force_original_aspect_ratio=increase,crop=1080:964,pad=1080:1920:0:526:color=black[bg];[1:v]format=rgba[ov];[bg][ov]overlay=0:0[v]', f1);
   t('판 밖으로 나가는 창은 무시한다', VO.buildFilter(VO.resolveOpts({ width: 1080, height: 1920, seconds: 0, window: { x: 0, y: 1500, w: 1080, h: 964 } })) === f0);
-  t('영상에는 video 표시가 있는 틀만 받는다', /if \(media === 'video' && tpl && !tpl\.video\) \{/.test(RJ));
+  t('영상에는 영상에 얹을 수 있는 틀만 받는다', /if \(media === 'video' && tpl && !videoOk\(tpl\)\) \{/.test(RJ));
   t('덮개는 사진 없이 굽는 그림(띠 · 글자), 창은 짝수 화소로', /if \(pg\.tpl\) \{\s*overlay = \(await renderBareFile\(\{ brand: opts\.brand, template: pg\.key, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text, style: pg\.style \}\)\)\.buffer;/.test(RJ)
     && /const u = opts\.W \/ 1080, even = \(n\) => Math\.round\(n \/ 2\) \* 2;/.test(RJ) && /burnIntro\(raw, overlay, \{ width: opts\.W, height: opts\.H, seconds: 0, window: win \}\)/.test(RJ));
   t('화면: 영상 장에서 바이럴을 고를 수 있다 (릴스는 기본 · 바이럴)', /var vt = pageDefs\(\)\.filter\(function\(p\)\{ return p\.video; \}\);\s*return \(isReel\(\) \? \[\{ key:'cover', label:'기본', short:'영상' \}\] : \[BASE_KINDS\[0\], \{ key:'photo', label:'영상만', short:'영상' \}\]\)\.concat\(vt\);/.test(UI));
@@ -2497,7 +2500,7 @@ console.log('\n[38] 글 꾸미기 — 크기 · 색 · 정렬 · 글꼴 · 강�
     /* 카드 틀은 그림자를 직접 깐다 — 끄면 그 칸의 그림자 겹이 빠진다. */
     const ct = { ko: '버섯 가죽 드레스', en: 'English subtitle', tag: '#TAG' };
     const c1 = await ov('pap', 'card', ct), c2 = await ov('pap', 'card', ct, { ko: { sh: 'off' } }), c3 = await ov('pap', 'card', ct, { ko: { sh: 'on' } });
-    t('카드 틀 — 끄면 달라지고, 켜기는 틀대로와 같다(이미 켜져 있다)', !c1.png.equals(c2.png) && c1.png.equals(c3.png));
+    t('카드 틀 — 끄면 달라지고, 켜면 정한 모양의 그림자로 바뀐다([40])', !c1.png.equals(c2.png) && !c1.png.equals(c3.png) && !c2.png.equals(c3.png));
     /* 표 틀 가운데 그림자가 있는 뭉치 — 끈 칸은 그림자 밑그림에서 빠진다. */
     const withShadow = [];
     for (const b of ['pap', 'pepperit']) for (const tp of PT6.listTemplates(b)) { const sp = require(path.join(ROOT, 'api/_lib/pageSheets.js')).getSheet(b, tp.key); if (sp && (sp.stacks || []).some((st) => st.shadow)) withShadow.push([b, tp, sp]); }
@@ -2568,10 +2571,10 @@ console.log('\n[38] 글 꾸미기 — 크기 · 색 · 정렬 · 글꼴 · 강�
   t('글 칸 아래에 「꾸미기」 — 속지는 꾸밀 수 있는 칸에, 표지는 제목 칸마다', /if\(f\.style\) styUI\(wrap, it, f\.key, false\);/.test(UI) && /styUI\(wrap, null, b\.key, true\);/.test(UI));
   t('조절판: 크기 · 정렬 · 색 · 그림자 · 글꼴 · 강조 · 자리 · 되돌리기', ['sty_s', 'sty_al', 'sty_col', 'sty_sh', 'sty_font', 'sty_em', 'sty_emCol', 'sty_emB', 'sty_dx', 'sty_dy', 'sty_reset'].every((id) => UI.indexOf("'" + id + "'") >= 0));
   t('안 건드린 값은 보내지 않는다 (틀대로 = 값 없음)', /if\(val === undefined \|\| val === null \|\| val === '' \|\| val === false\) delete o\[prop\]; else o\[prop\] = val;/.test(UI) && /return \(m && Object\.keys\(m\)\.length\) \? m : undefined;/.test(UI));
-  t('속지 미리보기 요청에 꾸미기가 실리고, 바뀌면 다시 받는다', /text: it\.text\[it\.tpl\] \|\| \{\}, style: styOf\(it\),/.test(UI) && /styOf\(it\) \|\| 0\]\);/.test(UI));
+  t('속지 미리보기 요청에 꾸미기가 실리고, 바뀌면 다시 받는다', /text: it\.text\[it\.tpl\] \|\| \{\}, style: styOf\(it\),/.test(UI) && /styOf\(it\) \|\| 0,/.test(UI));
   t('제목 미리보기 요청에 textStyle 이 실린다', /textShadow: textShadow, textStyle: textSty, previewW: PREVIEW_W/.test(UI));
   t('굽기 요청: 제목은 textStyle, 장마다 style (사진 · 사진 없는 장 · 투명 PNG)', /textShadow: textShadow, textStyle: textSty,\s*\/\*/.test(UI) && (UI.match(/style: styOf\(p\)/g) || []).length === 3);
-  t('글 손으로 옮기기 — 단추가 있고, 켜면 사진 옮기기는 꺼진다', /id="btnHandText"/.test(UI) && /handText = !handText; if\(handText\) handOn = false;/.test(UI) && /handOn = !handOn; if\(handOn\) handText = false;/.test(UI));
+  t('글 손으로 옮기기 — 단추가 있고, 켜면 사진 옮기기는 꺼진다', /id="btnHandText"/.test(UI) && /handText = !handText; if\(handText\)\{ handOn = false; handAll = false; \}/.test(UI) && /handOn = !handOn; if\(handOn\)\{ handText = false; handAll = false; \}/.test(UI));
   t('끌면 조절판의 「자리」 와 같은 값(dx · dy · 1080 폭 기준)이 바뀐다', /var u = 1080 \/ tdrag\.w;/.test(UI) && /stySet\(map, tdrag\.key, 'dx', ndx \|\| ''\); stySet\(map, tdrag\.key, 'dy', ndy \|\| ''\);/.test(UI));
   t('놓으면 바로 서버에 다시 그려 달라고 한다 — 결과물도 다시 만들게 한다', /tghost = d;[\s\S]{0,120}invalidate\(\);[\s\S]{0,200}fetchTextPreview\(\);[\s\S]{0,200}fetchPagePreview\(\);/.test(UI));
   t('글에서 먼 곳을 잡으면 아무것도 옮기지 않는다', /if\(!best \|\| bd > 36\) return;/.test(UI));
@@ -2637,6 +2640,152 @@ console.log('\n[39] 영문 번역 — PAP 문체로 다시 쓴다');
     t('번역 함수에 기다릴 시간을 준다 (본문 번역 22초 + 예전 번역기)', fn.maxDuration >= 45, String(fn.maxDuration));
   }
   t('화면은 그대로다 — 같은 주소에 묻고, 사람이 고친 영문은 덮어쓰지 않는다', /\/api\/admin\/studio\/translate/.test(UI) && /if\(b\.key === 'en'\) enAuto = !ta\.value\.trim\(\);/.test(UI));
+}
+
+console.log('\n[40] 자유롭게 — 그림자 조절 · 전체 옮기기 · 상자 모양 · 분할 · 영상에 글 틀 · 한 줄 제목 · 사진 추가');
+{
+  /* 도메니코 2026-12-22 — 한꺼번에 온 일곱 가지:
+       "엽서 메모장 같은것들이나 글자쓰는 것들 등 모든 것에 대한 위치를 자유자재로 옮기고 크기도 자유자재로"
+       "그림자 진하기나 높이등 조절 … 그림자위치도 왼쪽오른쪽위아래" · "텍스트 박스도 … 좁고 길게 만들어서 왼쪽에 배치"
+       "이미지 한페이지에 2분할 4분할 6분할" · "영상에 텍스트도 올릴수있게" · "한줄로 썼을 경우에는 두줄중 위가 아닌 아래에"
+       "사진을 한장씩만 추가할수있게". 픽셀 수를 못 박지 않고 자리(상자)와 있고 없음으로 본다. */
+  const sharp = require('sharp');
+  const TL7 = require(path.join(ROOT, 'api/_lib/textLayer.js')), PT7 = require(path.join(ROOT, 'api/_lib/pageTemplates.js')), BL7 = require(path.join(ROOT, 'api/_lib/brandLayout.js'));
+  const W7 = 540, H7 = 675;
+  const flat = (w, h, c) => sharp({ create: { width: w, height: h, channels: 3, background: c } }).png().toBuffer();
+  const ov = async (brand, template, text, style, extra) => { const boxes = {}; const png = await PT7.renderOverlay({ brand, template, W: W7, H: H7, text, style, boxes, photos: {}, ...(extra || {}) }); return { png, boxes }; };
+  const inkBox = async (png) => { const { data, info } = await sharp(png).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true }); let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, mx = 0; for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) { const a = data[y * info.width + x]; if (a > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (a > mx) mx = a; } return { x0, y0, x1, y1 }; };
+  const pxAt = async (png, x, y) => { const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); const i = (Math.round(y) * info.width + Math.round(x)) * 4; return [data[i], data[i + 1], data[i + 2], data[i + 3]]; };
+
+  console.log('  · 그림자 — 진하기 · 퍼짐 · 방향');
+  {
+    const c = TL7.cleanStyle({ a: { sh: 'on', shOp: 0, shBlur: 500, shX: -999, shY: 0 }, b: { sh: 'off', shOp: 80 }, c: { shOp: 80, shX: 5 }, d: { sh: 'on' } });
+    t('켠 칸만 그림자 값을 받는다 — 0 도 값이고, 범위 밖은 자른다', c.a.shOp === 0 && c.a.shBlur === 120 && c.a.shX === -300 && c.a.shY === 0 && !('shOp' in c.b) && !('c' in c) && !('shOp' in c.d), JSON.stringify(c));
+    const d = TL7.shadowOf({}, 1), e = TL7.shadowOf({ shOp: 100, shBlur: 0, shX: -10, shY: 20 }, 2);
+    t('안 보낸 값은 기본(검정 60% · 크기 16 · 바로 아래 6)', Math.abs(d.op - 0.6) < 1e-9 && d.sigma === 8 && d.dx === 0 && d.dy === 6 && e.op === 1 && e.dx === -20 && e.dy === 40, JSON.stringify([d, e]));
+    const blk = (o) => ({ key: 'a', font: 'pretendardBold', text: '그림자', x: 120, align: 'left', maxW: 300, maxLines: 1, px: 60, lead: 60, trackEm: 0, baseline: 120, color: '#ffffff', ...o });
+    const P = (o) => TL7.textLayerPng({ W: 480, H: 220, blocks: [blk(o)] });
+    const none = await inkBox(await P({})), right = await inkBox(await P({ sh: 'on', shadow: { op: 1, sigma: 0.3, dx: 40, dy: 0 } })), up = await inkBox(await P({ sh: 'on', shadow: { op: 1, sigma: 0.3, dx: 0, dy: -30 } })), soft = await inkBox(await P({ sh: 'on', shadow: { op: 1, sigma: 12, dx: 0, dy: 0 } }));
+    t('좌우 — 오른쪽으로 민 만큼 그림자가 오른쪽에 생긴다 (왼쪽은 그대로)', Math.abs(right.x1 - none.x1 - 40) <= 2 && Math.abs(right.x0 - none.x0) <= 1 && Math.abs(right.y1 - none.y1) <= 1, JSON.stringify([none, right]));
+    t('위아래 — 위로 민 만큼 위에 생긴다', Math.abs(none.y0 - up.y0 - 30) <= 2 && Math.abs(up.y1 - none.y1) <= 1);
+    t('퍼짐 — 키우면 사방으로 번진다', soft.x0 < none.x0 - 6 && soft.x1 > none.x1 + 6 && soft.y0 < none.y0 - 6 && soft.y1 > none.y1 + 6);
+    const half = await P({ sh: 'on', shadow: { op: 0.5, sigma: 0.3, dx: 60, dy: 0 } }), full = await P({ sh: 'on', shadow: { op: 1, sigma: 0.3, dx: 60, dy: 0 } }), zero = await P({ sh: 'on', shadow: { op: 0, sigma: 0.3, dx: 60, dy: 0 } });
+    /* 그림자만 있는 자리(글자 오른쪽 끝 바깥)의 가장 짙은 알파 */
+    const peak = async (png) => { const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); let m = 0; for (let y = 0; y < info.height; y++) for (let x = none.x1 + 8; x < info.width; x++) { const i = (y * info.width + x) * 4; if (data[i] < 40 && data[i + 3] > m) m = data[i + 3]; } return m; };
+    t('진하기 — 100% 는 검정, 50% 는 그 절반, 0% 는 그림자 없음', (await peak(full)) >= 250 && Math.abs((await peak(half)) - 128) <= 6 && (await peak(zero)) === 0, [await peak(full), await peak(half), await peak(zero)].join(','));
+    const tn = { title: '그림자 제목', desc: '설명' };
+    const a = await ov('pap', 'news', tn), b = await ov('pap', 'news', tn, { title: { sh: 'on', shOp: 100, shBlur: 0, shX: 30, shY: 30 } });
+    t('속지 글에도 먹는다 — 그 칸의 그림만 달라지고 글자 자리는 그대로', !a.png.equals(b.png) && Math.abs(a.boxes.title.x - b.boxes.title.x) < 0.01 && Math.abs(a.boxes.desc.y - b.boxes.desc.y) < 0.01);
+    const ct = { ko: '카드 제목 두 줄\n둘째 줄', en: 'English', tag: '#TAG' };
+    const c1 = await ov('pap', 'card', ct), c2 = await ov('pap', 'card', ct, { ko: { sh: 'on', shOp: 100, shBlur: 0, shX: -20, shY: 0 } }), c3 = await ov('pap', 'card', ct, { ko: { sh: 'on' } });
+    t('틀에 제 그림자가 있는 칸(카드)도 켜면 정한 모양으로 바뀐다', !c1.png.equals(c2.png) && !c2.png.equals(c3.png));
+    const o = BL7.resolveStudioOpts({ brand: 'pap', aspect: '4:5', textEnabled: true, text: { ko: '표지 제목' }, textStyle: { ko: { sh: 'on', shX: 10, shY: -10, shOp: 80, shBlur: 20 } } }).text.blocks[0];
+    t('표지 제목도 같은 값으로', o.sh === 'on' && o.shadow && Math.abs(o.shadow.op - 0.8) < 1e-9 && o.shadow.dx === 20 && o.shadow.dy === -20 && o.shadow.sigma === 20, JSON.stringify(o.shadow));
+  }
+
+  console.log('  · 전체 옮기기 · 크기 (_all)');
+  {
+    const text = { title: 'Paris this week', body: '이번 주 파리에서 기대할 것들', sub: 'English body' };
+    const a = await ov('pap', 'long', text), m = await ov('pap', 'long', text, { _all: { dx: 100, dy: -60 } });
+    t('미리보기에 덩어리가 차지한 자리(_all)를 적어 준다', !!a.boxes._all && a.boxes._all.w > 50 && a.boxes._all.x <= a.boxes.title.x + 2 && a.boxes._all.y + a.boxes._all.h >= a.boxes.sub.y + a.boxes.sub.h - 2, JSON.stringify(a.boxes._all));
+    t('옮김 — 글이 전부 같은 만큼 옮겨진다 (1080 폭 기준 px)', ['title', 'body', 'sub'].every((k) => Math.abs(m.boxes[k].x - a.boxes[k].x - 50) <= 1 && Math.abs(m.boxes[k].y - a.boxes[k].y + 30) <= 1), JSON.stringify([a.boxes.body, m.boxes.body]));
+    const veilA = await pxAt(a.png, 2, 2), veilM = await pxAt(m.png, 2, 2), veilM2 = await pxAt(m.png, W7 - 3, H7 - 3);
+    t('판에 붙은 어두운 막은 제자리다 (구석까지 그대로)', veilA[3] > 100 && veilM[3] === veilA[3] && veilM2[3] === veilA[3], JSON.stringify([veilA, veilM, veilM2]));
+    const h = await ov('pap', 'long', text, { _all: { s: 50 } }), d = await ov('pap', 'long', text, { _all: { s: 200 } });
+    const cx = (b) => b.x + b.w / 2, cy = (b) => b.y + b.h / 2;
+    t('크기 50% — 덩어리가 절반이 되고 가운데는 제자리', Math.abs(h.boxes._all.w / a.boxes._all.w - 0.5) < 0.06 && Math.abs(cx(h.boxes._all) - cx(a.boxes._all)) <= 3 && Math.abs(cy(h.boxes._all) - cy(a.boxes._all)) <= 3, JSON.stringify([a.boxes._all, h.boxes._all]));
+    t('크기 200% — 글자를 다시 그린다 (늘린 그림이 아니다: 글자 키가 두 배)', Math.abs(d.boxes.title.h / a.boxes.title.h - 2) < 0.15 && Math.abs(cy(d.boxes._all) - cy(a.boxes._all)) <= 4);
+    const same = await ov('pap', 'long', text, { _all: { s: 100, dx: 0, dy: 0 } });
+    t('아무것도 안 바꾼 _all 은 틀 그대로 (같은 그림)', same.png.equals(a.png));
+    /* 종이가 있는 틀 — 종이와 글이 같이 간다 */
+    const pt = { body: '포스트잇 메모' };
+    const p0 = await ov('pap', 'postit', pt), p1 = await ov('pap', 'postit', pt, { _all: { s: 50, dx: -200, dy: -300 } });
+    t('포스트잇 — 종이와 글이 한 덩어리로 줄고 옮겨진다', !!p0.boxes._all && Math.abs(p1.boxes._all.w / p0.boxes._all.w - 0.5) < 0.06 && Math.abs(cx(p1.boxes._all) - (cx(p0.boxes._all) - 100)) <= 4 && Math.abs(cy(p1.boxes._all) - (cy(p0.boxes._all) - 150)) <= 4
+      && p1.boxes.body.x > p1.boxes._all.x && p1.boxes.body.x + p1.boxes.body.w < p1.boxes._all.x + p1.boxes._all.w, JSON.stringify([p0.boxes._all, p1.boxes._all, p1.boxes.body]));
+    const bare = await PT7.renderBareFile({ brand: 'pap', template: 'news', W: 540, H: 675, text: { title: '제목', desc: '설명' }, style: { _all: { dy: -400 } } });
+    const bare0 = await PT7.renderBareFile({ brand: 'pap', template: 'news', W: 540, H: 675, text: { title: '제목', desc: '설명' } });
+    t('투명 PNG · 영상 덮개에도 먹는다', !bare.buffer.equals(bare0.buffer));
+    const all = PT7.listTemplates('pap').concat(PT7.listTemplates('pepperit'));
+    t('옮길 수 있는 틀: 분할 · 사진 창이 있는 틀 · 마지막 장만 빼고 전부', all.filter((x) => x.move).length >= 36 && all.filter((x) => !x.move).every((x) => x.key === 'grid' || x.key === 'end' || !!x.split), all.filter((x) => !x.move).map((x) => x.key).join(','));
+  }
+
+  console.log('  · 글상자의 모양 (_box) — 좁고 길게, 왼쪽에');
+  {
+    const base = await flat(W7, H7, '#8090a0'), tx = { body: '좁고 길게 만든 글상자를 왼쪽에 둡니다. 글은 상자 폭에 맞춰 다시 접힙니다.' };
+    const a = await ov('pepperit', 'box', tx, null, { base }), b = await ov('pepperit', 'box', tx, { _box: { bw: 380, bh: 900 } }, { base }), c = await ov('pepperit', 'box', tx, { _box: { bw: 380, bh: 900 }, _all: { dx: -290 } }, { base });
+    t('폭을 줄이고 높이를 키우면 상자가 좁고 길어진다', b.boxes._all.w < a.boxes._all.w * 0.6 && b.boxes._all.h > a.boxes._all.h * 2, JSON.stringify([a.boxes._all, b.boxes._all]));
+    t('글은 좁아진 상자 안에서 다시 접힌다', b.boxes.body.w <= 380 * W7 / 1080 && b.boxes.body.h > a.boxes.body.h * 1.5 && b.boxes.body.x >= b.boxes._all.x, JSON.stringify([a.boxes.body, b.boxes.body]));
+    t('전체 옮기기로 왼쪽에 둔다 — 옮겨 간 자리의 사진으로 유리를 만든다', Math.abs(c.boxes._all.x - (b.boxes._all.x - 145)) <= 3 && c.boxes._all.x < W7 * 0.15, JSON.stringify(c.boxes._all));
+    const def = PT7.listTemplates('pepperit').filter((x) => x.key === 'box')[0];
+    t('화면에 상자 크기의 범위를 내려 준다 (기본 876 · 262)', def.boxSize && def.boxSize.w[2] === PT7.BOX.w && def.boxSize.h[2] === PT7.BOX.h && def.boxSize.w[0] < 400 && def.boxSize.h[1] > 900);
+    t('안 건드리면 PSD 자리 그대로', (await ov('pepperit', 'box', tx, { _box: {} }, { base })).png.equals(a.png));
+  }
+
+  console.log('  · 사진 분할 (2 · 4 · 6)');
+  {
+    for (const [n, cnt] of [['2v', 2], ['2h', 2], ['4', 4], ['6', 6]]) {
+      const cs = PT7.gridCells(n, 'white', 1080, 1350), c0 = PT7.gridCells(n, 'none', 1080, 1350);
+      const area = c0.reduce((s, c) => s + c.w * c.h, 0);
+      t(n + ': 칸 ' + cnt + '개 — 줄이 없으면 판을 빈틈없이 덮고, 줄이 있으면 그만큼 띄운다', cs.length === cnt && c0.length === cnt && area === 1080 * 1350 && cs.every((c) => c.w > 0 && c.h > 0 && c.x + c.w <= 1080 && c.y + c.h <= 1350) && cs.reduce((s, c) => s + c.w * c.h, 0) < area, JSON.stringify(cs[cs.length - 1]));
+    }
+    const red = await flat(400, 500, '#c01020'), blue = await flat(300, 300, '#1030c0');
+    const g2 = await PT7.renderPage({ brand: 'pap', template: 'grid', raw: red, W: W7, H: H7, text: { n: '2h', gap: 'white' }, photos: { p2: blue } });
+    const L = await pxAt(g2, W7 * 0.25, H7 / 2), R7 = await pxAt(g2, W7 * 0.75, H7 / 2), M = await pxAt(g2, W7 / 2, H7 / 2);
+    t('좌우 2 — 왼쪽은 이 장의 사진, 오른쪽은 고른 사진, 사이에 흰 줄', L[0] > 150 && L[2] < 80 && R7[2] > 150 && R7[0] < 80 && M[0] > 240 && M[1] > 240 && M[2] > 240, JSON.stringify([L, M, R7]));
+    const g4 = await PT7.renderPage({ brand: 'pepperit', template: 'grid', raw: red, W: W7, H: H7, text: {}, photos: { p2: blue } });
+    const q1 = await pxAt(g4, W7 * 0.25, H7 * 0.25), q2 = await pxAt(g4, W7 * 0.75, H7 * 0.25), q3 = await pxAt(g4, W7 * 0.25, H7 * 0.75);
+    t('안 고르면 4분할 — 아직 사진이 없는 칸은 회색 (두 브랜드 같은 틀)', q1[0] > 150 && q2[2] > 150 && Math.abs(q3[0] - 0xcf) <= 3 && Math.abs(q3[1] - 0xcf) <= 3, JSON.stringify([q1, q2, q3]));
+    const g6 = await PT7.renderPage({ brand: 'pap', template: 'grid', raw: red, W: W7, H: H7, text: { n: '6', gap: 'black' }, photos: {} });
+    const mid = await pxAt(g6, W7 / 2, H7 * 0.5);
+    t('6분할 · 검은 줄', mid[0] < 12 && mid[1] < 12 && mid[2] < 12 && (await pxAt(g6, W7 * 0.75, H7 * 0.5))[0] > 190);
+    const def = PT7.listTemplates('pap').filter((x) => x.key === 'grid')[0];
+    t('칸 사진은 필요한 나누기에서만 보인다 (when)', def.rawPhoto === true && def.needsPhoto === true && !def.video && def.fields.filter((f) => f.type === 'photo').length === 5
+      && def.fields.filter((f) => f.key === 'p2')[0].when === undefined && def.fields.filter((f) => f.key === 'p3')[0].when.in.join() === '4,6' && def.fields.filter((f) => f.key === 'p6')[0].when.in.join() === '6');
+    const wide = await sharp({ create: { width: 800, height: 400, channels: 3, background: '#c01020' } }).composite([{ input: await flat(200, 400, '#10c020'), left: 0, top: 0 }]).png().toBuffer();
+    const o1 = await PT7.renderOverlay({ brand: 'pap', template: 'grid', W: W7, H: H7, text: { n: '2v' }, base: wide, photos: {}, adj: { imgScale: 100, offsetX: 0, offsetY: 0 } });
+    const o2 = await PT7.renderOverlay({ brand: 'pap', template: 'grid', W: W7, H: H7, text: { n: '2v' }, base: wide, photos: {}, adj: { imgScale: 100, offsetX: 100, offsetY: 0 } });
+    t('미리보기: 화면이 보낸 사진을 서버가 첫 칸에 앉힌다 — 확대 · 이동이 그 칸에서 먹는다', !o1.equals(o2) && (await sharp(o1).metadata()).width === W7);
+  }
+
+  console.log('  · 영상에도 글 틀');
+  {
+    const all = PT7.listTemplates('pap').concat(PT7.listTemplates('pepperit'));
+    const bad = all.filter((x) => x.video !== (!!x.photo && !x.needsPhoto && !x.split && x.key !== 'grid'));
+    t('사진 없이도 그려지는 틀은 전부 영상에 얹을 수 있다 (' + all.filter((x) => x.video).length + '개)', bad.length === 0 && all.filter((x) => x.video).length >= 28 && all.filter((x) => x.video && x.key === 'long').length === 1, bad.map((x) => x.key).join(','));
+    t('사진이 있어야 그려지는 틀(유리 상자 · 카드 · 분할)은 안 된다', ['card', 'fwType2', 'fwSplit', 'grid'].every((k) => !PT7.videoOk(PT7.getTemplate('pap', k))) && !PT7.videoOk(PT7.getTemplate('pepperit', 'box')) && !PT7.videoOk(PT7.getTemplate('pepperit', 'end')) && !PT7.videoOk(null));
+    t('굽기는 같은 잣대로 받는다', /if \(media === 'video' && tpl && !videoOk\(tpl\)\) \{/.test(RENDER));
+    const v = await PT7.renderBareFile({ brand: 'pap', template: 'long', W: 540, H: 960, text: { title: 'On video', body: '영상 위의 글' } });
+    const m = await sharp(v.buffer).metadata();
+    t('영상 덮개: 판형 그대로의 투명 PNG (긴 글)', m.width === 540 && m.height === 960 && m.hasAlpha === true);
+    const PV = R('api/admin/studio/page-preview.js');
+    t('영상 장의 미리보기는 로고도 덮개에 그려 준다 (화면이 영상 위에 따로 못 그린다)', /const withLogo = body\.withLogo === true && !!tpl\.logo;/.test(PV) && /\(tpl\.logo === 'overlay' \|\| p\.withLogo\) \? \(p\.logoRaw \|\| null\) : null/.test(R('api/_lib/pageTemplates.js')) && /withLogo: it\.kind === 'video'/.test(UI));
+  }
+
+  console.log('  · 한 줄 제목은 아랫줄에');
+  {
+    const bot = (b) => b.y + b.h;
+    const a1 = await ov('pap', 'archive', { ko: '한 줄 제목', en: 'One line', pos: 'center' }), a2 = await ov('pap', 'archive', { ko: '첫째 줄 제목\n둘째 줄 제목', en: 'One line', pos: 'center' });
+    t('아카이브: 한 줄 제목의 아래가 두 줄 제목의 아래와 같고, 영문은 제자리', Math.abs(bot(a1.boxes.ko) - bot(a2.boxes.ko)) <= 1.5 && a1.boxes.ko.h < a2.boxes.ko.h * 0.7 && Math.abs(a1.boxes.en.y - a2.boxes.en.y) < 0.01, JSON.stringify([a1.boxes, a2.boxes]));
+    const base = await flat(W7, H7, '#8090a0');
+    const c1 = await ov('pap', 'card', { ko: '한 줄 제목', en: 'English', tag: '#T' }, null, { base }), c2 = await ov('pap', 'card', { ko: '첫째 줄 제목\n둘째 줄 제목', en: 'English', tag: '#T' }, null, { base });
+    t('카드: 한 줄 제목이 부제 바로 위(아랫줄)에 온다', Math.abs(bot(c1.boxes.ko) - bot(c2.boxes.ko)) <= 1.5 && Math.abs(c1.boxes.en.y - c2.boxes.en.y) < 0.01);
+    for (const brand of ['pap', 'pepperit']) for (const aspect of ['4:5', '9:16']) {
+      const k = (tx) => BL7.resolveStudioOpts({ brand, aspect, textEnabled: true, text: { ko: tx } }).text.blocks[0];
+      const one = k('한 줄'), two = k('첫 줄\n둘째 줄');
+      t('표지 ' + brand + ' ' + aspect + ': 한 줄이면 둘째 줄 자리에', Math.abs(one.baseline - (two.baseline + two.lead)) < 0.01, JSON.stringify([one.baseline, two.baseline, two.lead]));
+    }
+  }
+
+  console.log('  · 화면');
+  t('사진 한 장씩 추가 — 고른 것은 두고 뒤에 붙인다(마지막 장 앞에) · 열 장까지', /id="fileAdd"/.test(UI) && /ap\.id = 'btnAddPhoto';/.test(UI) && /picked\.splice\(at \+ k, 0, it\);/.test(UI) && /if\(fixedPage\(picked\[i\]\)\)\{ at = i; break; \}/.test(UI) && /var room = 10 - picked\.length;/.test(UI));
+  t('추가는 새 장만 올린다 (먼저 올린 원본은 그대로 — path 를 지우지 않는다)', !/fileAdd[\s\S]{0,1600}picked = \[\]/.test(UI));
+  t('그림자를 켜면 진하기 · 퍼짐 · 좌우 · 위아래 막대', /if\(o\.sh === 'on'\)\{/.test(UI) && ['sty_shOp', 'sty_shBlur', 'sty_shX', 'sty_shY'].every((id) => UI.indexOf("'" + id + "'") >= 0) && /o\.shOp === undefined \? 60 : o\.shOp/.test(UI) && /o\.shY === undefined \? 6 : o\.shY/.test(UI));
+  t('기본값이 서버와 같다 (60 · 16 · 0 · 6)', TL7.SHADOW_DEF.op === 60 && TL7.SHADOW_DEF.blur === 16 && TL7.SHADOW_DEF.x === 0 && TL7.SHADOW_DEF.y === 6 && /o\.shBlur === undefined \? 16 : o\.shBlur/.test(UI) && /o\.shX === undefined \? 0 : o\.shX/.test(UI));
+  t('「전체 자리 · 크기」 — 옮길 수 있는 틀에 · 값은 _all', /if\(def\.move\) grpUI\(box, it, def\);/.test(UI) && ['all_s', 'all_dx', 'all_dy', 'all_reset'].every((id) => UI.indexOf("'" + id + "'") >= 0) && /set\('_all', 's', v === 100 \? '' : v\)/.test(UI));
+  t('상자 크기는 그 틀에서만 · 값은 _box', /if\(def\.boxSize\)\{/.test(UI) && /set\('_box', 'bw', v === bw0\[2\] \? '' : v\)/.test(UI) && /set\('_box', 'bh', v === bh0\[2\] \? '' : v\)/.test(UI));
+  t('「전체 손으로 옮기기」 — 끌면 이동, 두 손가락이면 크기 · 다른 옮기기와 같이 켜지지 않는다', /id="btnHandAll"/.test(UI) && /handAll = !handAll; if\(handAll\)\{ handOn = false; handText = false; \}/.test(UI) && /var ns = \(g\.n >= 2 && agest\.d > 0 && g\.d > 0\) \? Math\.max\(40, Math\.min\(300, Math\.round\(agest\.s \* g\.d \/ agest\.d\)\)\) : agest\.s;/.test(UI));
+  t('분할: 필요한 칸만 보이고(when), 사진은 앉히지 않고 확대 · 이동 값과 같이 보낸다', /if\(!fieldOn\(def, f, vals\)\) return;/.test(UI) && /if\(\(pageDef\(it\.tpl\) \|\| \{\}\)\.rawPhoto\)\{/.test(UI) && /adj: it\.adj, withLogo: it\.kind === 'video',/.test(UI));
+  t('고르는 칸의 기본값이 서버와 같다 (가운데 것)', /f\.options\[Math\.floor\(f\.options\.length \/ 2\)\]\.key/.test(UI) && /f\.options\[Math\.floor\(f\.options\.length \/ 2\)\]\.key/.test(R('api/_lib/pageTemplates.js')));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

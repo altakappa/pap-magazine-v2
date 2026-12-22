@@ -77,6 +77,7 @@ const TEMPLATES = {
     box: {
       /* needsPhoto: 유리 상자는 그 자리의 사진을 흐려서 만든다 — 미리보기도 사진이 있어야 그린다. */
       label: '아래 글상자', short: '글상자', photo: true, needsPhoto: true, logo: 'pep',
+      boxSize: { w: [240, 1000, 876], h: [120, 1200, 262] },
       fields: [{ key: 'body', label: '글 · 4줄까지', rows: 3, placeholder: '사진 아래 상자에 들어갈 글' }],
     },
     label: {
@@ -87,6 +88,63 @@ const TEMPLATES = {
     end: { label: '마지막 장', short: '끝', photo: false, once: true, fields: [] },
   },
 };
+
+/* ── 사진 분할 (2026-12-22) ───────────────────────────────────────────
+   도메니코: "이미지 한페이지에 2분할 4분할 6분할등 분할을 해서 넣을수있게해줘".
+   한 장을 칸으로 나눠 사진을 여러 장 넣는다. 첫 칸은 이 장의 사진(확대 · 이동이 그 칸 안에서 먹는다), 나머지는 칸마다 고른다.
+   우리 PSD 에 없는 새 틀이다 — 글도 로고도 없이 사진만 나눠 담는다. 두 브랜드가 같이 쓴다.
+   grid: 그리는 손이 gridLayers. rawPhoto: 미리보기 때 화면이 앉히지 않은 사진과 확대 · 이동 값을 보낸다(칸에 앉히는 것은 서버).
+   when: 그 칸이 필요한 나누기에서만 화면에 보인다. */
+const GRID_SPEC = {
+  label: '사진 분할 (2 · 4 · 6)', short: '분할', group: '분할', photo: true, needsPhoto: true, grid: true, rawPhoto: true,
+  fields: [
+    { key: 'n', label: '나누기', rows: 1, type: 'choice', options: [{ key: '2v', label: '위아래 2' }, { key: '2h', label: '좌우 2' }, { key: '4', label: '4분할' }, { key: '6', label: '6분할' }] },
+    { key: 'gap', label: '사이 줄', rows: 1, type: 'choice', options: [{ key: 'none', label: '없음' }, { key: 'white', label: '흰 줄' }, { key: 'black', label: '검은 줄' }] },
+    { key: 'p2', label: '둘째 칸 사진', rows: 1, type: 'photo' },
+    { key: 'p3', label: '셋째 칸 사진', rows: 1, type: 'photo', when: { key: 'n', in: ['4', '6'] } },
+    { key: 'p4', label: '넷째 칸 사진', rows: 1, type: 'photo', when: { key: 'n', in: ['4', '6'] } },
+    { key: 'p5', label: '다섯째 칸 사진', rows: 1, type: 'photo', when: { key: 'n', in: ['6'] } },
+    { key: 'p6', label: '여섯째 칸 사진', rows: 1, type: 'photo', when: { key: 'n', in: ['6'] } },
+  ],
+};
+const GRID = { cells: { '2v': [1, 2], '2h': [2, 1], '4': [2, 2], '6': [2, 3] }, gap: 10 };
+/* 고르는 칸의 값 — 안 골랐으면 가운데 것(화면이 눌려 있다고 보여 주는 것과 같다). */
+function choiceOf(spec, key, text) {
+  const f = spec.fields.find((x) => x.key === key), v = String((text && text[key]) || '');
+  return f.options.some((o) => o.key === v) ? v : f.options[Math.floor(f.options.length / 2)].key;
+}
+/** 분할의 칸들 — [{x, y, w, h}] (행 먼저). 줄 두께만큼 띄운다. */
+function gridCells(n, gap, W, H) {
+  const [cols, rows] = GRID.cells[n] || GRID.cells['4'], g = gap === 'none' ? 0 : Math.max(2, Math.round(GRID.gap * W / 1080));
+  const edge = (i, k, L) => Math.round(i * (L + g) / k), out = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = edge(c, cols, W), y = edge(r, rows, H);
+    out.push({ x, y, w: edge(c + 1, cols, W) - g - x, h: edge(r + 1, rows, H) - g - y });
+  }
+  return out;
+}
+async function gridLayers(raw, photos, W, H, text, adj) {
+  const n = choiceOf(GRID_SPEC, 'n', text), gap = choiceOf(GRID_SPEC, 'gap', text), out = [];
+  const cells = gridCells(n, gap, W, H);
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i], src = i === 0 ? raw : (photos && photos['p' + (i + 1)]);
+    let img;
+    if (src && src.length) {
+      img = i === 0 ? await sharp(await photoCanvas(src, c.w, c.h, adj)).flatten({ background: '#000000' }).png().toBuffer()
+        : await sharp(src, { failOn: 'none' }).rotate().resize(c.w, c.h, { fit: 'cover', position: 'centre' }).flatten({ background: '#000000' }).png().toBuffer();
+    } else img = await sharp({ create: { width: c.w, height: c.h, channels: 3, background: '#cfcfcf' } }).png().toBuffer();     // 아직 안 고른 칸
+    out.push({ input: img, left: c.x, top: c.y });
+  }
+  return { layers: out, bg: gap === 'white' ? '#ffffff' : '#000000' };
+}
+async function gridPage(raw, photos, W, H, text, adj) {
+  const g = await gridLayers(raw, photos, W, H, text, adj);
+  return sharp({ create: { width: W, height: H, channels: 3, background: g.bg } }).composite(g.layers).png().toBuffer();
+}
+
+/* 영상에도 얹을 수 있는 틀 — 사진 없이도 그려지는 것 전부(2026-12-22. 도메니코: "영상에 텍스트도 올릴수있게해줘. 표지는
+   만들수있는데 그외에 것들이안되네"). 사진을 흐려 만드는 상자 · 사진 색에 맞추는 상자 · 분할은 영상에서 그릴 수 없다. */
+function videoOk(tpl) { return !!tpl && !!tpl.photo && !tpl.needsPhoto && !tpl.split && !tpl.grid; }
 
 /* 레이아웃 폴더의 나머지 틀 — 값의 표로 적어 둔 것(pageSheets)을 같은 목록에 얹는다.
    sheet: 그리는 손이 pageSheets.layersSheet 라는 표시. group: 화면이 틀을 묶어 보여 주는 이름. */
@@ -101,6 +159,10 @@ for (const brand of Object.keys(PS.SHEETS)) {
       video: !!s.video, win: s.win || null };
   }
 }
+
+/* 사진 분할은 목록의 맨 뒤에 둔다(손으로 짠 틀 → 표로 옮긴 틀 → 분할). */
+TEMPLATES.pap.grid = GRID_SPEC;
+TEMPLATES.pepperit.grid = GRID_SPEC;
 
 function getTemplate(brand, key) {
   const b = TEMPLATES[String(brand || '').toLowerCase()];
@@ -132,7 +194,10 @@ function listTemplates(brand) {
     key: k, label: b[k].label, short: b[k].short, group: b[k].group || '', photo: b[k].photo, once: !!b[k].once, needsPhoto: !!b[k].needsPhoto,
     /* thumb: 썸네일로 쓰는 틀(화면의 첫 목록). aspect: 세로(9:16)로 잰 틀 — 고르면 판형도 같이 옮긴다. */
     thumb: !!b[k].thumb, aspect: b[k].aspect || '',
-    video: !!b[k].video, win: b[k].win ? { top: b[k].win.top, bottom: b[k].win.bottom } : null,
+    video: videoOk(b[k]), win: b[k].win ? { top: b[k].win.top, bottom: b[k].win.bottom } : null,
+    /* rawPhoto: 미리보기에 앉히지 않은 사진을 보낸다(분할). boxSize: 상자의 폭 · 높이를 바꿀 수 있는 틀 — [최소, 최대, 기본](1080 폭 기준).
+       move: 틀 전체를 옮기고 키울 수 있다(판에 붙은 막 · 띠는 제자리). */
+    rawPhoto: !!b[k].rawPhoto, boxSize: b[k].boxSize || null, move: !!b[k].photo && !b[k].split && !b[k].grid || (!b[k].photo && !!b[k].sheet),
     /* split: 사진이 창 안에 드는 틀(분할 배치) — 화면이 미리보기 사진을 창 크기로 앉혀 보내도록 창의 치수를 내려 준다. */
     split: b[k].split ? { gutter: b[k].split.gutter, top: b[k].split.top, bottom: b[k].split.bottom, half: b[k].split.half } : null,
     /* 로고를 서버가 덮개에 그려 주는 틀 — 화면은 로고 켬/끔과 로고 색을 미리보기 요청에 실어 보낸다. */
@@ -142,7 +207,7 @@ function listTemplates(brand) {
       /* 아래 가운데 — 표지와 같은 로고 자리(폭 15% · 아래 1% · 농도 85%). */
       : (b[k].logo === 'pap' ? { bottomCenter: true, widthPct: ARCHIVE.logoPct, padPct: ARCHIVE.logoPad, alpha: ARCHIVE.logoAlpha } : null),
     /* style: 이 칸은 꾸밀 수 있다(크기 · 색 · 정렬 · 글꼴 · 강조 · 옮김 · 그림자) — 화면이 칸 아래에 '꾸미기' 를 단다. */
-    fields: b[k].fields.map((f) => ({ ...f, options: f.options ? f.options.map((o) => ({ ...o })) : undefined, style: sk.indexOf(f.key) >= 0 || undefined })),
+    fields: b[k].fields.map((f) => ({ ...f, options: f.options ? f.options.map((o) => ({ ...o })) : undefined, when: f.when ? { key: f.when.key, in: f.when.in.slice() } : undefined, style: sk.indexOf(f.key) >= 0 || undefined })),
   }; });
 }
 
@@ -190,7 +255,7 @@ function solid(W, H, rgb, alpha) {
    글상자 폭 866. 본문 마지막 줄에서 영문 첫 줄까지 112 (빈 줄 54 + 영문 행간 58). */
 const LONG = { x: 99, titleX: 100.4, maxW: 866, titleBase: 127.4, bodyBase: 318.6, gap: 109, bottom: 110 };
 async function layersLong(W, H, text, opt) {
-  const u = W / 1080, out = [solid(W, H, [0, 0, 0], 0.6)], blocks = [];
+  const u = W / 1080, out = [{ ...solid(W, H, [0, 0, 0], 0.6), fixed: true }], blocks = [];
   const title = clean(text.title, 200), body = clean(text.body, 1200), sub = clean(text.sub, 1200);
   if (title.trim()) {
     blocks.push(blk(u, { key: 'title', font: 'interItalic', fallback: 'pretendardMedium', text: title, x: LONG.titleX * u, maxW: LONG.maxW * u,
@@ -247,7 +312,7 @@ async function layersShort(W, H, text, opt) {
   }
   const { data, info } = await sharp(col, { raw: { width: 1, height: band, channels: 4 } })
     .resize(W, band, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
-  out.push({ input: data, raw: { width: info.width, height: info.height, channels: info.channels }, left: 0, top });
+  out.push({ input: data, raw: { width: info.width, height: info.height, channels: info.channels }, left: 0, top, fixed: true });
 
   const quote = clean(text.quote, 300);
   if (quote.trim()) {
@@ -311,7 +376,7 @@ async function layersArchive(W, H, text, logoRaw, opt) {
   const dy = pos === 'top' ? ARCHIVE.shift.top * u
     : (pos === 'bottom' ? (H - 1350 * u) + ARCHIVE.shift.bottom * u : (H - 1350 * u) / 2);
   const band = await bandLayer(W, H, ARCHIVE.bandMid * u + dy, ARCHIVE.bandH, ARCHIVE.bandAlpha, ARCHIVE.ramp);
-  if (band) out.push(band);
+  if (band) { band.fixed = true; out.push(band); }
 
   const ko = clean(text.ko, 200), en = clean(text.en, 200).replace(/\n+/g, ' '), terms = parseTerms(text.hi);
   const blocks = [];
@@ -322,14 +387,17 @@ async function layersArchive(W, H, text, logoRaw, opt) {
     b.highlight = terms; b.highlightColor = ARCHIVE.red;
     b.box = { up: ARCHIVE.koBox.up * u, down: ARCHIVE.koBox.down * u, padX: ARCHIVE.koBox.padX * u };
     n = lineCount(b);
+    /* 한 줄이면 두 줄 자리의 **아랫줄**에 쓴다(2026-12-22. 도메니코: "제목 두줄이 맥시멈인데 한줄로 썼을 경우에는 두줄중 위가
+       아닌 아래에 쓰여져야해"). 영문은 제자리에 둔다 — 종전에는 국문이 윗줄에 남고 영문이 한 줄 올라왔다. */
+    if (n === 1) b.baseline += b.lead;
     blocks.push(b);
   }
   if (en.trim()) {
-    /* 영문은 국문 마지막 줄 바로 아래 — 국문이 한 줄이면 한 줄만큼 올라온다(뭉치가 벌어지지 않게). */
+    /* 영문은 국문 마지막 줄 바로 아래 — 국문이 한 줄이어도 아랫줄에 쓰니 자리는 늘 같다. */
     const b = blk(u, { key: 'en', font: 'interRegular', fallback: 'pretendardMedium', text: en, x: ARCHIVE.enCx * u, align: 'center', maxW: 940 * u,
       /* 자간: PSD 는 -30 인데 0 으로 쓴다. 폴더에 있는 Inter 는 28pt 용(글자 사이가 좁게 깎인 것)뿐이라
          -30 을 더 주면 폭이 456 이 된다(템플릿 480). 0 일 때 480 에 맞는다. */
-      maxLines: 1, px: ARCHIVE.enPx, lead: 50, trackEm: 0, scaleY: ARCHIVE.enScaleY, baseline: (ARCHIVE.enBase - (2 - Math.max(1, n)) * ARCHIVE.koLead) * u + dy, color: '#ffffff', caps: true }, opt);
+      maxLines: 1, px: ARCHIVE.enPx, lead: 50, trackEm: 0, scaleY: ARCHIVE.enScaleY, baseline: ARCHIVE.enBase * u + dy, color: '#ffffff', caps: true }, opt);
     b.highlight = terms; b.highlightColor = ARCHIVE.red;
     b.box = { up: ARCHIVE.enBox.up * u, down: ARCHIVE.enBox.down * u, padX: ARCHIVE.enBox.padX * u };
     blocks.push(b);
@@ -343,7 +411,7 @@ async function layersArchive(W, H, text, logoRaw, opt) {
     const { data, info } = await sharp(logoRaw).resize(lw, lh, { fit: 'fill' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     for (let i = 3; i < data.length; i += 4) data[i] = Math.round(data[i] * ARCHIVE.logoAlpha / 100);
     out.push({ input: data, raw: { width: info.width, height: info.height, channels: info.channels },
-      left: Math.round((W - lw) / 2), top: Math.round(H - lh - H * ARCHIVE.logoPad / 100) });
+      left: Math.round((W - lw) / 2), top: Math.round(H - lh - H * ARCHIVE.logoPad / 100), fixed: true });
   }
   return out;
 }
@@ -374,9 +442,10 @@ function cardAsset(name) {
 /* 글자 한 덩이 + 아래로 떨어지는 그림자. 그림자는 글자 모양을 흐려 dy 만큼 내려 깐 검정이다. */
 async function textWithDrop(W, H, block, sh, u) {
   /* 이 틀은 그림자를 직접 깐다 — 칸의 그림자 표시(sh)는 여기서 읽고, 글자 겹에는 넘기지 않는다(두 번 깔리지 않게). */
-  const png = await TL.textLayerPng({ W, H, blocks: [block.sh ? { ...block, sh: undefined } : block] });
+  const png = await TL.textLayerPng({ W, H, blocks: [(block.sh && !block.shadow) ? { ...block, sh: undefined } : block] });
   if (!png) return [];
-  if (block.sh === 'off') return [{ input: png, left: 0, top: 0 }];
+  /* 끈 칸은 그림자 없이. 제 그림자를 따로 켠 칸(block.shadow)은 글자 겹이 이미 깔았다. */
+  if (block.sh === 'off' || block.shadow) return [{ input: png, left: 0, top: 0 }];
   const a = await sharp(png).ensureAlpha().extractChannel(3).blur(Math.max(0.3, sh.sigma * u)).raw().toBuffer();
   const dy = Math.round(sh.dy * u), rgba = Buffer.alloc(W * H * 4);
   for (let y = dy; y < H; y++) {
@@ -405,14 +474,15 @@ async function layersCard(base, W, H, text, logoRaw, opt) {
   out.push({ input: rim, raw: { width: bw, height: bh, channels: 4 }, left: bx, top: by });
 
   const ko = clean(text.ko, 200), en = clean(text.en, 300), tag = clean(text.tag, 120).replace(/\n+/g, ' ');
-  if (ko.trim()) {
-    (await textWithDrop(W, H, blk(u, { key: 'ko', font: 'pretendardBold', text: ko, x: CARD.x * u, maxW: CARD.maxW * u,
-      maxLines: 2, px: 60, lead: 66, trackEm: 0, baseline: yb(CARD.koBase), color: '#ffffff' }, opt), CARD.koShadow, u)).forEach((l) => out.push(l));
-  }
-  if (en.trim()) {
-    (await textWithDrop(W, H, blk(u, { key: 'en', font: 'interItalic', fallback: 'pretendardMedium', text: en, x: CARD.x * u, maxW: CARD.maxW * u,
-      maxLines: 2, px: 30, lead: 36, trackEm: -40, baseline: yb(CARD.enBase), color: '#ffffff' }, opt), CARD.enShadow, u)).forEach((l) => out.push(l));
-  }
+  /* 제목은 두 줄까지 — 한 줄이면 **아랫줄**에 쓴다(2026-12-22. 도메니코: "제목 두줄이 맥시멈인데 한줄로 썼을 경우에는 두줄중 위가
+     아닌 아래에 쓰여져야해"). 종전에는 윗줄에 남아 부제와의 사이가 한 줄만큼 벌어졌다. 부제는 PSB 에서 잰 제자리에 둔다. */
+  const bKo = ko.trim() ? blk(u, { key: 'ko', font: 'pretendardBold', text: ko, x: CARD.x * u, maxW: CARD.maxW * u,
+    maxLines: 2, px: 60, lead: 66, trackEm: 0, baseline: yb(CARD.koBase), color: '#ffffff' }, opt) : null;
+  const bEn = en.trim() ? blk(u, { key: 'en', font: 'interItalic', fallback: 'pretendardMedium', text: en, x: CARD.x * u, maxW: CARD.maxW * u,
+    maxLines: 2, px: 30, lead: 36, trackEm: -40, baseline: yb(CARD.enBase), color: '#ffffff' }, opt) : null;
+  if (bKo && lineCount(bKo) === 1) bKo.baseline += bKo.lead;
+  if (bKo) (await textWithDrop(W, H, bKo, CARD.koShadow, u)).forEach((l) => out.push(l));
+  if (bEn) (await textWithDrop(W, H, bEn, CARD.enShadow, u)).forEach((l) => out.push(l));
   if (tag.trim()) {
     (await textWithDrop(W, H, blk(u, { key: 'tag', font: 'pretendardMedium', text: tag, x: CARD.x * u, maxW: CARD.tagMaxW * u,
       /* 자간: PSD 는 -20 인데 -6 으로 쓴다 — 대문자 간격 보정(짧은 글 틀과 같은 이유). -20 이면 폭이 500, 템플릿은 512. */
@@ -451,8 +521,12 @@ const BOX = { x: 103, w: 876, h: 262, bottom: 122, r: 28, blur: 10, line: 3, lin
 let _veil = null;
 async function layersBox(base, W, H, text, logoRaw, opt) {
   const u = W / 1080, out = [];
-  const bw = Math.round(BOX.w * u), bh = Math.round(BOX.h * u);
-  const bx = Math.round(BOX.x * u), by = Math.round(H - BOX.bottom * u - BOX.h * u), r = BOX.r * u;
+  /* 상자의 폭 · 높이를 바꿀 수 있다(2026-12-22. 도메니코: "텍스트 박스도 아래에만 되니 좁고 길게 만들어서 왼쪽에 배치한다던지").
+     크기는 꾸미기의 '_box' 칸(bw · bh — 1080 폭 기준)이 정하고, 자리는 '틀 전체 옮기기' 가 옮긴다. 안 건드리면 PSD 값 그대로다. */
+  const bs = (opt && opt.sty && opt.sty._box) || null;
+  const BW = (bs && bs.bw) ? bs.bw : BOX.w, BH = (bs && bs.bh) ? Math.min(bs.bh, Math.max(120, H / u - BOX.bottom - 40)) : BOX.h;
+  const bw = Math.round(BW * u), bh = Math.round(BH * u);
+  const bx = (bs && bs.bw) ? Math.round((W - bw) / 2) : Math.round(BOX.x * u), by = Math.round(H - BOX.bottom * u - BH * u), r = BOX.r * u;
 
   /* ① 그림자 — 1/4 크기에서 흐려서 늘린다 */
   {
@@ -498,15 +572,15 @@ async function layersBox(base, W, H, text, logoRaw, opt) {
 
   const body = clean(text.body, 400);
   if (body.trim()) {
-    const b = blk(u, { key: 'body', font: 'notoRegular', text: body, x: W / 2, align: 'center', maxW: BOX.textMaxW * u,
-      maxLines: 4, px: 30, lead: 40, trackEm: 0, baseline: 0, color: '#1a1a1a' }, opt);
+    const b = blk(u, { key: 'body', font: 'notoRegular', text: body, x: bs ? bx + bw / 2 : W / 2, align: 'center', maxW: bs ? Math.max(60, BW - 40) * u : BOX.textMaxW * u,
+      maxLines: bs ? Math.max(1, Math.floor((BH - 80) / 40)) : 4, px: 30, lead: 40, trackEm: 0, baseline: 0, color: '#1a1a1a' }, opt);
     const n = lineCount(b);
     b.baseline = by + bh / 2 + BOX.midBase * (b.px / 30) - ((n - 1) / 2) * b.lead;
     const png = await TL.textLayerPng({ W, H, blocks: [b] });
     if (png) out.push({ input: png, left: 0, top: 0 });
   }
   const logo = await pepLogoLayer(logoRaw, W);
-  if (logo) out.push(logo);
+  if (logo) { logo.fixed = true; out.push(logo); }
   return out;
 }
 
@@ -534,7 +608,7 @@ async function layersLabel(W, H, text, logoRaw, opt) {
     if (png) out.push({ input: png, left: 0, top: 0 });
   }
   const logo = await pepLogoLayer(logoRaw, W);
-  if (logo) out.push(logo);
+  if (logo) { logo.fixed = true; out.push(logo); }
   return out;
 }
 
@@ -559,8 +633,79 @@ function endPage(W, H) {
 /* 사진 없이 들어가는 표 틀(글 카드 · 포스트잇) — 바탕색 위에 겹을 얹은 불투명 장. 미리보기도 같은 그림을 쓴다. */
 async function sheetPage(brand, template, W, H, text, opt) {
   const spec = PS.getSheet(String(brand).toLowerCase(), template);
-  const layers = await PS.layersSheet(spec, null, W, H, text, null, opt);
+  const layers = await buildMoved(String(brand).toLowerCase(), template, null, W, H, text, null, null, opt);
   return sharp({ create: { width: W, height: H, channels: 3, background: PS.sheetBg(spec, text) || '#000000' } }).composite(layers).png().toBuffer();
+}
+
+/* ── 틀 전체 옮기기 · 크기 (2026-12-22) ───────────────────────────────
+   도메니코: "캐러셀 이미지 위에 얹는 엽서 메모장 같은것들이나 글자쓰는 것들 등 모든 것에 대한 위치를 자유자재로 옮기고
+   크기도 자유자재로". 꾸미기의 '_all' 칸(dx · dy · s)이 사진 위에 얹는 것 전부(종이 · 상자 · 글)를 한 덩어리로 옮기고 키운다.
+   판에 붙어 있는 겹(어두운 막 · 띠 · 로고 — fixed)은 제자리에 둔다.
+   키울 때는 그림을 늘리지 않는다 — 판을 s 배 크기로 다시 그려서(글자가 또렷하다) 제 자리에 오려 붙인다.
+   크기는 덩어리의 가운데를 붙잡고 바뀐다(아래쪽 상자를 줄여도 가운데로 끌려오지 않는다).
+   사진을 흐려 만드는 상자(유리)는 옮겨 간 자리의 사진을 흐려야 한다 — 그 자리의 사진을 오려서 넘긴다. */
+const plainLayer = (l) => { const o = { ...l }; delete o.fixed; return o; };
+async function regionOf(base, W, H, ox, oy, W2, H2) {
+  const x0 = Math.max(0, ox), y0 = Math.max(0, oy), x1 = Math.min(W, ox + W2), y1 = Math.min(H, oy + H2);
+  const bg = sharp({ create: { width: W2, height: H2, channels: 3, background: '#000000' } });
+  if (x1 <= x0 || y1 <= y0) return bg.png().toBuffer();
+  const part = await sharp(base).extract({ left: x0, top: y0, width: x1 - x0, height: y1 - y0 }).png().toBuffer();
+  return bg.composite([{ input: part, left: x0 - ox, top: y0 - oy }]).png().toBuffer();
+}
+/* 그림에서 투명하지 않은 곳이 차지한 네모. 없으면 null. */
+async function bboxOf(png) {
+  const { data, info } = await sharp(png).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+  let x0 = info.width, y0 = info.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < info.height; y++) { const row = y * info.width; for (let x = 0; x < info.width; x++) if (data[row + x] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+async function buildMoved(brand, template, base, W, H, text, logoRaw, photos, opt) {
+  const g = opt && opt.sty && opt.sty._all, tpl = getTemplate(brand, template);
+  const s = (g && g.s) ? g.s / 100 : 1, u = W / 1080, gx = g ? (g.dx || 0) * u : 0, gy = g ? (g.dy || 0) * u : 0;
+  if (!g || (s === 1 && !gx && !gy) || !tpl || tpl.split || tpl.grid) {
+    const ls = await buildLayers(brand, template, base, W, H, text, logoRaw, photos, opt);
+    /* 미리보기(boxes 를 받아 가는 쪽)에는 덩어리가 차지한 자리도 적어 준다 — 화면이 '전체 옮기기' 때 어디가 움직이는지 그린다. */
+    if (opt && opt.boxes && tpl && !tpl.split && !tpl.grid) {
+      const mv = ls.filter((l) => !l.fixed).map(plainLayer);
+      if (mv.length) {
+        const bb0 = await bboxOf(await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(mv).png().toBuffer());
+        if (bb0) opt.boxes._all = bb0;
+      }
+    }
+    return ls.map(plainLayer);
+  }
+  const sty = { ...opt.sty }; delete sty._all;
+  const grey = (w, h) => sharp({ create: { width: w, height: h, channels: 3, background: '#808080' } }).png().toBuffer();
+  /* 판에 붙은 겹이 있는 틀만 제 크기로 한 번 더 그린다 — 있는지는 작은 판(폭 270)으로 먼저 본다(큰 판을 두 번 그리면 느리다). */
+  const sw = Math.min(W, 270), shh = Math.max(8, Math.round(H * sw / W));
+  const anyFixed = (await buildLayers(brand, template, base ? await grey(sw, shh) : null, sw, shh, text, logoRaw, photos, { sty, boxes: null })).some((l) => l.fixed);
+  const fixed = anyFixed ? (await buildLayers(brand, template, base, W, H, text, logoRaw, photos, { sty, boxes: null })).filter((l) => l.fixed).map(plainLayer) : [];
+  const W2 = Math.max(8, Math.round(W * s)), H2 = Math.max(8, Math.round(H * s));
+  const clear = () => sharp({ create: { width: W2, height: H2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
+  const paintM = async (base2, boxes) => clear().composite((await buildLayers(brand, template, base2, W2, H2, text, logoRaw, photos, { sty, boxes })).filter((l) => !l.fixed).map(plainLayer)).png().toBuffer();
+  /* 덩어리가 차지한 자리(s 배 판 위) → 가운데를 붙잡는 옮김값. 사진이 필요한 틀은 먼저 회색 판으로 자리만 잰다. */
+  const b2 = {};
+  let M, bb;
+  if (base) {
+    /* 자리만 재는 것이라 작은 판(폭 540 안팎)으로 그려 잰 뒤 늘린다. */
+    if (s !== 1) {
+      const q = Math.max(1, W2 / 540), pw = Math.max(8, Math.round(W2 / q)), ph = Math.max(8, Math.round(H2 / q));
+      const ls = (await buildLayers(brand, template, await grey(pw, ph), pw, ph, text, logoRaw, photos, { sty, boxes: null })).filter((l) => !l.fixed).map(plainLayer);
+      const pb = ls.length ? await bboxOf(await sharp({ create: { width: pw, height: ph, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(ls).png().toBuffer()) : null;
+      bb = pb ? { x: pb.x * W2 / pw, y: pb.y * H2 / ph, w: pb.w * W2 / pw, h: pb.h * H2 / ph } : null;
+    }
+  } else { M = await paintM(null, b2); bb = await bboxOf(M); }
+  const cx = bb ? bb.x + bb.w / 2 : W2 / 2, cy = bb ? bb.y + bb.h / 2 : H2 / 2;
+  const ox = Math.round(cx / s - cx + gx), oy = Math.round(cy / s - cy + gy);
+  if (base) { M = await paintM(await regionOf(base, W, H, ox, oy, W2, H2), b2); bb = await bboxOf(M); }
+  if (opt.boxes) {
+    Object.keys(b2).forEach((k) => { opt.boxes[k] = { x: b2[k].x + ox, y: b2[k].y + oy, w: b2[k].w, h: b2[k].h }; });
+    if (bb) opt.boxes._all = { x: bb.x + ox, y: bb.y + oy, w: bb.w, h: bb.h };
+  }
+  const x0 = Math.max(0, ox), y0 = Math.max(0, oy), x1 = Math.min(W, ox + W2), y1 = Math.min(H, oy + H2);
+  if (x1 <= x0 || y1 <= y0) return fixed;
+  const part = await sharp(M).extract({ left: x0 - ox, top: y0 - oy, width: x1 - x0, height: y1 - y0 }).png().toBuffer();
+  return fixed.concat([{ input: part, left: x0, top: y0 }]);
 }
 
 /* 글 꾸미기 — 요청의 style(칸 이름 → 덮어쓰기)을 걸러 그리기 쪽에 넘길 꼴로. boxes 가 있으면 칸이 차지한 자리를 거기 적는다. */
@@ -582,16 +727,17 @@ async function renderPage(p) {
   const W = Math.round(p.W), H = Math.round(p.H), text = (p.text && typeof p.text === 'object') ? p.text : {};
   if (!tpl.photo) return tpl.sheet ? sheetPage(p.brand, p.template, W, H, text, styleOpt(p)) : endPage(W, H).png().toBuffer();
   if (!p.raw || !p.raw.length) throw new Error('이 틀은 사진이 필요합니다');
+  if (tpl.grid) return gridPage(p.raw, p.photos, W, H, text, p.adj);
 
   if (tpl.split) {
     /* 분할 배치 — 사진은 판 전체가 아니라 위 창에 앉힌다(확대 · 이동이 창 안에서 먹는다). 판은 틀이 다 덮는다. */
     const fr = PS.splitFrames(tpl.split, W, H).top;
     const inFrame = await photoCanvas(p.raw, fr.w, fr.h, p.adj);
-    const ls = await buildLayers(String(p.brand).toLowerCase(), p.template, inFrame, W, H, text, p.logoRaw, p.photos, styleOpt(p));
+    const ls = await buildMoved(String(p.brand).toLowerCase(), p.template, inFrame, W, H, text, p.logoRaw, p.photos, styleOpt(p));
     return sharp({ create: { width: W, height: H, channels: 3, background: '#000000' } }).composite(ls).png().toBuffer();
   }
   const base = await photoCanvas(p.raw, W, H, p.adj);
-  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, p.logoRaw, p.photos, styleOpt(p));
+  const layers = await buildMoved(String(p.brand).toLowerCase(), p.template, base, W, H, text, p.logoRaw, p.photos, styleOpt(p));
   return sharp(base).flatten({ background: '#000000' }).composite(layers).png().toBuffer();
 }
 
@@ -617,6 +763,8 @@ async function renderOverlay(p) {
   if (!tpl) throw new Error('알 수 없는 틀: ' + p.brand + '/' + p.template);
   const W = Math.round(p.W), H = Math.round(p.H), text = (p.text && typeof p.text === 'object') ? p.text : {};
   if (!tpl.photo) return tpl.sheet ? sheetPage(p.brand, p.template, W, H, text, styleOpt(p)) : endPage(W, H).png().toBuffer();
+  /* 분할 — 화면이 보낸(앉히지 않은) 사진을 칸에 앉혀 판 전체를 그려 준다. 사진이 아직 없으면 회색 칸. */
+  if (tpl.grid) return gridPage((p.base && p.base.length) ? p.base : null, p.photos, W, H, text, p.adj);
   let base = null;
   if (tpl.needsPhoto) {
     /* 분할 배치의 base 는 창 크기 사진이다 — 판 크기로 늘리지 않고 그대로 넘긴다(틀이 창에 채워 넣는다). */
@@ -626,7 +774,8 @@ async function renderOverlay(p) {
       : await sharp({ create: { width: W, height: H, channels: 3, background: '#808080' } }).png().toBuffer();
   }
   /* 로고는 보통 화면이 그린다. 로고가 틀의 일부인 것(카드)만 여기서 같이 그린다. */
-  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, base, W, H, text, tpl.logo === 'overlay' ? (p.logoRaw || null) : null, p.photos, styleOpt(p));
+  /* withLogo: 영상 장의 미리보기 — 영상 위에는 화면이 로고를 따로 그리지 못하니 덮개에 같이 그려 준다(굽는 그림과 같게). */
+  const layers = await buildMoved(String(p.brand).toLowerCase(), p.template, base, W, H, text, (tpl.logo === 'overlay' || p.withLogo) ? (p.logoRaw || null) : null, p.photos, styleOpt(p));
   return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer();
 }
 
@@ -641,10 +790,10 @@ async function renderBareFile(p) {
   if (!tpl) throw new Error('알 수 없는 틀: ' + p.brand + '/' + p.template);
   if (!tpl.photo || tpl.needsPhoto) throw new Error('이 틀은 사진 없이 만들 수 없습니다: ' + p.template);
   const W = Math.round(p.W), H = Math.round(p.H), text = (p.text && typeof p.text === 'object') ? p.text : {};
-  const layers = await buildLayers(String(p.brand).toLowerCase(), p.template, null, W, H, text, p.logoRaw || null, {}, styleOpt(p));
+  const layers = await buildMoved(String(p.brand).toLowerCase(), p.template, null, W, H, text, p.logoRaw || null, {}, styleOpt(p));
   const buffer = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite(layers).png({ compressionLevel: 9 }).toBuffer();
   return { buffer, ext: 'png', mime: 'image/png' };
 }
 
-module.exports = { TEMPLATES, getTemplate, listTemplates, styleKeys, renderPage, renderPageFile, renderOverlay, renderBareFile, LONG, SHORT, ARCHIVE, CARD, BOX, LABEL, PEP_LOGO };
+module.exports = { TEMPLATES, getTemplate, listTemplates, styleKeys, videoOk, gridCells, GRID, renderPage, renderPageFile, renderOverlay, renderBareFile, LONG, SHORT, ARCHIVE, CARD, BOX, LABEL, PEP_LOGO };

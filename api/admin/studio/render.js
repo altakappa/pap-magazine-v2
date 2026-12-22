@@ -23,7 +23,7 @@ const { supabaseAdmin } = require('../../_lib/supabase');
 const { requireAdmin } = require('../../_lib/auth');
 const { handleCors } = require('../../_lib/cors');
 const { resolveStudioOpts, clampAdj } = require('../../_lib/brandLayout');
-const { getTemplate, renderPageFile, renderBareFile } = require('../../_lib/pageTemplates');
+const { getTemplate, renderPageFile, renderBareFile, videoOk } = require('../../_lib/pageTemplates');
 const { getRawLogo, instaCompositeFile, logoOverlayPng } = require('../../_lib/instaComposite');
 
 const SRC_BUCKET = 'pap-temp';
@@ -103,9 +103,9 @@ module.exports = async function handler(req, res) {
     if (key !== 'cover' && key !== 'photo' && !tpl) {
       return res.status(400).json({ message: (i + 1) + '번째 장의 틀을 알 수 없습니다', code: 'bad_template', index: i + 1 });
     }
-    /* 영상은 표지(제목 있음)와 '영상만'(제목 없음), 그리고 영상에도 얹는 틀(video — 바이럴: 위아래 검은 띠)만 된다.
-       그 밖의 속지 틀은 사진 위에 얹는 것이다. */
-    if (media === 'video' && tpl && !tpl.video) {
+    /* 영상에는 표지(제목 있음) · '영상만'(제목 없음)과, 사진 없이도 그려지는 틀 전부를 얹을 수 있다(2026-12-22. 도메니코:
+       "영상에 텍스트도 올릴수있게해줘"). 사진을 흐려 만드는 상자 · 분할처럼 사진이 있어야 그려지는 틀만 안 된다. */
+    if (media === 'video' && tpl && !videoOk(tpl)) {
       return res.status(400).json({ message: '영상에는 속지 틀을 쓸 수 없습니다', code: 'bad_template', index: i + 1 });
     }
     /* 사진 없이(bare) — 사진만 뺀 전부를 투명 PNG 로 굽는다(2026-12-10. 도메니코: "섬네일 사진없이 글자만 써서 png로").

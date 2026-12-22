@@ -171,6 +171,8 @@ a.btn{text-decoration:none;box-sizing:border-box}
    미리보기가 화면의 절반을 넘게 차지한다. */
 .stage.hand{outline:2px solid #f2f2f4;outline-offset:2px}
 .stage.hand canvas{touch-action:none;cursor:grab}
+#segHand{flex-wrap:wrap}
+#segHand button{flex:1 1 30%;font-size:13px;padding:0 4px}
 /* 썸네일 틀 고르기 (2026-12-10) — 견본 그림 석 줄. */
 .tgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tgrid button{padding:0;border:1px solid #2a2a30;border-radius:12px;overflow:hidden;background:#15151a;color:#c9c9d1;
@@ -325,6 +327,8 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
       <input type="file" id="file" accept="image/*,video/mp4,video/quicktime" multiple hidden>
       <input type="file" id="fileCover" accept="image/*" hidden>
       <input type="file" id="fileExtra" accept="image/*" hidden>
+      <!-- 한 장씩 더 넣기(2026-12-22) — 고른 것은 두고 뒤에 붙인다. -->
+      <input type="file" id="fileAdd" accept="image/*,video/mp4,video/quicktime" multiple hidden>
     </div>
     <div class="thumbs hide" id="thumbs"></div>
     <div class="hide" id="reelMakeBox" style="margin-top:12px">
@@ -348,6 +352,8 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
       <button type="button" id="btnHand" aria-pressed="false">사진 손으로 옮기기</button>
       <!-- 글 꾸미기(2026-12-14) — 미리보기에서 글을 잡아 끌어 옮긴다. -->
       <button type="button" id="btnHandText" aria-pressed="false">글 손으로 옮기기</button>
+      <!-- 틀 전체(종이 · 상자 · 글)를 한 덩어리로 옮기고 키운다(2026-12-22). -->
+      <button type="button" id="btnHandAll" aria-pressed="false">전체 손으로 옮기기</button>
     </div>
   </section>
 
@@ -454,6 +460,7 @@ var handOn = false, ptrs = {}, gest = null;     // 손으로 옮기기
    값: s 크기% · al 정렬 · col 색 · sh 그림자(on/off) · font 글꼴 · em 강조할 말 · emCol 강조 색 · emB 굵게 · dx dy 옮김(1080 폭 기준 px). */
 var textSty = {}, textBoxes = {};               // 표지 제목의 꾸미기 · 미리보기에서 칸이 차지한 자리
 var styOpen = '';                               // 펼쳐 둔 조절판 — 'p:칸' (속지) · 'c:칸' (표지)
+var handAll = false, agest = null, amove = null;      // 전체 손으로 옮기기 · 끄는 기준 · 끄는 동안의 옮김(미리보기 px · 배율)
 var handText = false, tdrag = null, tghost = null;   // 글 손으로 옮기기 · 끄는 중 · 놓은 뒤 새 그림이 올 때까지의 자리 표시
 /* 글꼴 — 서버 textLayer.FONT_OPTS 와 같은 이름(하네스가 둘이 같은지 본다). 전부 우리가 싣고 있는 글꼴이다. */
 var STY_FONTS = [['pXLight','프리텐다드 아주 가늘게'],['pRegular','프리텐다드 보통'],['pMedium','프리텐다드 중간'],['pSemi','프리텐다드 조금 굵게'],
@@ -514,7 +521,15 @@ function pageDef(key){
 }
 function cur(){ return picked[active] || null; }
 /* 둘째 사진(분할 배치의 아래 사진) — 틀의 칸 표에 type: 'photo' 로 적힌 칸. 장마다 · 틀마다 따로 든다. */
-function photoFields(it){ var d = it ? pageDef(it.tpl) : null; return d ? d.fields.filter(function(f){ return f.type === 'photo'; }) : []; }
+/* 고르는 칸의 값 — 안 골랐으면 가운데 것(서버 pageTemplates.choiceOf 와 같다). */
+function choiceVal(d, key, vals){
+  var f = d.fields.filter(function(x){ return x.key === key; })[0], v = (vals || {})[key];
+  if(!f || !f.options) return v || '';
+  return f.options.some(function(o){ return o.key === v; }) ? v : f.options[Math.floor(f.options.length / 2)].key;
+}
+/* when 이 적힌 칸은 그 값일 때만 쓴다(분할: 4 · 6분할에서만 셋째 · 넷째 칸). */
+function fieldOn(d, f, vals){ return !f.when || f.when.in.indexOf(choiceVal(d, f.when.key, vals)) >= 0; }
+function photoFields(it){ var d = it ? pageDef(it.tpl) : null; return d ? d.fields.filter(function(f){ return f.type === 'photo' && fieldOn(d, f, it.text[it.tpl]); }) : []; }
 function extraOf(it, key){ return (it && it.extra && it.extra[it.tpl + ':' + key]) || null; }
 function extraData(ex){
   if(!ex || !ex.img) return null;
@@ -785,6 +800,7 @@ function drawPage(){
     if(!it.text[it.tpl]) it.text[it.tpl] = {};
     var vals = it.text[it.tpl];
     def.fields.forEach(function(f){
+      if(!fieldOn(def, f, vals)) return;
       var wrap = document.createElement('div');
       wrap.style.margin = '0 0 10px';
       var lab = document.createElement('p');
@@ -830,6 +846,7 @@ function drawPage(){
       }
       box.appendChild(wrap);
     });
+    if(def.move) grpUI(box, it, def);
   }
   /* 순서 · 빼기. 마지막 장(사진 없는 장)은 늘 맨 끝이라 옮기지 못하고, 그 뒤로도 못 간다. */
   $('segMove').classList.toggle('hide', picked.length < 2);
@@ -897,7 +914,9 @@ function previewKey(it){
     photoFields(it).map(function(f){ var e = extraOf(it, f.key); return e ? e.url : ''; }),
     /* 로고를 서버가 덮개에 그리는 틀(카드)은 로고를 켰는지 · 무슨 색인지도 그림을 바꾼다. */
     (d && d.logoInOverlay) ? [!!opts.logoEnabled, logoVar] : 0,
-    styOf(it) || 0]);
+    styOf(it) || 0,
+    /* 영상 장은 로고도 덮개에 그려 받는다 — 로고를 켰는지 · 무슨 색인지가 그림을 바꾼다. */
+    (d && d.logo && it.kind === 'video') ? [!!opts.logoEnabled, logoVar] : 0]);
 }
 function schedulePagePreview(){
   if(pageTimer) clearTimeout(pageTimer);
@@ -908,6 +927,13 @@ function previewPhoto(it){
   if(!it.img) return null;
   var hw = ASPECT_HW[aspect] || ASPECT_HW['4:5'];
   var c = document.createElement('canvas');
+  if((pageDef(it.tpl) || {}).rawPhoto){
+    /* 분할 — 사진을 앉히지 않고 줄이기만 해서 보낸다. 칸에 앉히는 것은 서버다(확대 · 이동 값을 같이 보낸다). */
+    var kq = Math.min(1, 720 / Math.max(it.w, it.h));
+    c.width = Math.max(1, Math.round(it.w * kq)); c.height = Math.max(1, Math.round(it.h * kq));
+    c.getContext('2d').drawImage(it.img, 0, 0, c.width, c.height);
+    try { return c.toDataURL('image/jpeg', 0.8); } catch(e0){ return null; }
+  }
   c.width = PREVIEW_W; c.height = Math.round(PREVIEW_W * hw);
   /* 분할 배치는 사진이 위 창에 든다 — 창 크기로 앉혀 보낸다(서버 pageSheets.splitFrames 와 같은 식). */
   var sp = (pageDef(it.tpl) || {}).split;
@@ -936,14 +962,15 @@ async function fetchPagePreview(){
       body: JSON.stringify({ brand: brandKey, aspect: aspect, template: it.tpl, text: it.text[it.tpl] || {}, style: styOf(it),
                              previewW: PREVIEW_W, photo: def.needsPhoto ? previewPhoto(it) : null,
                              photos: (function(){ var o = {}; photoFields(it).forEach(function(f){ var dd = extraData(extraOf(it, f.key)); if(dd) o[f.key] = dd; }); return o; })(),
+                             adj: it.adj, withLogo: it.kind === 'video',
                              logoEnabled: !!opts.logoEnabled, logoVariant: logoVar })
     });
     var j = await r.json();
     if(my !== pageSeq || !r.ok || !j.png) return;      // 늦게 온 응답이 최신 것을 덮지 않게
     var im = new Image();
-    im.onload = function(){ it.ov = im; it.ovKey = key; it.ovSig = sig; it.boxes = j.boxes || {}; tghost = null; if(picked[active] === it){ syncHand(); paint(); } };
+    im.onload = function(){ it.ov = im; it.ovKey = key; it.ovSig = sig; it.boxes = j.boxes || {}; tghost = null; amove = null; if(picked[active] === it){ syncHand(); paint(); } };
     im.src = j.png;
-  } catch(e){ tghost = null; /* 미리보기 실패는 조용히 — 결과물은 서버가 다시 그린다 */ }
+  } catch(e){ tghost = null; amove = null; /* 미리보기 실패는 조용히 — 결과물은 서버가 다시 그린다 */ }
 }
 
 function canMove(d){
@@ -962,7 +989,7 @@ function movePage(d){
 
 function syncPage(){
   ensureReelCover();
-  tdrag = null; tghost = null;                    // 끌던 글 표시는 장을 넘기면 지운다
+  tdrag = null; tghost = null; agest = null; amove = null;                    // 끌던 글 표시는 장을 넘기면 지운다
   if(layFor(cur()) !== layNow){ applyLayout(); scheduleTextPreview(); }      // 장을 넘겨 자리(커버용 ↔ 본문용)가 바뀌었다
   drawLay(); drawReelMake();
   drawMode(); drawStart(); drawPage(); drawThumbs(); syncRanges(); drawTextFields(); schedulePagePreview(); paint();
@@ -1260,13 +1287,17 @@ function syncRanges(){
    손가락은 단추를 켰을 때만 받는다(위 CSS 주석). 마우스는 화면 내리기와 겹치지 않아 늘 받는다. */
 function canHand(){ var it = cur(); return !!it && it.kind === 'image' && !it.noPhoto && !!it.img; }
 function syncHand(){
-  var ok = canHand(), okT = canHandText();
+  var ok = canHand(), okT = canHandText(), okA = canHandAll();
   if(!ok) handOn = false;
   if(!okT){ handText = false; tdrag = null; }
-  $('segHand').classList.toggle('hide', !ok && !okT);
+  if(!okA){ handAll = false; agest = null; }
+  $('segHand').classList.toggle('hide', !ok && !okT && !okA);
   $('btnHand').classList.toggle('hide', !ok);
   $('btnHandText').classList.toggle('hide', !okT);
-  $('stage').classList.toggle('hand', handOn || handText);
+  $('btnHandAll').classList.toggle('hide', !okA);
+  $('btnHandAll').setAttribute('aria-pressed', String(handAll));
+  $('btnHandAll').textContent = handAll ? '전체 옮기는 중 — 끌면 이동 · 두 손가락 크기' : '전체 손으로 옮기기';
+  $('stage').classList.toggle('hand', handOn || handText || handAll);
   $('btnHand').setAttribute('aria-pressed', String(handOn));
   $('btnHand').textContent = handOn ? '손으로 옮기는 중 — 한 손가락 이동 · 두 손가락 확대' : '사진 손으로 옮기기';
   $('btnHandText').setAttribute('aria-pressed', String(handText));
@@ -1288,6 +1319,7 @@ function gestStart(){
 }
 function lim(id, v){ var r = $(id); return Math.max(Number(r.min), Math.min(Number(r.max), v)); }
 function handDown(e){
+  if(handAll && canHandAll()){ allDown(e); return; }
   if(handText && canHandText()){ textDown(e); return; }
   if(!canHand()) return;
   if(e.pointerType !== 'mouse' && !handOn) return;
@@ -1298,6 +1330,7 @@ function handDown(e){
   e.preventDefault();
 }
 function handMove(e){
+  if(agest){ allMove(e); return; }
   if(tdrag){ textMove(e); return; }
   if(!ptrs[e.pointerId] || !gest) return;
   ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
@@ -1313,6 +1346,7 @@ function handMove(e){
   e.preventDefault();
 }
 function handUp(e){
+  if(agest || (handAll && ptrs[e.pointerId] && !gest)){ allUp(e); return; }
   if(tdrag){ textUp(e); return; }
   if(!ptrs[e.pointerId]) return;
   delete ptrs[e.pointerId];
@@ -1415,6 +1449,14 @@ function styUI(wrap, it, key, cover){
   var sgS = document.createElement('div'); sgS.className = 'seg'; sgS.id = 'sty_sh';
   seg(sgS, [{key:'',label:'틀대로'},{key:'on',label:'켜기'},{key:'off',label:'끄기'}], o.sh || '', function(k){ set('sh', k); styRedraw(cover); });
   pn.appendChild(sgS);
+  if(o.sh === 'on'){
+    /* 켠 그림자의 모양(2026-12-22. 도메니코: "그림자 진하기나 높이등 조절 … 그림자위치도 왼쪽오른쪽위아래 바꿀수있게").
+       값은 1080 폭 기준 px — 서버 textLayer.SHADOW_DEF 와 같은 기본값(60 · 16 · 0 · 6)에서 시작한다. */
+    pn.appendChild(styRange('진하기', 'sty_shOp', 0, 100, 5, o.shOp === undefined ? 60 : o.shOp, '%', function(v){ set('shOp', v); }));
+    pn.appendChild(styRange('퍼짐', 'sty_shBlur', 0, 80, 2, o.shBlur === undefined ? 16 : o.shBlur, '', function(v){ set('shBlur', v); }));
+    pn.appendChild(styRange('좌우', 'sty_shX', -60, 60, 1, o.shX === undefined ? 0 : o.shX, '', function(v){ set('shX', v); }));
+    pn.appendChild(styRange('위아래', 'sty_shY', -60, 60, 1, o.shY === undefined ? 6 : o.shY, '', function(v){ set('shY', v); }));
+  }
   /* 글꼴 */
   pn.appendChild(styLabel('글꼴'));
   var sel = document.createElement('select'); sel.id = 'sty_font';
@@ -1449,6 +1491,121 @@ function styUI(wrap, it, key, cover){
   rs.addEventListener('click', function(){ delete map[key]; styChanged(cover); styRedraw(cover); });
   pn.appendChild(rs);
   wrap.appendChild(pn);
+}
+
+/* 틀 전체 — 사진 위에 얹은 것 모두(종이 · 상자 · 글)를 한 덩어리로 옮기고 키운다(2026-12-22. 도메니코: "엽서 메모장 같은것들이나
+   글자쓰는 것들 등 모든 것에 대한 위치를 자유자재로 옮기고 크기도 자유자재로"). 값은 꾸미기의 '_all' 칸(s · dx · dy)에 든다 —
+   판에 붙은 어두운 막 · 띠 · 로고는 서버가 제자리에 둔다. 상자의 폭 · 높이를 바꿀 수 있는 틀(boxSize)은 '_box' 칸(bw · bh). */
+function grpUI(box, it, def){
+  var map = styMap(it, false), open = styOpen === 'g:all', wrap = document.createElement('div');
+  wrap.style.margin = '0 0 10px';
+  var btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'stybtn'; btn.id = 'sty_all'; btn.style.margin = '0';
+  btn.setAttribute('aria-expanded', String(open));
+  function mark(){
+    btn.innerHTML = '';
+    if(map._all || map._box) btn.appendChild(document.createElement('i'));
+    btn.appendChild(document.createTextNode(open ? '전체 자리 · 크기 접기' : ((map._all || map._box) ? '전체 자리 · 크기 · 바꿨어요' : '전체 자리 · 크기')));
+  }
+  mark();
+  btn.addEventListener('click', function(){ styOpen = open ? '' : 'g:all'; drawPage(); });
+  wrap.appendChild(btn);
+  if(open){
+    var g = map._all || {}, bx = map._box || {}, pn = document.createElement('div');
+    pn.className = 'sty'; pn.id = 'grpPanel';
+    var set = function(key, prop, val){ stySet(map, key, prop, val); mark(); styChanged(false); };
+    pn.appendChild(styLabel('얹은 것 전부를 한꺼번에 · 미리보기에서 「전체 손으로 옮기기」 로 끌어도 돼요'));
+    pn.appendChild(styRange('크기', 'all_s', 40, 300, 5, g.s || 100, '%', function(v){ set('_all', 's', v === 100 ? '' : v); }));
+    pn.appendChild(styRange('좌우', 'all_dx', -1080, 1080, 4, g.dx || 0, '', function(v){ set('_all', 'dx', v || ''); }));
+    pn.appendChild(styRange('위아래', 'all_dy', -1920, 1920, 4, g.dy || 0, '', function(v){ set('_all', 'dy', v || ''); }));
+    if(def.boxSize){
+      var bw0 = def.boxSize.w, bh0 = def.boxSize.h;
+      pn.appendChild(styLabel('상자 모양 · 좁고 길게도 돼요'));
+      pn.appendChild(styRange('상자 폭', 'box_w', bw0[0], bw0[1], 2, bx.bw || bw0[2], '', function(v){ set('_box', 'bw', v === bw0[2] ? '' : v); }));
+      pn.appendChild(styRange('상자 높이', 'box_h', bh0[0], bh0[1], 2, bx.bh || bh0[2], '', function(v){ set('_box', 'bh', v === bh0[2] ? '' : v); }));
+    }
+    var rs = document.createElement('button');
+    rs.type = 'button'; rs.className = 'btn ghost wide'; rs.id = 'all_reset'; rs.textContent = '전체를 틀대로 되돌리기'; rs.style.margin = '0 0 12px';
+    rs.addEventListener('click', function(){ delete map._all; delete map._box; styChanged(false); drawPage(); });
+    pn.appendChild(rs);
+    wrap.appendChild(pn);
+  }
+  box.appendChild(wrap);
+}
+/* 전체 손으로 옮기기 — 한 손가락으로 끌면 옮겨지고, 두 손가락을 벌리면 커진다(사진 옮기기와 같은 손짓). */
+function canHandAll(){ var it = cur(), d = it && pageDef(it.tpl); return !!d && !!d.move && it.kind !== 'video' && !!(it.ov && it.ovSig === previewSig(it)); }
+function allBox(it){
+  var b = it.boxes && it.boxes._all;
+  if(b) return b;
+  var hw = ASPECT_HW[aspect] || ASPECT_HW['4:5'], H = Math.round(PREVIEW_W * hw);
+  return { x: PREVIEW_W * 0.15, y: H * 0.15, w: PREVIEW_W * 0.7, h: H * 0.7 };
+}
+function allStart(){
+  var it = cur(), r = $('cv').getBoundingClientRect(), g = gestNow();
+  if(!it || !g.n || !(r.width > 0)){ agest = null; return; }
+  var m = styMap(it, false)._all || {};
+  agest = { x: g.x, y: g.y, d: g.d, w: r.width, s: m.s || 100, dx: m.dx || 0, dy: m.dy || 0, s0: (amove && amove.s0) || m.s || 100, dx0: (amove ? amove.dx0 : (m.dx || 0)), dy0: (amove ? amove.dy0 : (m.dy || 0)) };
+}
+function allDown(e){
+  if(e.pointerType === 'mouse' && e.button !== 0) return;
+  ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+  try { $('cv').setPointerCapture(e.pointerId); } catch(_){}
+  allStart();
+  e.preventDefault();
+}
+function allMove(e){
+  if(!ptrs[e.pointerId] || !agest) return;
+  ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+  var it = cur(), g = gestNow();
+  if(!it) return;
+  var u = 1080 / agest.w, map = styMap(it, false);
+  var ndx = Math.max(-1080, Math.min(1080, Math.round(agest.dx + (g.x - agest.x) * u)));
+  var ndy = Math.max(-1920, Math.min(1920, Math.round(agest.dy + (g.y - agest.y) * u)));
+  var ns = (g.n >= 2 && agest.d > 0 && g.d > 0) ? Math.max(40, Math.min(300, Math.round(agest.s * g.d / agest.d))) : agest.s;
+  stySet(map, '_all', 'dx', ndx || ''); stySet(map, '_all', 'dy', ndy || ''); stySet(map, '_all', 's', ns === 100 ? '' : ns);
+  /* 끄는 동안의 자리 표시 — 처음 잡았을 때에서 얼마나 옮기고 키웠는지(미리보기 px · 배율). */
+  amove = { mx: (ndx - agest.dx0) * PREVIEW_W / 1080, my: (ndy - agest.dy0) * PREVIEW_W / 1080, k: ns / agest.s0, s0: agest.s0, dx0: agest.dx0, dy0: agest.dy0 };
+  if($('all_s')){ $('all_s').value = ns; $('all_s_o').textContent = ns + '%'; $('all_dx').value = ndx; $('all_dx_o').textContent = String(ndx); $('all_dy').value = ndy; $('all_dy_o').textContent = String(ndy); }
+  paint();
+  e.preventDefault();
+}
+function allUp(e){
+  if(!ptrs[e.pointerId]) return;
+  delete ptrs[e.pointerId];
+  if(Object.keys(ptrs).length){ allStart(); return; }
+  agest = null;
+  if(amove && (amove.mx || amove.my || amove.k !== 1)){
+    var it = cur();
+    invalidate();
+    if(it) it.ovKey = '';
+    if(pageTimer) clearTimeout(pageTimer);
+    fetchPagePreview();
+    if($('sty_all') && styOpen !== 'g:all') drawPage();
+  } else amove = null;
+  paint();
+}
+function paintAllHand(g, it){
+  if(!handAll && !amove) return;
+  if(!pageDef(it.tpl) || !it.ov) return;
+  var b = allBox(it);
+  g.save();
+  g.setLineDash([8, 6]);
+  if(amove && (amove.mx || amove.my || amove.k !== 1)){
+    var cx = b.x + b.w / 2 + amove.mx, cy = b.y + b.h / 2 + amove.my, w = b.w * amove.k, h = b.h * amove.k;
+    var q = it.ov.naturalWidth / PREVIEW_W, sx = Math.max(0, b.x), sy = Math.max(0, b.y);
+    var sw = Math.min(PREVIEW_W, b.x + b.w) - sx, sh = Math.min(it.ov.naturalHeight / q, b.y + b.h) - sy;
+    if(sw > 0 && sh > 0 && it.boxes && it.boxes._all){
+      g.globalAlpha = 0.9;
+      g.drawImage(it.ov, sx * q, sy * q, sw * q, sh * q, cx - w / 2 + (sx - b.x) * amove.k, cy - h / 2 + (sy - b.y) * amove.k, sw * amove.k, sh * amove.k);
+      g.globalAlpha = 1;
+    }
+    g.lineWidth = 2; g.strokeStyle = '#ffffff';
+    g.strokeRect(cx - w / 2 - 6, cy - h / 2 - 6, w + 12, h + 12);
+  } else if(handAll){
+    g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.7)';
+    g.strokeRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12);
+  }
+  g.restore();
 }
 
 /* 글 손으로 옮기기 — 미리보기에서 글을 잡아 끈다. 서버가 미리보기와 함께 내려 준 칸의 자리(boxes · 미리보기 px)로 어느 글을
@@ -1726,6 +1883,7 @@ function paint(){
       }
     }
     paintTextHand(g, it);
+    paintAllHand(g, it);
     return;
   }
   if(scrimOn(it)) drawScrim(g, W, H, opts);
@@ -1785,6 +1943,15 @@ function drawThumbs(){
       syncMedia(); invalidate(); syncPage(); updateBar();
     });
     box.appendChild(add);
+  }
+  /* 사진 한 장씩 더 넣기(2026-12-22. 도메니코: "사진 한장만 추가하고 싶은데 그게 안되서 처음부터 사진을 다골라야하는 불편함").
+     고른 것은 그대로 두고 뒤에 붙인다(맨 끝에 붙는 마지막 장이 있으면 그 앞에). */
+  if(media === 'image' && !isReel() && !bareMode() && picked.length && picked.length < 10){
+    var ap = document.createElement('button');
+    ap.type = 'button'; ap.className = 'add'; ap.id = 'btnAddPhoto';
+    ap.innerHTML = '+<br>사진 추가';
+    ap.addEventListener('click', function(){ $('fileAdd').click(); });
+    box.appendChild(ap);
   }
 }
 
@@ -1865,6 +2032,47 @@ $('file').addEventListener('change', function(){
   });
 });
 
+$('fileAdd').addEventListener('change', function(){
+  var list = Array.prototype.slice.call(this.files || []).filter(function(f){ return /^(image|video)\//.test(f.type); });
+  this.value = '';
+  if(!list.length || !picked.length) return;
+  var room = 10 - picked.length;
+  if(room <= 0){ say('한 게시물은 10장까지예요.', 'bad'); return; }
+  var note = '';
+  if(list.length > room){ list = list.slice(0, room); note = '10장까지라 앞의 ' + room + '장만 넣었어요.'; }
+  say('');
+  /* 맨 끝에 붙어 있어야 하는 장(마지막 장) 앞에 끼운다. */
+  var at = picked.length, i;
+  for(i = 0; i < picked.length; i++) if(fixedPage(picked[i])){ at = i; break; }
+  var pending = list.length, first = null;
+  var done = function(){
+    if(--pending > 0) return;
+    active = Math.max(0, picked.indexOf(first));
+    var nI = picked.filter(function(p){ return p.kind === 'image' && !p.noPhoto; }).length, nV = picked.filter(function(p){ return p.kind === 'video'; }).length;
+    $('dropMsg').textContent = [nI ? '사진 ' + nI + '장' : '', nV ? '영상 ' + nV + '편' : ''].filter(Boolean).join(' · ') + ' 선택';
+    syncMedia(); invalidate(); syncPage(); updateBar();
+    if(note) say(note, '');
+  };
+  list.forEach(function(f, k){
+    var it = newPage(at + k);
+    it.file = f; it.kind = /^video\//.test(f.type) ? 'video' : 'image'; it.url = URL.createObjectURL(f); it.img = null; it.w = 0; it.h = 0; it.dur = 0; it.path = '';
+    picked.splice(at + k, 0, it);
+    if(!first) first = it;
+    if(it.kind === 'image'){
+      var im = new Image();
+      im.onload = function(){ it.img = im; it.w = im.naturalWidth; it.h = im.naturalHeight; done(); };
+      im.onerror = done;
+      im.src = it.url;
+    } else {
+      var v = document.createElement('video');
+      v.preload = 'metadata';
+      v.onloadedmetadata = function(){ it.dur = v.duration || 0; it.w = v.videoWidth; it.h = v.videoHeight; done(); };
+      v.onerror = done;
+      v.src = it.url;
+    }
+  });
+});
+
 /* 사진 없이 글자만 — 파일을 고르는 대신 누른다. 한 장짜리다(묶음에 섞지 않는다). 먼저 고른 썸네일 틀로 시작한다. */
 $('btnBare').addEventListener('click', function(){
   say('');
@@ -1927,8 +2135,9 @@ $('btnReset').addEventListener('click', function(){
   if(cur() && cur().adj) cur().adj = defAdj();       // 사진 자리는 보고 있는 장만 되돌린다
   syncRanges(); invalidate(); schedulePagePreview(); paint();
 });
-$('btnHand').addEventListener('click', function(){ handOn = !handOn; if(handOn) handText = false; syncHand(); paint(); });
-$('btnHandText').addEventListener('click', function(){ handText = !handText; if(handText) handOn = false; syncHand(); paint(); });
+$('btnHand').addEventListener('click', function(){ handOn = !handOn; if(handOn){ handText = false; handAll = false; } syncHand(); paint(); });
+$('btnHandText').addEventListener('click', function(){ handText = !handText; if(handText){ handOn = false; handAll = false; } syncHand(); paint(); });
+$('btnHandAll').addEventListener('click', function(){ handAll = !handAll; if(handAll){ handOn = false; handText = false; } syncHand(); paint(); });
 $('btnVidText').addEventListener('click', function(){ vidText = !vidText; invalidate(); drawTextFields(); paint(); });
 $('btnStartChange').addEventListener('click', function(){ startOpen = true; drawStart(); });
 $('fileExtra').addEventListener('change', function(){

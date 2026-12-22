@@ -453,6 +453,18 @@ function cleanStyle(raw) {
     if (r.al === 'left' || r.al === 'center' || r.al === 'right') o.al = r.al;
     if (HEX6.test(String(r.col || ''))) o.col = String(r.col).toLowerCase();
     if (r.sh === 'on' || r.sh === 'off') o.sh = r.sh;
+    if (o.sh === 'on') {
+      /* 켠 그림자의 모양(2026-12-22) — 진하기 % · 퍼짐(크기) · 좌우 · 위아래(1080 폭 기준 px). 안 보내면 기본(60 · 16 · 0 · 6). */
+      const a = lim(r.shOp, 0, 100), bl = lim(r.shBlur, 0, 120), sx = lim(r.shX, -300, 300), sy = lim(r.shY, -300, 300);
+      if (a !== null && r.shOp !== '' && r.shOp != null) o.shOp = a;
+      if (bl !== null && r.shBlur !== '' && r.shBlur != null) o.shBlur = bl;
+      if (sx !== null && r.shX !== '' && r.shX != null) o.shX = sx;
+      if (sy !== null && r.shY !== '' && r.shY != null) o.shY = sy;
+    }
+    /* 상자의 폭 · 높이(1080 폭 기준 px) — 상자 크기를 바꿀 수 있는 틀의 '_box' 칸만 쓴다. */
+    const bw = lim(r.bw, 200, 1040), bh = lim(r.bh, 80, 1800);
+    if (bw !== null && r.bw != null && r.bw !== '') o.bw = bw;
+    if (bh !== null && r.bh != null && r.bh !== '') o.bh = bh;
     if (typeof r.font === 'string' && Object.prototype.hasOwnProperty.call(FONT_OPTS, r.font)) o.font = r.font;
     const dx = lim(r.dx, -1080, 1080), dy = lim(r.dy, -1920, 1920);
     if (dx) o.dx = dx;
@@ -467,6 +479,13 @@ function cleanStyle(raw) {
   }
   return out;
 }
+/* 칸에서 켠 그림자 → 그릴 값(px). 기본: 검정 60% · 크기 16(σ = 크기/2) · 바로 아래 6. */
+const SHADOW_DEF = { op: 60, blur: 16, x: 0, y: 6 };
+function shadowOf(st, u) {
+  const v = (x, d) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+  return { op: v(st && st.shOp, SHADOW_DEF.op) / 100, sigma: Math.max(0.3, v(st && st.shBlur, SHADOW_DEF.blur) * u / 2), dx: v(st && st.shX, SHADOW_DEF.x) * u, dy: v(st && st.shY, SHADOW_DEF.y) * u };
+}
+
 /** 블록 하나에 꾸미기를 얹는다(그 자리에서 고친다). u = W/1080. opt.noScale: 크기는 이미 반영했다(표 틀 — 뭉치를 다시 쌓는다). */
 function styleBlock(b, st, u, opt) {
   if (!b || !st) return b;
@@ -493,6 +512,7 @@ function styleBlock(b, st, u, opt) {
   if (st.dx) b.dx = (Number(b.dx) || 0) + st.dx * u;
   if (st.dy) b.dy = (Number(b.dy) || 0) + st.dy * u;
   if (st.sh) b.sh = st.sh;
+  if (st.sh === 'on') b.shadow = shadowOf(st, u);
   return b;
 }
 
@@ -508,7 +528,7 @@ function esc(s) {
  */
 async function textLayerPng(spec) {
   const W = Math.max(1, Math.round(spec.W)), H = Math.max(1, Math.round(spec.H));
-  const parts = [], under = [], shParts = [];
+  const parts = [], under = [], shParts = [], customs = [];
   let shAll = true;
   for (const b of (spec.blocks || [])) {
     const { d, dHi, rects, bbox } = layoutBlock(b);
@@ -519,7 +539,9 @@ async function textLayerPng(spec) {
       b.sink[k] = o ? { x: Math.min(o.x, bbox.x), y: Math.min(o.y, bbox.y), w: Math.max(o.x + o.w, bbox.x + bbox.w) - Math.min(o.x, bbox.x), h: Math.max(o.y + o.h, bbox.y + bbox.h) - Math.min(o.y, bbox.y) } : { ...bbox };
     }
     /* 그림자를 깔 블록: 레이어 전체에 그림자가 있으면 '끄기' 한 칸만 빼고, 없으면 '켜기' 한 칸만. */
-    const shOn = spec.shadow ? b.sh !== 'off' : b.sh === 'on';
+    /* 칸에서 켠 그림자(b.shadow — 진하기 · 퍼짐 · 방향을 제가 정한다)는 그 칸만 따로 깐다. 레이어의 그림자는 그 칸을 건너뛴다. */
+    const cs = (b.shadow && typeof b.shadow === 'object') ? b.shadow : ((b.sh === 'on' && !spec.shadow) ? shadowOf(null, W / 1080) : null);
+    const shOn = !cs && !!spec.shadow && b.sh !== 'off';
     if (!shOn) shAll = false;
     const mark = parts.length, markU = under.length;
     if (rects && rects.length && /^#[0-9a-f]{3,8}$/i.test(String(b.highlightColor || ''))) {
@@ -534,6 +556,7 @@ async function textLayerPng(spec) {
       parts.push('<path fill="' + esc(hiFill) + '" fill-opacity="' + op + '" d="' + dHi + '"/>');
     }
     if (shOn) { for (let q = markU; q < under.length; q++) shParts.push(under[q]); for (let q = mark; q < parts.length; q++) shParts.push(parts[q]); }
+    if (cs) customs.push({ sh: cs, parts: under.slice(markU).concat(parts.slice(mark)) });
   }
   if (!parts.length) return null;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">'
@@ -542,12 +565,43 @@ async function textLayerPng(spec) {
   const glyphs = await sharp(Buffer.from(svg)).png().toBuffer();
   /* 그림자 값: 레이어의 것(표지 — 브랜드 값) 또는, 칸에서 켠 경우의 기본(검정 60% · 1080 폭 기준 크기 60px). */
   const on = spec.shadow && Number(spec.shadow.opacity) > 0 && Number(spec.shadow.sigma) > 0;
-  const sh = on ? spec.shadow : (spec.shadow ? null : { opacity: 60, sigma: W * (30 / 1080) });
-  if (!sh || !shParts.length) return glyphs;
-  if (shAll) return withShadow(glyphs, W, H, Math.min(100, Number(sh.opacity)) / 100, Number(sh.sigma));
-  /* 몇 칸만 그림자를 까는 경우 — 그 칸들만 따로 그려 흐린 뒤, 전체 글자를 그 위에 얹는다. */
-  const src = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' + shParts.join('') + '</svg>')).png().toBuffer();
-  return withShadow(src, W, H, Math.min(100, Number(sh.opacity)) / 100, Number(sh.sigma), glyphs);
+  const sh = on ? spec.shadow : null;
+  const svgOf = (list) => sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' + list.join('') + '</svg>')).png().toBuffer();
+  let top = glyphs;
+  if (sh && shParts.length) {
+    if (shAll) top = await withShadow(glyphs, W, H, Math.min(100, Number(sh.opacity)) / 100, Number(sh.sigma));
+    /* 몇 칸만 그림자를 까는 경우 — 그 칸들만 따로 그려 흐린 뒤, 전체 글자를 그 위에 얹는다. */
+    else top = await withShadow(await svgOf(shParts), W, H, Math.min(100, Number(sh.opacity)) / 100, Number(sh.sigma), glyphs);
+  }
+  if (!customs.length) return top;
+  /* 칸에서 켠 그림자 — 그 칸의 글자 모양을 흐려, 정한 방향으로 밀어 깐다. 글자는 그 위에. */
+  const layers = [];
+  for (const c of customs) {
+    if (!(c.sh.op > 0)) continue;
+    layers.push(await dropRaw(await svgOf(c.parts), W, H, c.sh));
+  }
+  if (!layers.length) return top;
+  layers.push({ input: top, left: 0, top: 0 });
+  return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer();
+}
+
+/** 글자 그림(png)의 모양을 흐려 (dx, dy) 만큼 민 검정 그림자 겹. sh: { op 0~1, sigma px, dx px, dy px } */
+async function dropRaw(png, W, H, sh) {
+  const sharp = require('sharp');
+  const { data } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const alpha = Buffer.alloc(W * H);
+  for (let i = 0; i < W * H; i++) alpha[i] = data[i * 4 + 3];
+  const sigma = Math.max(0.3, Number(sh.sigma) || 0.3), k = sigma >= 16 ? 8 : (sigma >= 6 ? 4 : 1);
+  const sw = Math.max(1, Math.round(W / k)), shh = Math.max(1, Math.round(H / k));
+  /* 줄이기+흐리기와 늘리기는 파이프라인 둘로(withShadow 주석 참고). */
+  const down = await sharp(alpha, { raw: { width: W, height: H, channels: 1 } }).resize(sw, shh, { fit: 'fill', kernel: 'cubic' }).blur(Math.max(0.3, sigma / k)).raw().toBuffer({ resolveWithObject: true });
+  const up = await sharp(down.data, { raw: { width: down.info.width, height: down.info.height, channels: down.info.channels } }).resize(W, H, { fit: 'fill', kernel: 'cubic' }).raw().toBuffer({ resolveWithObject: true });
+  const ch = up.info.channels, dx = Math.round(Number(sh.dx) || 0), dy = Math.round(Number(sh.dy) || 0), op = Math.max(0, Math.min(1, Number(sh.op) || 0));
+  const rgba = Buffer.alloc(W * H * 4);
+  for (let y = Math.max(0, dy); y < Math.min(H, H + dy); y++) {
+    for (let x = Math.max(0, dx); x < Math.min(W, W + dx); x++) rgba[(y * W + x) * 4 + 3] = Math.round(up.data[((y - dy) * W + (x - dx)) * ch] * op);
+  }
+  return { input: rgba, raw: { width: W, height: H, channels: 4 }, left: 0, top: 0 };
 }
 
 /* ── 글자 그림자 (2026-12-09) ─────────────────────────────────────────
@@ -590,4 +644,4 @@ async function withShadow(glyphPng, W, H, opacity, sigma, topPng) {
     .png().toBuffer();
 }
 
-module.exports = { FONT_FILES, loadFont, fontStack, fontOf, pathD, measureWith, lineToPath, wrapLines, layoutBlock, textLayerPng, highlightMask, FONT_OPTS, cleanStyle, styleBlock };
+module.exports = { FONT_FILES, loadFont, fontStack, fontOf, pathD, measureWith, lineToPath, wrapLines, layoutBlock, textLayerPng, highlightMask, FONT_OPTS, cleanStyle, styleBlock, shadowOf, dropRaw, SHADOW_DEF };

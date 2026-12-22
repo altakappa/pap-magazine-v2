@@ -825,6 +825,7 @@ function layoutStack(st, text, W, H, H0, opt) {
         if (e.s0.dx) b.dx = e.s0.dx * u;
         if (e.s0.dy) b.dy = e.s0.dy * u;
         if (e.s0.sh) b.sh = e.s0.sh;
+        if (e.s0.sh === 'on') b.shadow = TL.shadowOf(e.s0, u);
       }
       if (opt && opt.boxes) b.sink = opt.boxes;
     }
@@ -944,10 +945,11 @@ async function splitLayers(sp, base, photo2, W, H) {
  */
 async function layersSheet(spec, base, W, H, text, photos, opt) {
   const v = pickVariant(spec, text), H0 = spec.H0 || 1350, u = W / 1080, out = [];
-  if (v.split) (await splitLayers(v.split, base, photos && photos.p2, W, H)).forEach((l) => out.push(l));
+  /* fixed: 판에 붙어 있는 겹(사진 창 · 어두운 막 · 띠) — '틀 전체 옮기기' 에 따라가지 않는다(pageTemplates.buildMoved). */
+  if (v.split) (await splitLayers(v.split, base, photos && photos.p2, W, H)).forEach((l) => { l.fixed = true; out.push(l); });
   for (const sh of (v.shades || [])) {
     const l = await shadeLayer(sh, W, H, H0);
-    if (l) out.push(l);
+    if (l) { l.fixed = true; out.push(l); }
   }
   for (const im of (v.images || [])) {
     const l = await imageLayer(im, W, H, H0);
@@ -975,11 +977,13 @@ async function layersSheet(spec, base, W, H, text, photos, opt) {
       if (png0) out.push({ input: png0, left: 0, top: 0 });
       continue;
     }
-    /* 그림자가 있는 뭉치 — 틀의 그림자(dropLayer)를 쓴다. 칸에서 끈 블록은 그림자 밑그림에서 뺀다. */
+    /* 그림자가 있는 뭉치 — 틀의 그림자(dropLayer)를 쓴다. 칸에서 끈 블록과, 제 그림자를 따로 켠 블록(b.shadow — 글자 겹이 깐다)은
+       틀의 그림자 밑그림에서 뺀다. */
     const plain = blocks.map((b) => (b.sh ? { ...b, sh: undefined } : b));
     const png = await TL.textLayerPng({ W, H, blocks: plain });
     if (!png) continue;
-    const lit = blocks.some((b) => b.sh === 'off') ? plain.filter((b, i) => blocks[i].sh !== 'off').map((b) => ({ ...b, sink: undefined })) : null;
+    const own = (b) => b.sh === 'off' || !!b.shadow;
+    const lit = blocks.some(own) ? plain.filter((b, i) => !own(blocks[i])).map((b) => ({ ...b, sink: undefined })) : null;
     const src = lit ? (lit.length ? await TL.textLayerPng({ W, H, blocks: lit }) : null) : png;
     if (src) out.push(await dropLayer(src, W, H, st.shadow, u));
     out.push({ input: png, left: 0, top: 0 });

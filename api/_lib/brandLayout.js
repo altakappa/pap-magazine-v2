@@ -236,7 +236,9 @@ const TEXT = {
           1px 작게 잡은 것이었다. */
     blocks: [
       { key: 'ko', font: 'paperlogy', pxPct: 8.359, leadPct: 9.045, trackEm: 0,
-        fromBottomPct: 27.817, maxLines: 2, label: '국문' },
+        /* tail(2026-12-22) — 한 줄이면 두 줄 자리의 아랫줄에 쓴다. 도메니코: "제목 두줄이 맥시멈인데 한줄로 썼을 경우에는
+           두줄중 위가 아닌 아래에 쓰여져야해". 종전에는 재지 않은 것이라 윗줄에 두었다. */
+        fromBottomPct: 27.817, maxLines: 2, label: '국문', tail: true },
     ],
   },
 };

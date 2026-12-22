@@ -16,7 +16,7 @@
 
 const { requireAdmin } = require('../../_lib/auth');
 const { handleCors } = require('../../_lib/cors');
-const { resolveStudioOpts } = require('../../_lib/brandLayout');
+const { resolveStudioOpts, clampAdj } = require('../../_lib/brandLayout');
 const { getTemplate, renderOverlay } = require('../../_lib/pageTemplates');
 
 const MAX_W = 720;
@@ -55,7 +55,9 @@ module.exports = async function handler(req, res) {
     /* 로고가 틀의 일부인 것(PAP 카드)은 덮개에 로고를 같이 그린다 — 굽기와 같은 로고 파일(우리 사이트의 것)을
        같은 함수로 받는다. 못 받으면 로고 없이 그린다: 미리보기가 로고 하나 때문에 통째로 실패하지 않게. */
     let logoRaw = null;
-    if (tpl.logo === 'overlay' && body.logoEnabled !== false) {
+    /* withLogo: 영상 장 — 화면이 영상 위에 로고를 따로 그리지 못하니, 로고가 있는 틀은 덮개에 같이 그려 달라고 한다. */
+    const withLogo = body.withLogo === true && !!tpl.logo;
+    if ((tpl.logo === 'overlay' || withLogo) && body.logoEnabled !== false) {
       try { logoRaw = await require('../../_lib/instaComposite').getRawLogo(full.logoUrl); }
       catch (e) { console.error('[studio/page-preview] 로고 받기 실패:', e.message); }
     }
@@ -74,7 +76,9 @@ module.exports = async function handler(req, res) {
     /* 글 꾸미기(style) — 칸마다 얹는 덮어쓰기. boxes: 칸이 차지한 자리(미리보기 px) — 화면이 글을 손으로 끌 때 어디를 잡았는지 안다. */
     const boxes = {};
     const png = await renderOverlay({
-      brand: full.brand, template: key, W, H, base, logoRaw, photos,
+      brand: full.brand, template: key, W, H, base, logoRaw, photos, withLogo,
+      /* 분할은 화면이 앉히지 않은 사진을 보낸다 — 확대 · 이동 값으로 서버가 칸에 앉힌다. */
+      adj: clampAdj(body.adj, full),
       text: (body.text && typeof body.text === 'object') ? body.text : {},
       style: (body.style && typeof body.style === 'object') ? body.style : null, boxes,
     });
