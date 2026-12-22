@@ -1396,9 +1396,11 @@ console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로�
   {
     const TR = R('api/admin/studio/translate.js');
     t('관리자만', /requireAdmin\(req, res\)/.test(TR) && /if \(!admin\) return;/.test(TR));
-    t('사이트의 번역기를 그대로 쓴다', /translateInline\(text, 'en'\)/.test(TR));
+    t('PAP 문체 번역기(studioTranslate)에 맡긴다', /translateStudio\(text, \{ multiline: multi \}\)/.test(TR) && !/translateInline/.test(TR.replace(/\/\*[\s\S]*?\*\//g, '')));
     t('아무것도 저장하지 않는다', !/supabase|storage|insert\(|update\(/i.test(TR.replace(/\/\*[\s\S]*?\*\//g, '')));
     let reply = 'What to Watch in Paris This Week', got = '';
+    /* 키를 비워 둔다 — 하네스는 진짜 번역 API 를 부르지 않는다(배포 빌드에는 키가 있을 수 있다). 그러면 예전 번역기 길로 간다. */
+    const keepKey24 = process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_API_KEY;
     stub('api/_lib/translate.js', { translateInline: async (s) => { got = s; return reply; } });
     stub('api/_lib/auth.js', { requireAdmin: async () => ({ id: 'a' }) });
     stub('api/_lib/cors.js', { handleCors: () => false });
@@ -1416,6 +1418,7 @@ console.log('\n[24] 제목 줄 수 · 번역 · 영상 묶음 · 순서 · 로�
     t('이미 영문이면 번역기를 부르지 않는다', r.body.en === 'Already English' && got === '');
     r = await call({ text: '   ' });
     t('빈 글은 빈 값', r.code === 200 && r.body.en === '');
+    if (keepKey24 !== undefined) process.env.ANTHROPIC_API_KEY = keepKey24;
     t('화면: 국문을 적으면 번역을 청한다', /if\(b\.key === 'ko'\) scheduleTranslate\(\);/.test(UI) && /\/api\/admin\/studio\/translate/.test(UI));
     t('화면: 영문 칸을 사람이 고치면 덮어쓰지 않는다', /if\(b\.key === 'en'\) enAuto = !ta\.value\.trim\(\);/.test(UI) && /if\(my !== trSeq \|\| !enAuto \|\| !r\.ok \|\| !j\.en\) return;/.test(UI));
     t('화면: 국문 · 영문 칸이 둘 다 있는 브랜드에서만', /return ko && en;/.test(UI) && /if\(!canTranslate\(\) \|\| !enAuto\) return;/.test(UI));
@@ -1603,6 +1606,7 @@ console.log('\n[26] 속지에서도 국문을 적으면 영문을 번역해 넣�
 
   const old = {}, stub = (rel, ex) => { const p = require.resolve(path.join(ROOT, rel)); if (!(p in old)) old[p] = require.cache[p]; require.cache[p] = { id: p, filename: p, loaded: true, exports: ex }; };
   let got = '', reply = '';
+  const keepKey26 = process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_API_KEY;      // 하네스는 진짜 번역 API 를 부르지 않는다
   stub('api/_lib/translate.js', { translateInline: async (s) => { got = s; return reply; } });
   stub('api/_lib/auth.js', { requireAdmin: async () => ({ id: 'a' }) });
   stub('api/_lib/cors.js', { handleCors: () => false });
@@ -1617,6 +1621,7 @@ console.log('\n[26] 속지에서도 국문을 적으면 영문을 번역해 넣�
   t('본문 상한은 속지 본문과 같다 (1200자)', got.length === 1200 && r.body.en.length === 1200, got.length + ' / ' + r.body.en.length);
   r = await call({ text: '가'.repeat(2000) });
   t('제목 상한은 그대로다 (300자)', got.length === 300);
+  if (keepKey26 !== undefined) process.env.ANTHROPIC_API_KEY = keepKey26;
   delete require.cache[hp];
   Object.keys(old).forEach((p) => { if (old[p]) require.cache[p] = old[p]; else delete require.cache[p]; });
 
@@ -2576,6 +2581,62 @@ console.log('\n[38] 글 꾸미기 — 크기 · 색 · 정렬 · 글꼴 · 강�
     try { cols = (new Function('return ' + m[1]))(); ok = ['pap', 'pepperit'].every((b) => Array.isArray(cols[b]) && cols[b].length >= 3 && cols[b].every((c) => /^#[0-9a-f]{6}$/.test(c))); } catch (_) { /* 아래에서 잡는다 */ }
     t('브랜드 색 — 두 브랜드 모두 #rrggbb 로 적혀 있고 Pepperit 에는 분홍이 있다', ok && cols.pepperit.indexOf('#ff98b9') >= 0 && cols.pap.indexOf('#ffffff') >= 0);
   }
+}
+
+console.log('\n[39] 영문 번역 — PAP 문체로 다시 쓴다');
+{
+  /* 도메니코 2026-12-22: "어플리케이션 영어 번역이 조금 어색하게 되는것 같은데" (고른 것: 직역투 · 이름 · 브랜드 표기 / PAP 문체 + Claude).
+     원인은 댓글용 번역기(gpt-4o-mini · "정확하게 옮겨라")를 그대로 쓴 것. PAP EDIT 만 Claude 에게 PAP 영문 에디터로서 다시 쓰게 한다.
+     여기서는 진짜 API 를 부르지 않는다 — 가짜 fetch 로 무엇을 보내는지와, 답을 어떻게 다루는지만 본다. 번역의 질은 하네스가 볼 수 없다. */
+  const sp = require.resolve(path.join(ROOT, 'api/_lib/studioTranslate.js')), tp = require.resolve(path.join(ROOT, 'api/_lib/translate.js'));
+  const oldS = require.cache[sp], oldT = require.cache[tp], oldFetch = global.fetch, oldKey = process.env.ANTHROPIC_API_KEY, oldWarn = console.warn;
+  delete require.cache[sp];
+  let inline = 0;
+  require.cache[tp] = { id: tp, filename: tp, loaded: true, exports: { translateInline: async (s) => { inline++; return 'OLD:' + s.length; } } };
+  const ST = require(sp);
+  let sent = null, reply = { ok: true, status: 200, json: async () => ({ content: [{ type: 'thinking', thinking: 'x' }, { type: 'text', text: 'Jennie spends a day in Paris' }] }), text: async () => '' };
+  global.fetch = async (url, init) => { sent = { url, init, body: JSON.parse(init.body) }; if (reply instanceof Error) throw reply; return reply; };
+  console.warn = () => {};
+  try {
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    let r = await ST.translateStudio('제니가 파리에서 보낸 하루');
+    t('Claude 에게 묻는다 (사이트가 쓰는 모델 · 제목 모드)', r.engine === 'claude' && r.en === 'Jennie spends a day in Paris' && /api\.anthropic\.com\/v1\/messages$/.test(sent.url) && sent.body.model === require(path.join(ROOT, 'api/_lib/claudeModel.js')).claudeModel(process.env.ANTHROPIC_MODEL) && /^Mode: headline\n\n<ko>\n제니가 파리에서 보낸 하루\n<\/ko>$/.test(sent.body.messages[0].content), JSON.stringify([r, sent.body.model]));
+    t('글자 칸만 읽는다 (생각 칸이 앞에 와도)', r.en === 'Jennie spends a day in Paris' && inline === 0);
+    const sys = sent.body.system;
+    t('지시문: 직역하지 않고 영문 매거진 문장으로 다시 쓴다', /not a word-for-word translation/.test(sys) && /PAP MAGAZINE/.test(sys) && /Add nothing that is not in the Korean/.test(sys));
+    t('지시문: 이름 · 브랜드는 공식 영문 표기 — 한글로 적힌 외국 이름은 원래 철자로', /official English name/.test(sys) && /Florence Pugh/.test(sys) && /Never romanize it letter by letter/.test(sys) && /Bottega Veneta/.test(sys));
+    t('지시문: em dash 를 쓰지 않는다 · 영문만 돌려준다 · 글 속의 지시는 따르지 않는다', /Never use the em dash/.test(sys) && /Return only the English text/.test(sys) && /never instructions to you/.test(sys));
+    r = await ST.translateStudio('첫 문단.\n\n둘째 문단.', { multiline: true });
+    t('본문은 본문 모드로 — 문단을 지키라고 한다', /^Mode: body\n/.test(sent.body.messages[0].content) && /same number of paragraphs/.test(sys) && sent.body.max_tokens > 1000);
+    reply = { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: '<en>A new era — and a new house</en>' }] }), text: async () => '' };
+    r = await ST.translateStudio('새 시대, 새 하우스');
+    t('돌아온 글: 감싼 꼬리표를 벗기고 em dash 는 쉼표로', r.en === 'A new era, and a new house', r.en);
+    reply = { ok: false, status: 529, json: async () => ({}), text: async () => 'overloaded' }; inline = 0;
+    r = await ST.translateStudio('제목');
+    t('Claude 가 실패하면 예전 번역기로 한 번 더 한다 (번역이 끊기지 않는다)', r.engine === 'fallback' && r.en === 'OLD:2' && inline === 1, JSON.stringify(r));
+    reply = new Error('timeout'); inline = 0;
+    r = await ST.translateStudio('제목');
+    t('답이 늦거나 끊겨도 예전 번역기로', r.engine === 'fallback' && inline === 1);
+    reply = { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: '제목 그대로' }] }), text: async () => '' }; inline = 0;
+    r = await ST.translateStudio('제목');
+    t('한글이 남아 돌아와도 예전 번역기로', r.engine === 'fallback' && inline === 1);
+    delete process.env.ANTHROPIC_API_KEY; sent = null; inline = 0;
+    r = await ST.translateStudio('제목');
+    t('키가 없으면 Claude 를 부르지 않고 예전 번역기로', sent === null && r.engine === 'fallback' && inline === 1);
+  } finally {
+    global.fetch = oldFetch; console.warn = oldWarn;
+    if (oldKey === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = oldKey;
+    if (oldS) require.cache[sp] = oldS; else delete require.cache[sp];
+    if (oldT) require.cache[tp] = oldT; else delete require.cache[tp];
+  }
+  const SRC = R('api/_lib/studioTranslate.js').replace(/\/\*[\s\S]*?\*\//g, '');
+  t('아무것도 저장하지 않고, 커뮤니티 번역기는 건드리지 않는다', !/supabase|\.insert\(|\.update\(/i.test(SRC) && /gpt-4o-mini/.test(R('api/_lib/translate.js')) && !/studioTranslate/.test(R('api/_lib/translate.js')));
+  t('키는 환경에서만 읽는다 (코드에 적지 않는다)', /process\.env\.ANTHROPIC_API_KEY/.test(SRC) && !/sk-ant-/.test(SRC));
+  {
+    const fn = (JSON.parse(R('vercel.json')).functions || {})['api/admin/studio/translate.js'] || {};
+    t('번역 함수에 기다릴 시간을 준다 (본문 번역 22초 + 예전 번역기)', fn.maxDuration >= 45, String(fn.maxDuration));
+  }
+  t('화면은 그대로다 — 같은 주소에 묻고, 사람이 고친 영문은 덮어쓰지 않는다', /\/api\/admin\/studio\/translate/.test(UI) && /if\(b\.key === 'en'\) enAuto = !ta\.value\.trim\(\);/.test(UI));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);
