@@ -40,6 +40,7 @@ function chain(table) {
   c.eq = (k, v) => { c._eqs.push([k, v]); return c; };
   c.update = (patch) => { DB.updates.push({ table, patch, eqs: c._eqs }); c._isUpdate = true; return c; };
   c.insert = (row) => { DB.inserts.push({ table, row }); c._isInsert = true; return c; };
+  c.upsert = (row) => { (DB.upserts = DB.upserts || []).push({ table, row }); c._isUpsert = true; return c; };
   c.maybeSingle = async () => ({ data: DB.sub, error: null });
   c.single = async () => {
     if (c._isInsert) return { data: { id: 'new-article', status: (DB.inserts[DB.inserts.length - 1] || {}).row && DB.inserts[DB.inserts.length - 1].row.status || 'draft' }, error: null };
@@ -70,6 +71,16 @@ stub('api/_lib/cors.js', { handleCors: () => false });
 stub('api/_lib/rateLimit.js', { rateLimit: () => false, RATE_LIMITS: { api: {}, upload: {} } });
 const TG = [];
 stub('api/_lib/telegram.js', { sendTextToTelegramSafe: async (m) => { TG.push(m); return true; } });
+/* 2026-12-23 — 수락 시 빠진 한국어·영어 번역. 진짜 AI 는 부르지 않는다. TR.fail 이면 실패를 흉내 낸다. */
+const TR = { fail: false, calls: [] };
+stub('api/_lib/articleSubmissionTranslate.js', { translateForPublish: async (s) => {
+  TR.calls.push(s.body_lang);
+  if (TR.fail) throw new Error('translation_unparsed');
+  const src = { title: s.title, subtitle: s.subtitle || '', body: s.body };
+  const fake = (l) => ({ title: '[' + l + '] ' + s.title, subtitle: '', body: '[' + l + '] ' + s.body });
+  return { ko: s.body_lang === 'ko' ? src : fake('ko'), en: s.body_lang === 'en' ? src : fake('en'),
+    original: (s.body_lang === 'ko' || s.body_lang === 'en') ? null : Object.assign({ lang: s.body_lang }, src) };
+} });
 
 const RR = require(P('api/_lib/articleReviewReasons.js'));
 const review = require(P('api/article-submissions/[id]/review.js'));
@@ -99,7 +110,7 @@ function form(over) {
     coverUrl: PREFIX + 'cover.jpg', imageUrls: [PREFIX + 'a.jpg'],
   }, over || {});
 }
-function reset(sub) { DB.sub = sub; DB.updates = []; DB.inserts = []; DB.updateResult = null; SENT.length = 0; TG.length = 0; AUTH_USER = USER; }
+function reset(sub) { DB.sub = sub; DB.updates = []; DB.inserts = []; DB.upserts = []; DB.updateResult = null; SENT.length = 0; TG.length = 0; AUTH_USER = USER; }
 const ALL9 = ['ko', 'en', 'it', 'fr', 'es', 'ja', 'zh', 'ru', 'de'];
 
 (async () => {
@@ -163,7 +174,7 @@ const ALL9 = ['ko', 'en', 'it', 'fr', 'es', 'ja', 'zh', 'ru', 'de'];
   reset(baseSub({ fee_type: 'free', payment_status: 'none', status: 'pending' }));
   r = await call(review, { method: 'POST', query: { id: SUB_ID }, body: { action: 'approve' } });
   t('예전 무료 접수분은 약속대로 청구 없이 수락, 초안으로만', r.code === 200 && DB.inserts[0] && DB.inserts[0].row.status === 'draft', r.code + ' ' + JSON.stringify(r.body).slice(0, 120));
-  reset(baseSub({ fee_type: 'standard', payment_status: 'waived', status: 'pending', review_reasons: ['title'], revision_count: 1,
+  reset(baseSub({ fee_type: 'standard', payment_status: 'waived', status: 'pending', review_reasons: ['title'], revision_count: 1, body_lang: 'ko',
     title: '봄 컬렉션 ㅡ 그리고 여름', body: '첫 문단 — 둘째 문장.\n\n2020–2024 기록' }));
   r = await call(review, { method: 'POST', query: { id: SUB_ID }, body: { action: 'approve' } });
   const ap = DB.updates.find((u) => u.table === 'article_submissions');
@@ -177,7 +188,18 @@ const ALL9 = ['ko', 'en', 'it', 'fr', 'es', 'ja', 'zh', 'ru', 'de'];
   reset(baseSub({ fee_type: 'standard', payment_status: 'paid', status: 'pending', body_lang: 'ja' }));
   r = await call(review, { method: 'POST', query: { id: SUB_ID }, body: { action: 'approve' } });
   const _rowJa = (DB.inserts[0] && DB.inserts[0].row) || {};
-  t('일본어 원문은 초안 (한국어·영어 번역 뒤 발행)', r.code === 200 && _rowJa.status === 'draft' && _rowJa.slug === null && _rowJa.web_only === true, r.code + ' ' + _rowJa.status);
+  // 2026-12-23 도메니코 "2번 고쳐줘" — 어떤 언어든 수락하면 바로 게시. 한국어·영어 칸은 번역으로 채운다.
+  t('일본어 원문도 수락 즉시 게시', r.code === 200 && _rowJa.status === 'published' && !!_rowJa.slug && _rowJa.web_only === true, r.code + ' ' + _rowJa.status);
+  t('한국어 칸·영어 칸이 번역으로 채워진다', /^\[ko\]/.test(_rowJa.title) && /^\[en\]/.test(_rowJa.title_en) && /\[en\]/.test(String(_rowJa.content_en)), _rowJa.title + ' | ' + _rowJa.title_en);
+  const _orig = DB.upserts && DB.upserts.find((x) => x.table === 'seo_translations');
+  t('일본어 칸에는 기고자 원문이 들어간다', _orig && _orig.row.lang === 'ja' && _orig.row.kind === 'article' && _orig.row.content_id === 'new-article'
+    && _orig.row.body.indexOf('[') === -1, JSON.stringify(_orig && _orig.row).slice(0, 160));
+  reset(baseSub({ fee_type: 'standard', payment_status: 'authorized', paypal_authorization_id: 'AUTH-1', status: 'pending', body_lang: 'zh' }));
+  TR.fail = true;
+  r = await call(review, { method: 'POST', query: { id: SUB_ID }, body: { action: 'approve' } });
+  TR.fail = false;
+  t('번역이 실패하면 청구도 게시도 안 한다 (502, 다시 누르면 됨)', r.code === 502 && r.body.code === 'translation_failed' && !DB.inserts.length
+    && !DB.updates.some((x) => x.patch && x.patch.payment_status === 'paid'), r.code + ' ' + JSON.stringify(DB.updates).slice(0, 160));
 
   console.log('\n=== 4. 재제출 핸들러 ===');
   reset(baseSub({ status: 'revision', user_id: OTHER }));

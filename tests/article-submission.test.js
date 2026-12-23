@@ -170,14 +170,14 @@ t('AI 는 결과·요금을 정하지 않는다고 프롬프트에 적혀 있다
   const RV = CODE('api/article-submissions/[id]/review.js');
   /* 2026-12-23 도메니코 "600유로를 지불하고 내가 받아들이면 입금이되고 글이 게시되는 구조" —
      수락(도메니코가 직접 누르는 버튼)이 곧 게시다. 단, 청구가 된 뒤에만, 한국어·영어 원문만 바로 게시. */
-  t('수락하면 한국어·영어 원문은 게시, 그 밖은 draft', /canPublish && pubSlug \? 'published' : 'draft'/.test(RV)
-    && /sub\.body_lang === 'ko' \|\| sub\.body_lang === 'en'/.test(RV));
+  t('수락하면 어떤 언어든 게시 (빠진 한국어·영어는 번역), 예전 무료분만 draft', /canPublish && pubSlug \? 'published' : 'draft'/.test(RV)
+    && /const canPublish = !_legacyFree && !!tr;/.test(RV));
   t('게시보다 청구가 먼저다 (청구 실패면 409 capture_failed)',
     RV.indexOf("code: 'capture_failed'") !== -1 && RV.indexOf("code: 'capture_failed'") < RV.indexOf(".from('articles').insert(row)"));
   t('웹사이트 전용으로 게시한다 (web_only)', /web_only: true/.test(RV));
   t('기고 출처를 남긴다 (source_article_submission_id)', /source_article_submission_id: sub\.id/.test(RV));
   t('credits 는 배열로 넣는다 (렌더러가 배열을 돈다)', /credits: bylineName\s*\n?\s*\?\s*\[\{/.test(RV) || /\? \[\{ role: 'Words'/.test(RV));
-  t('본문은 안전한 HTML 로 바꿔 넣는다 (bodyToSafeHtml)', /A\.bodyToSafeHtml\(A\.stripDashes\(sub\.body\)\)/.test(RV));
+  t('본문은 안전한 HTML 로 바꿔 넣는다 (bodyToSafeHtml)', /A\.bodyToSafeHtml\(A\.stripDashes\(koSrc\.body\)\)/.test(RV) && /A\.bodyToSafeHtml\(A\.stripDashes\(tr\.en\.body\)\)/.test(RV));
   t('€600 이 묶이지도 결제되지도 않았으면 승인하지 않는다 (409 fee_unpaid)',
     /fee_unpaid/.test(RV) && /PAID_OK\.indexOf\(_pay\) === -1/.test(RV));
   t('€790 금액을 따로 적지 않고 공용 상수를 쓴다 (두 벌이면 한쪽만 올라간다)',

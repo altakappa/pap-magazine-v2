@@ -62,6 +62,23 @@ const fnSrc = h.slice(h.indexOf('function _papIgIsUrl'), h.indexOf('function _pa
 const ctx = {}; new Function('ctx', fnSrc + '; ctx.bad=_papIgBad;')(ctx);
 t('화면 판정 = 서버 판정', cases.every(([v, okc]) => ctx.bad(v) === !okc), cases.filter(([v, okc]) => ctx.bad(v) !== !okc).map((c) => c[0]).join(', '));
 
+// ── 게재 후 크레딧 수정 화면 (2026-12-23 "이것도 맞춰줘") ──
+{
+  const ce = require('../api/_lib/creditEdit');
+  const b1 = ce.sanitizeBrands([{ name: 'balenciaga', instagram: 'www.instagram.com/balenciaga' }]);
+  t('크레딧 수정: 브랜드 인스타 주소는 거절', b1.rows === null && b1.code === 'INSTAGRAM_HANDLE_FORMAT', JSON.stringify(b1));
+  const c1 = ce.sanitizeCredits([{ name: 'Kim', roles: ['Photographer'], instagram: 'https://instagram.com/kim' }]);
+  t('크레딧 수정: 팀 인스타 주소는 거절', c1.rows === null && c1.code === 'INSTAGRAM_HANDLE_FORMAT', JSON.stringify(c1));
+  const b2 = ce.sanitizeBrands([{ name: 'Balenciaga', instagram: 'balenciaga' }]);
+  t('크레딧 수정: @ 없는 아이디는 @ 를 붙여 받는다', b2.rows && b2.rows[0].instagram === '@balenciaga');
+  const c2 = ce.sanitizeCredits([{ name: 'Kim', roles: ['Photographer'], instagram: '' }]);
+  t('크레딧 수정: 빈 칸은 그대로 받는다', c2.rows && c2.rows[0].instagram === '');
+  const API = fs.readFileSync(path.join(__dirname, '..', 'api/editorials/[id]/credits.js'), 'utf8');
+  t('크레딧 수정 API 가 코드를 돌려준다', /code: c\.code \|\| null/.test(API) && /code: b\.code \|\| null/.test(API));
+  const MP = fs.readFileSync(path.join(__dirname, '..', 'frontend/mypage.html'), 'utf8');
+  t('크레딧 수정 화면도 저장 전에 막는다', /인스타그램은 @아이디 형식으로만/.test(MP) && /_igRows\[g\]\.instagram = '@' \+ _bare/.test(MP));
+}
+
 console.log(`\npassed: ${pass}   failed: ${fail}`);
 if (fail) process.exit(1);
 console.log('✅ ig-handle-format passed');

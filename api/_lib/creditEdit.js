@@ -53,6 +53,15 @@ function cleanHandle(v) {
   return h ? '@' + h : '';
 }
 
+/* 2026-12-23 도메니코 "인스타그램은 @balenciaga 이렇게 무조건" — 게재 후 크레딧 수정 화면도 서브미션과 같은 규칙.
+   주소(www.instagram.com/xxx)·아이디 문법 밖 값은 저장하지 않는다. 판정은 igHandleFormat 한 곳. */
+function igHandleError(raw, where) {
+  const r = require('./igHandleFormat').check(stripTags(raw));
+  if (r.ok) return null;
+  return 'Instagram must be written as @handle (for example @balenciaga), not as a link: '
+    + where + ' "' + stripTags(raw).slice(0, 60) + '"';
+}
+
 /** 웹사이트: javascript: 스킴만 잘라낸다(크레딧은 화면에 링크로 나간다). */
 function cleanWebsite(v) {
   const s = stripTags(v);
@@ -93,6 +102,8 @@ function sanitizeCredits(input) {
     if (!roles.length) return { rows: null, error: 'credits[' + i + '].roles is required' };
     if (roles.length > MAX_ROLES_PER_ROW) return { rows: null, error: 'credits[' + i + '].roles exceed ' + MAX_ROLES_PER_ROW };
 
+    const _igErrC = igHandleError(raw.instagram, name);
+    if (_igErrC) return { rows: null, error: _igErrC, code: 'INSTAGRAM_HANDLE_FORMAT' };
     const instagram = cleanHandle(raw.instagram);
     if (instagram.length > LIMITS.instagram) return { rows: null, error: 'credits[' + i + '].instagram too long' };
     const website = cleanWebsite(raw.website);
@@ -120,6 +131,8 @@ function sanitizeBrands(input) {
     const name = toBrandCase(stripTags(raw.name));   // 2026-09-14 첫 글자 대문자, 나머지 소문자
     if (!name) return { rows: null, error: 'brands[' + i + '].name is required' };
     if (name.length > LIMITS.name) return { rows: null, error: 'brands[' + i + '].name too long' };
+    const _igErrB = igHandleError(raw.instagram, name);
+    if (_igErrB) return { rows: null, error: _igErrB, code: 'INSTAGRAM_HANDLE_FORMAT' };
     const instagram = cleanHandle(raw.instagram);
     if (instagram.length > LIMITS.instagram) return { rows: null, error: 'brands[' + i + '].instagram too long' };
     rows.push({ name: name, instagram: instagram });

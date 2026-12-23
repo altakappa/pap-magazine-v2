@@ -16686,9 +16686,19 @@ async function artSetFee(id, feeType) {
     feeType === 'branded' ? '€790 안내 메일을 보냈습니다.' : '무료로 되돌렸습니다.');
 }
 async function artApprove(id) {
-  if (!confirm('승인하고 기사 초안을 만듭니다. 발행은 따로 해야 합니다. 계속할까요?')) return;
+  var sub = _artSubById(id);
+  var std = _artIsStandard(sub);
+  /* 2026-12-23 — €600 건: 빠진 한국어·영어를 번역(1~2분) → €600 청구 → 웹사이트 게시. 번역이 실패하면 청구하지 않는다. */
+  if (!confirm(std
+      ? '수락합니다.\n① 빠진 한국어·영어를 자동 번역 (1~2분)\n② €600 청구\n③ 웹사이트에 바로 게시\n번역이 실패하면 청구하지 않습니다. 계속할까요?'
+      : '승인하고 기사 초안을 만듭니다. 발행은 따로 해야 합니다. 계속할까요?')) return;
   var fb = document.getElementById('artSubFeedback');
-  await _artReview(id, { action: 'approve', feedback: fb ? fb.value : '' }, '승인했습니다. 기사 초안이 만들어졌습니다.');
+  var btn = document.querySelector('[data-artapprove="' + id + '"]');
+  var label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = std ? '번역·청구·게시 중… (1~2분)' : '처리 중…'; }
+  var ok = await _artReview(id, { action: 'approve', feedback: fb ? fb.value : '' },
+    std ? '수락했습니다. €600 을 청구했고 웹사이트에 게시했습니다.' : '승인했습니다. 기사 초안이 만들어졌습니다.');
+  if (!ok && btn) { btn.disabled = false; btn.textContent = label; }
 }
 async function artReject(id) {
   var fb = document.getElementById('artSubFeedback');

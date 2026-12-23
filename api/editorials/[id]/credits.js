@@ -96,9 +96,9 @@ module.exports = async function handler(req, res) {
     const brandsIn = body.brands === undefined ? prevBrands : body.brands;
 
     const c = ce.sanitizeCredits(creditsIn);
-    if (c.error) return res.status(400).json({ message: c.error, reason: 'invalid_credits' });
+    if (c.error) return res.status(400).json({ message: c.error, reason: 'invalid_credits', code: c.code || null });
     const b = ce.sanitizeBrands(brandsIn);
-    if (b.error) return res.status(400).json({ message: b.error, reason: 'invalid_brands' });
+    if (b.error) return res.status(400).json({ message: b.error, reason: 'invalid_brands', code: b.code || null });
     const nextCredits = c.rows;
     const nextBrands = b.rows;
 

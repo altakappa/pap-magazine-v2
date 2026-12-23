@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta name="pap-ui-i18n" content="mypage" data-v="20">
+<meta name="pap-ui-i18n" content="mypage" data-v="21">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="PAP Magazine - My Page">
@@ -1521,6 +1521,19 @@ async function mpSaveCredits(){
       say(_papUIL('팀 크레딧의 이름과 역할은 비울 수 없습니다.','Name and role are required for every team credit.'), true);
       return;
     }
+  }
+  // 2026-12-23 도메니코 — 인스타그램은 "@아이디" 만. 주소(www.instagram.com/xxx)는 저장하지 않는다.
+  // 서버(api/_lib/creditEdit.js → igHandleFormat)와 같은 규칙. '@' 만 빠진 아이디는 붙여 준다.
+  var _igRows = credits.concat(brands);
+  for(var g = 0; g < _igRows.length; g++){
+    var _igv = String(_igRows[g].instagram || '').trim();
+    if(!_igv) continue;
+    var _bare = _igv.replace(/^@/, '');
+    if(/instagram\.com|instagr\.am|https?:|www\.|\//i.test(_igv) || !/^[A-Za-z0-9._]{1,30}$/.test(_bare)){
+      say(_papUIL('인스타그램은 @아이디 형식으로만 적어 주세요 (예: @balenciaga). 주소(링크)는 안 됩니다: ','Write Instagram as @handle (for example @balenciaga), not as a link: ') + _igv, true);
+      return;
+    }
+    _igRows[g].instagram = '@' + _bare;
   }
   // 라틴 전용은 서브미션 폼과 같은 검사기를 쓴다(규칙이 두 벌이 되지 않게).
   if(typeof window._papValidateLatinOnly === 'function'){

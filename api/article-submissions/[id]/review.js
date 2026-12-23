@@ -214,6 +214,22 @@ module.exports = async function handler(req, res) {
       /* 예전(2026-12-23 이전) "무료" 약속으로 접수된 건(fee_type free · payment_status none)은 그 약속대로
          청구 없이 수락하고, 예전처럼 초안으로만 만든다. 바꿀지 말지는 도메니코가 정한다. */
       const _legacyFree = String(sub.fee_type || '') === 'free' && _pay === 'none';
+      /* 2026-12-23 도메니코 "2번 고쳐줘" — 어떤 언어로 썼든 수락하면 바로 게시한다.
+         사이트 기사는 한국어 칸과 영어 칸이 둘 다 있어야 하므로 빠진 쪽을 **청구 전에** 번역한다.
+         번역이 실패하면 청구하지 않고 502 로 돌려준다 → 다시 누르면 된다(묶인 돈은 그대로).
+         그래야 "돈을 받았으면 글은 게시돼 있다" 가 늘 참이다. */
+      let tr = null, trErr = null;
+      if (!_legacyFree) {
+        try {
+          tr = await require('../../_lib/articleSubmissionTranslate').translateForPublish(sub);
+        } catch (te) { trErr = (te && te.message) || String(te); console.error('[article-review] 번역 실패:', trErr); }
+        if (!tr) {
+          return res.status(502).json({
+            message: 'Automatic translation failed, so nothing was charged and nothing was published. Try again in a minute.',
+            code: 'translation_failed', detail: String(trErr || '').slice(0, 120),
+          });
+        }
+      }
       if (_legacyFree) {
         /* 청구 없음 */
       } else if (_pay === 'authorized') {
@@ -234,18 +250,22 @@ module.exports = async function handler(req, res) {
       const gallery = [sub.cover_url].concat(Array.isArray(sub.image_urls) ? sub.image_urls : []).filter(Boolean);
       /* 2026-12-23 도메니코 "글쓸때 'ㅡ' 이건 빼줘" → 게시될 때 자동으로 뺀다(articleSubmission.stripDashes).
          기고자 원문(article_submissions.body)은 그대로 둔다. */
-      const cleanTitle = A.stripDashes(sub.title).trim();
-      const cleanSubtitle = sub.subtitle ? A.stripDashes(sub.subtitle).trim() : null;
-      const safeContent = A.bodyToSafeHtml(A.stripDashes(sub.body));
+      /* 한국어 칸 = 한국어(원문 또는 번역), 영어 칸 = 영어(원문 또는 번역). 번역이 없으면 예전처럼 원문을 넣는다. */
+      const koSrc = tr ? tr.ko : { title: sub.title, subtitle: sub.subtitle, body: sub.body };
+      const cleanTitle = A.stripDashes(koSrc.title).trim();
+      const cleanSubtitle = koSrc.subtitle ? A.stripDashes(koSrc.subtitle).trim() : null;
+      const safeContent = A.bodyToSafeHtml(A.stripDashes(koSrc.body));
+      const enTitle = tr ? A.stripDashes(tr.en.title).trim() : (sub.body_lang === 'en' ? cleanTitle : null);
+      const enContent = tr ? A.bodyToSafeHtml(A.stripDashes(tr.en.body)) : (sub.body_lang === 'en' ? safeContent : null);
       /* 2026-12-23 도메니코 — 수락하면 **웹사이트에만** 게시된다(web_only: 홈 캐러셀만 빠지고 목록·상세·검색·사이트맵에 나간다).
          한국어·영어 원문은 바로 published. 다른 언어(일본어·중국어 등) 원문은 사이트의 기준 칸(한국어·영어)에 넣을
          번역이 아직 없으므로 draft 로 만들고 텔레그램으로 알린다(번역 후 도메니코가 발행). */
-      const canPublish = !_legacyFree && (sub.body_lang === 'ko' || sub.body_lang === 'en');
+      const canPublish = !_legacyFree && !!tr;   // 예전 무료 접수분은 예전처럼 초안
       let pubSlug = null;
       if (canPublish) {
         try {
           const { generateAsciiSlug, ensureUniqueSlug } = require('../../_lib/slug');
-          pubSlug = await ensureUniqueSlug(supabaseAdmin, 'articles', generateAsciiSlug(cleanTitle, sub.body_lang === 'en' ? cleanTitle : null) || 'article');
+          pubSlug = await ensureUniqueSlug(supabaseAdmin, 'articles', generateAsciiSlug(cleanTitle, enTitle) || 'article');
         } catch (_) { pubSlug = null; }
       }
       const bylineName = sub.author_name || null;
@@ -257,8 +277,8 @@ module.exports = async function handler(req, res) {
         // 작성 언어가 영어면 영어 칸에도 같은 본문을 넣는다 — 언어 전환 시
         // 본문이 비어 보이지 않게(상세는 비-한국어 모드에서 content_en 을 본다).
         content: safeContent,
-        content_en: sub.body_lang === 'en' ? safeContent : null,
-        title_en: sub.body_lang === 'en' ? cleanTitle : null,
+        content_en: enContent,
+        title_en: enTitle,
         thumbnail_url: sub.cover_url || null,
         hero_image_url: sub.cover_url || null,
         gallery,
@@ -283,6 +303,22 @@ module.exports = async function handler(req, res) {
         throw insErr;
       }
 
+      /* 원문이 한국어·영어가 아니면 그 언어 칸에는 기계 번역이 아니라 **기고자 원문**을 넣는다.
+         backfill-translations 크론은 이미 있는 (kind, content_id, lang) 을 건너뛰므로 원문이 덮이지 않는다. */
+      if (tr && tr.original) {
+        try {
+          const o = tr.original;
+          const { error: stErr } = await supabaseAdmin.from('seo_translations').upsert({
+            kind: 'article', content_id: article.id, lang: o.lang,
+            title: A.stripDashes(o.title).trim().slice(0, 300),
+            description: o.subtitle ? A.stripDashes(o.subtitle).trim().slice(0, 2000) : null,
+            body: A.bodyToSafeHtml(A.stripDashes(o.body)),
+            updated_at: now,
+          }, { onConflict: 'kind,content_id,lang' });
+          if (stErr) console.error('[article-review] 원문 언어 칸 저장 실패:', stErr.message);
+        } catch (e3) { console.error('[article-review] 원문 언어 칸 저장 실패:', (e3 && e3.message) || e3); }
+      }
+
       const { error: e } = await supabaseAdmin.from('article_submissions')
         .update({
           status: 'approved',
@@ -304,7 +340,9 @@ module.exports = async function handler(req, res) {
         console.error('[article-review] 승인 메일 실패(승인은 저장됨):', (e2 && e2.message) || e2);
       }
       try {
-        await sendTextToTelegramSafe((article.status === 'published' ? '✅ 아티클 기고 수락 → €600 청구 → 웹사이트 게시' : '✅ 아티클 기고 수락 → €600 청구 → 기사 초안 (원문 ' + sub.body_lang + ', 한국어·영어 번역 후 발행 필요)')
+        await sendTextToTelegramSafe((article.status === 'published'
+            ? '✅ 아티클 기고 수락 → ' + (_legacyFree ? '청구 없음(예전 무료 접수분)' : '€600 청구') + ' → 웹사이트 게시 (원문 ' + sub.body_lang + (tr && sub.body_lang !== 'ko' && sub.body_lang !== 'en' ? ', 한국어·영어 자동 번역' : '') + ')'
+            : '📝 아티클 기고 수락 → ' + (_legacyFree ? '청구 없음(예전 무료 접수분)' : '€600 청구') + ' → 기사 초안 (발행은 기사 화면에서)')
           + '\n제목: ' + String(cleanTitle || '').slice(0, 80)
           + (article.status === 'published' && pubSlug ? '\nhttps://www.pap-magazine.com/article/' + pubSlug : '')
           + '\narticle=' + article.id

@@ -38,7 +38,9 @@ t('숫자 사이 – 는 하이픈', sd('2020–2024') === '2020-2024');
 t('ㅡ ― – — 가 하나도 안 남는다', !/[ㅡ―–—]/.test(sd('a ㅡ b ― c – d — e\nㅡ 줄 머리\n줄 끝 —')));
 t('보통 하이픈은 그대로', sd('co-founder') === 'co-founder');
 const RV = CODE('api/article-submissions/[id]/review.js');
-t('게시할 때 제목·부제·본문에 적용', /A\.stripDashes\(sub\.title\)/.test(RV) && /A\.stripDashes\(sub\.subtitle\)/.test(RV) && /A\.stripDashes\(sub\.body\)/.test(RV));
+t('게시할 때 한국어·영어·원문 칸 모두에 적용', /A\.stripDashes\(koSrc\.title\)/.test(RV) && /A\.stripDashes\(koSrc\.subtitle\)/.test(RV)
+  && /A\.stripDashes\(koSrc\.body\)/.test(RV) && /A\.stripDashes\(tr\.en\.title\)/.test(RV) && /A\.stripDashes\(tr\.en\.body\)/.test(RV)
+  && /A\.stripDashes\(o\.title\)/.test(RV) && /A\.stripDashes\(o\.body\)/.test(RV));
 
 console.log('\n=== 3. 결제 흐름 (에디토리얼과 같게) ===');
 const IDX = CODE('api/article-submissions/index.js');
@@ -92,6 +94,41 @@ t('선택 화면: €600 · 9개 언어 · 48시간', ALL9.every((l) => /600/.te
 const ADM = R('frontend/pap-admin.js');
 t('관리자: €600 묶임 전에는 수락 버튼이 막힌다', /_artIsStandard/.test(ADM) && /수락 → €600 청구 → 웹사이트 게시/.test(ADM));
 
-console.log('\npassed: ' + pass + '   failed: ' + fail);
-if (fail) { console.log('❌ article-fee-600 FAILED'); process.exit(1); }
-console.log('✅ article-fee-600 passed');
+console.log('\n=== 7. 어떤 언어든 수락하면 게시 (2026-12-23 "2번 고쳐줘") ===');
+(async () => {
+  const TRL = require('../api/_lib/articleSubmissionTranslate');
+  const p = TRL.buildPrompt({ title: 'T', subtitle: '', body: 'B' }, 'ja', 'ko');
+  t('번역 지시: 줄임·요약 금지, 문단 유지, 긴 줄표 금지', /Do not shorten/.test(p) && /Keep every paragraph/.test(p) && /Never use long dashes/.test(p));
+  t('응답 칸 나누기', JSON.stringify(TRL.parseReply('<<<TITLE>>>\nA\n<<<SUBTITLE>>>\n\n<<<BODY>>>\nB\n\nC\n<<<END>>>')) === JSON.stringify({ title: 'A', subtitle: '', body: 'B\n\nC' }));
+  t('모양이 틀린 응답은 버린다', TRL.parseReply('Here is the translation: ...') === null);
+  t('지나치게 짧은 번역은 버린다', !TRL.plausibleLength('가'.repeat(2000), 'short') && TRL.plausibleLength('가'.repeat(2000), 'a'.repeat(900)));
+  const calls = [];
+  const fake = async (prompt) => {
+    const to = /into (\w+)/.exec(prompt)[1]; calls.push(to);
+    return { text: '<<<TITLE>>>\n' + to + ' title\n<<<SUBTITLE>>>\n\n<<<BODY>>>\n' + to + ' ' + 'x'.repeat(1500) + '\n<<<END>>>', stopReason: 'end_turn' };
+  };
+  const body = 'あ'.repeat(2000);
+  const r1 = await TRL.translateForPublish({ title: '題', body, body_lang: 'ja' }, { callClaude: fake });
+  t('일본어 원문 → 한국어·영어 둘 다 번역, 원문은 따로', calls.sort().join(',') === 'English,Korean' && r1.ko.title === 'Korean title' && r1.en.title === 'English title' && r1.original.lang === 'ja' && r1.original.body === body);
+  calls.length = 0;
+  const r2 = await TRL.translateForPublish({ title: '제목', body: '가'.repeat(1600), body_lang: 'ko' }, { callClaude: fake });
+  t('한국어 원문 → 영어만 번역', calls.join(',') === 'English' && r2.ko.title === '제목' && r2.original === null);
+  calls.length = 0;
+  const r3 = await TRL.translateForPublish({ title: 'Title', body: 'word '.repeat(800), body_lang: 'en' }, { callClaude: fake });
+  t('영어 원문 → 한국어만 번역', calls.join(',') === 'Korean' && r3.en.title === 'Title');
+  let threw = false;
+  try { await TRL.translateForPublish({ title: 'T', body, body_lang: 'zh' }, { callClaude: async () => ({ text: '<<<TITLE>>>\nx', stopReason: 'max_tokens' }) }); } catch (_) { threw = true; }
+  t('잘린 번역이면 실패로 본다', threw);
+  t('수락: 번역 → 청구 순서, 번역 실패면 502 (청구 없음)', RV.indexOf('translateForPublish(sub)') !== -1 && RV.indexOf('translateForPublish(sub)') < RV.indexOf("'approved', _tg") && /translation_failed/.test(RV));
+  t('원문 언어 칸에 기고자 원문', /from\('seo_translations'\)\.upsert/.test(RV) && /lang: o\.lang/.test(RV));
+  const VJ = JSON.parse(R('vercel.json'));
+  // 키에 [id] 를 쓰면 글롭이 문자 클래스로 읽혀 빌드가 깨진다(telegram-editorial-dispatch 테스트). * 로 쓴다.
+  const _rk = 'api/article-submissions/*/review.js';
+  t('수락 함수 시간 300초 (번역 1~2분)', VJ.functions[_rk] && VJ.functions[_rk].maxDuration === 300);
+  t('관리자: 수락 버튼이 진행 중 표시', /번역·청구·게시 중/.test(R('frontend/pap-admin.js')));
+
+  console.log('\npassed: ' + pass + '   failed: ' + fail);
+  if (fail) { console.log('❌ article-fee-600 FAILED'); process.exit(1); }
+  console.log('✅ article-fee-600 passed');
+})().catch((e) => { console.log('❌ article-fee-600 FAILED (예외)', e && e.message); process.exit(1); });
+
