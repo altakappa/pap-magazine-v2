@@ -340,6 +340,18 @@ module.exports = async function handler(req, res) {
         console.error('[submissions] 접수 메일 실패(접수는 저장됨):', (_e && _e.message) || _e);
       }
 
+      // 2026-12-23 도메니코 "아티클 기고나 에디토리얼 제출시 텔레그램으로 알려줘" — 모든 신규 에디토리얼 접수를 알린다.
+      // ★ await (서버리스 프리즈). 실패해도 접수는 막지 않는다. 아래 공동작업·풀레터·프리미엄 알림은 그대로 추가로 간다.
+      try {
+        let _feeTxt = '';
+        try { const _c = require('../_lib/submissionPayment').effectiveFeeCents(submission); _feeTxt = _feeWaiver ? '면제' : ('€' + Math.round((Number(_c) || 0) / 100)); } catch (_) {}
+        await sendTextToTelegramSafe('🖼️ 에디토리얼 접수'
+          + '\n제목: ' + String(submission.title || '').slice(0, 80)
+          + '\n제출자: ' + String(data.contactName || data.studio || user.email || user.id).slice(0, 80)
+          + (_feeTxt ? '\n게재료: ' + _feeTxt : '')
+          + '\nsubmission=' + submission.id);
+      } catch (_) {}
+
       // 2026-09-12 도메니코 — 공동작업자가 지정되면 텔레그램으로 알린다(관리자가 인스타그램에서 초대를 보내야 하므로).
       // 2026-09-24 도메니코 "반드시 인스타그램용 이미지와 크레딧과 함께": ① 머리말 ② 크레딧(복사용 별도 메시지)은 여기서,
       // ③ 4:5 합성 이미지는 워커(api/submissions/collab-telegram.js)로 — 합성은 무거워 이 요청 안에서 돌리지 않는다.

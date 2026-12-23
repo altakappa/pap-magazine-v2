@@ -54,28 +54,34 @@ module.exports = withCronGuard('submission-authorization-sweep', async function 
   const now = Date.now();
   const stats = { scanned: 0, warned: 0, voided: 0, failed: 0 };
 
-  const { data: rows, error } = await supabaseAdmin
-    .from('submissions')
-    .select('id, title, status, payment_status, paypal_authorization_id, authorized_at')
-    .eq('payment_status', 'authorized')
-    .not('paypal_authorization_id', 'is', null)
-    .order('authorized_at', { ascending: true })
-    .limit(MAX_PER_RUN);
-  if (error) throw error;
+  /* 2026-12-23 — 아티클 기고(€600)도 같은 48시간 규칙. 두 표를 같이 훑는다(새 크론을 늘리지 않는다). */
+  const rows = [];
+  for (const table of ['submissions', 'article_submissions']) {
+    const { data, error } = await supabaseAdmin
+      .from(table)
+      .select('id, title, status, payment_status, paypal_authorization_id, authorized_at')
+      .eq('payment_status', 'authorized')
+      .not('paypal_authorization_id', 'is', null)
+      .order('authorized_at', { ascending: true })
+      .limit(MAX_PER_RUN);
+    if (error) throw error;
+    (data || []).forEach((r) => rows.push(Object.assign({ _table: table }, r)));
+  }
 
-  stats.scanned = (rows || []).length;
+  stats.scanned = rows.length;
   const warnList = [];
   const voidList = [];
   const failList = [];
 
-  for (const row of rows || []) {
+  for (const row of rows) {
+    const _label = (row._table === 'article_submissions' ? '[아티클] ' : '') + (row.title || row.id);
     if (!row.authorized_at) continue;
     const deadline = new Date(slaDeadlineFrom(row.authorized_at)).getTime();
     const hoursLeft = (deadline - now) / 3600000;
 
     if (hoursLeft > 0) {
       if (hoursLeft <= WARN_WITHIN_HOURS) {
-        warnList.push('· ' + (row.title || row.id) + ' — 남은 시간 ' + hoursLeft.toFixed(1) + 'h');
+        warnList.push('· ' + _label + ' — 남은 시간 ' + hoursLeft.toFixed(1) + 'h');
         stats.warned += 1;
       }
       continue;
@@ -84,11 +90,11 @@ module.exports = withCronGuard('submission-authorization-sweep', async function 
     // 마감 초과 — 묶인 돈을 푼다.
     const v = await voidAuthorization(row.paypal_authorization_id);
     if (!v.ok && !isAlreadySettled(v.code)) {
-      failList.push('· ' + (row.title || row.id) + ' — void 실패 ' + (v.code || v.status));
+      failList.push('· ' + _label + ' — void 실패 ' + (v.code || v.status));
       stats.failed += 1;
       continue;
     }
-    const { error: upErr } = await supabaseAdmin.from('submissions').update({
+    const { error: upErr } = await supabaseAdmin.from(row._table).update({
       payment_status: 'awaiting_authorization',
       authorization_voided_at: new Date().toISOString(),
       paypal_authorization_id: null,
@@ -97,11 +103,11 @@ module.exports = withCronGuard('submission-authorization-sweep', async function 
       updated_at: new Date().toISOString(),
     }).eq('id', row.id);
     if (upErr) {
-      failList.push('· ' + (row.title || row.id) + ' — 보이드는 됐으나 DB 반영 실패');
+      failList.push('· ' + _label + ' — 보이드는 됐으나 DB 반영 실패');
       stats.failed += 1;
       continue;
     }
-    voidList.push('· ' + (row.title || row.id));
+    voidList.push('· ' + _label);
     stats.voided += 1;
   }
 

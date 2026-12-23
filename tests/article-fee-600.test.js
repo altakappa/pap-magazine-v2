@@ -1,0 +1,97 @@
+/**
+ * 아티클 기고 €600 회귀 테스트 (2026-12-23)
+ *
+ * 도메니코: "아티클 기고는 무조건 600유로의 비용을 받는걸로해줘. 유료서브미션과 마찬가지로
+ * 600유로를 지불하고 내가 받아들이면 입금이되고 글이 게시되는 구조야. 그리고 글쓸때 'ㅡ' 이건 빼줘.
+ * 브랜드 홍보도 상관없고 어떤글이든 상관없어 다만 웹사이트에만 올라가는 글이야.
+ * 아티클 기고나 에디토리얼 제출시 텔레그램으로 알려줘. 아티클은 우리가 다루고 있는 언어라면 어떤 언어로든."
+ * 선택: 결제는 에디토리얼과 같게 · 'ㅡ' 는 게시될 때 자동 제거 · 분량은 언어별 기본값.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const R = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const CODE = (f) => R(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+let pass = 0, fail = 0;
+function t(n, c, d) { if (c) { pass++; console.log('  ✓', n); } else { fail++; console.log('  ✗', n); if (d) console.log('     ', d); } }
+const ALL9 = ['ko', 'en', 'de', 'it', 'fr', 'es', 'ja', 'zh', 'ru'];
+
+console.log('\n=== 1. 언어·분량·금액 ===');
+const A = require('../api/_lib/articleSubmission');
+t('9개 언어를 받는다', ALL9.every((l) => A.normalizeBodyLang(l) === l) && A.normalizeBodyLang('pt') === null);
+t('€600 = 60000 센트', A.ARTICLE_FEE_CENTS === 60000);
+t('글자로 세는 언어: 한국어 1,600 · 일본어 2,000 · 중국어 1,400',
+  A.CHAR_LANG_MIN.ko === 1600 && A.CHAR_LANG_MIN.ja === 2000 && A.CHAR_LANG_MIN.zh === 1400);
+t('일본어 1,999자는 모자라고 2,000자는 된다', !A.measureBody('あ'.repeat(1999), 'ja').ok && A.measureBody('あ'.repeat(2000), 'ja').ok);
+t('중국어는 글자, 단위 chars', A.measureBody('字'.repeat(1400), 'zh').ok && A.measureBody('字', 'zh').unit === 'chars');
+t('독일어·러시아어는 800단어', !A.measureBody(Array(799).fill('Wort').join(' '), 'de').ok
+  && A.measureBody(Array(800).fill('слово').join(' '), 'ru').ok && A.measureBody('a', 'ru').unit === 'words');
+const O = require('../api/_lib/paypalOrders');
+t('모든 아티클 결제 금액은 서버가 €600 로 정한다', O.resolveAmount({ fee_type: 'standard' }, 'article_fee').cents === 60000);
+
+console.log('\n=== 2. 긴 줄표 자동 제거 (게시될 때) ===');
+const sd = A.stripDashes;
+t('ㅡ → 쉼표', sd('봄 컬렉션 ㅡ 그리고 여름') === '봄 컬렉션, 그리고 여름', sd('봄 컬렉션 ㅡ 그리고 여름'));
+t('— → 쉼표', sd('The show — and the city') === 'The show, and the city', sd('The show — and the city'));
+t('숫자 사이 – 는 하이픈', sd('2020–2024') === '2020-2024');
+t('ㅡ ― – — 가 하나도 안 남는다', !/[ㅡ―–—]/.test(sd('a ㅡ b ― c – d — e\nㅡ 줄 머리\n줄 끝 —')));
+t('보통 하이픈은 그대로', sd('co-founder') === 'co-founder');
+const RV = CODE('api/article-submissions/[id]/review.js');
+t('게시할 때 제목·부제·본문에 적용', /A\.stripDashes\(sub\.title\)/.test(RV) && /A\.stripDashes\(sub\.subtitle\)/.test(RV) && /A\.stripDashes\(sub\.body\)/.test(RV));
+
+console.log('\n=== 3. 결제 흐름 (에디토리얼과 같게) ===');
+const IDX = CODE('api/article-submissions/index.js');
+t('접수 = €600 결제 승인 대기', /fee_type: 'standard'/.test(IDX) && /payment_status: 'awaiting_authorization'/.test(IDX));
+t('응답이 결제 승인을 요구한다', /needsAuthorization: true/.test(IDX));
+const ORD = CODE('api/article-submissions/paypal-order.js');
+t('주문: 수락 전 AUTHORIZE', /'AUTHORIZE'/.test(ORD));
+const AUTH = CODE('api/article-submissions/paypal-authorize.js');
+t('승인 확정 엔드포인트가 아티클 표를 쓴다', /from\('article_submissions'\)/.test(AUTH) && /authorizeOrder/.test(AUTH));
+t('수락: 먼저 청구, 실패하면 게시 안 함', /settleSubmissionAuthorization\(supabaseAdmin, sub, 'approved'/.test(RV)
+  && RV.indexOf("'approved', _tg") < RV.indexOf(".from('articles').insert(row)") && /capture_failed/.test(RV));
+t('거절·보완: 묶인 돈을 푼다', /settleSubmissionAuthorization\(supabaseAdmin, sub, 'rejected'/.test(RV)
+  && /settleSubmissionAuthorization\(supabaseAdmin, sub, 'revision'/.test(RV));
+t('정산 함수가 아티클 표로 돌아간다', /table: 'article_submissions'/.test(RV));
+const SET = CODE('api/_lib/settleAuthorization.js');
+t('정산 함수가 표 이름을 받는다', /db\.from\(table\)/.test(SET) && !/db\.from\('submissions'\)/.test(SET));
+const SW = CODE('api/cron/submission-authorization-sweep.js');
+t('48시간 자동 풀림이 아티클도 훑는다 (새 크론 없음)', /\['submissions', 'article_submissions'\]/.test(SW) && /from\(row\._table\)/.test(SW));
+const RS = CODE('api/article-submissions/[id]/resubmit.js');
+t('보완 후 다시 내면 다시 묶는다', /payment_status: 'awaiting_authorization'/.test(RS) && /needsAuthorization/.test(RS) && /payment_status'/.test(R('api/article-submissions/[id]/resubmit.js')));
+
+console.log('\n=== 4. 웹사이트 전용 ===');
+t('기사는 web_only', /web_only: true/.test(RV));
+const TP = CODE('api/cron/threads-post.js');
+t('스레드 자동게시는 기고 글을 빼고 고른다', /\.is\('source_article_submission_id', null\)/.test(TP));
+
+console.log('\n=== 5. 텔레그램 ===');
+t('아티클 접수 알림 (€600)', /아티클 기고 접수 \(€600/.test(IDX) && /await sendTextToTelegramSafe/.test(IDX));
+const SUBX = CODE('api/submissions/index.js');
+t('모든 에디토리얼 접수 알림 (await)', /await sendTextToTelegramSafe\('🖼️ 에디토리얼 접수'/.test(SUBX));
+t('결제 승인됨 알림', /아티클 기고료 결제 승인됨/.test(R('api/article-submissions/paypal-authorize.js')));
+
+console.log('\n=== 6. 화면 ===');
+const F = R('frontend/submission-article.html');
+t('폼: 9개 언어 선택지', ALL9.every((l) => F.indexOf('name="bodyLang" value="' + l + '"') !== -1));
+t('폼: 저장 뒤 PayPal 묶기', /mode: 'authorize'/.test(F) && /\/api\/article-submissions\/paypal-authorize/.test(F) && /holdArticleFee\(subId\)/.test(F));
+t('폼: 결제 모듈을 싣는다', /pap-submission-fee\.js/.test(F) && /pap-api\.js/.test(F));
+t('폼: 홍보성 자진신고·€790 이 없다', !/name="promo"/.test(F) && !/790/.test(F));
+const keys = ['glFreeTitle', 'glPaidBody', 'glRuleNote', 'glReq1', 'okPayLaterTitle', 'okPayLaterBody', 'okPayCta', 'promoDesc'];
+function dictLine(src, l) { return (src.match(new RegExp('^' + l + ':\\{.*$', 'm')) || [''])[0]; }
+function val(line, k) { const m = line.match(new RegExp('[{,]' + k + ":'((?:[^'\\\\]|\\\\.)*)'")); return m ? m[1] : null; }
+t('폼: 새 문구 9개 언어', ALL9.every((l) => keys.every((k) => val(dictLine(F, l), k))));
+t('폼: 새 문구에 긴 줄표가 없다', ALL9.every((l) => keys.every((k) => !/[ㅡ―–—]/.test(val(dictLine(F, l), k) || ''))));
+t('폼: 9개 언어 문구에 600 이 적혀 있다', ALL9.every((l) => /600/.test(val(dictLine(F, l), 'glFreeTitle') || '')));
+const ST = R('frontend/submission-article-status.html');
+t('현황: 묶기 버튼 (authorize)', /needsAuthorization\(s\)/.test(ST) && /data-mode="authorize"/.test(ST) && /authorize: '\/api\/article-submissions\/paypal-authorize'/.test(ST));
+t('현황: feeHeld 9개 언어', ALL9.every((l) => val(dictLine(ST, l), 'feeHeld')));
+t('현황: 결제 문구에 790 이 없다', ALL9.every((l) => !/790/.test((val(dictLine(ST, l), 'payBtn') || '') + (val(dictLine(ST, l), 'payNote') || ''))));
+const SEL = R('frontend/submission-select.html');
+t('선택 화면: €600 · 9개 언어 · 48시간', ALL9.every((l) => /600/.test(val(dictLine(SEL, l), 'f2') || '') && /9/.test(val(dictLine(SEL, l), 'g2') || '') && /48/.test(val(dictLine(SEL, l), 'r2') || '')));
+const ADM = R('frontend/pap-admin.js');
+t('관리자: €600 묶임 전에는 수락 버튼이 막힌다', /_artIsStandard/.test(ADM) && /수락 → €600 청구 → 웹사이트 게시/.test(ADM));
+
+console.log('\npassed: ' + pass + '   failed: ' + fail);
+if (fail) { console.log('❌ article-fee-600 FAILED'); process.exit(1); }
+console.log('✅ article-fee-600 passed');

@@ -107,7 +107,9 @@ function t(n, c, d) { if (c) { pass++; console.log('  ✓', n); } else { fail++;
     const row = (inserted && inserted.row) || {};
     t('카테고리가 매핑된다 (fashion → Fashion)', row.category === 'Fashion', String(row.category));
     t('분량이 기록된다', row.word_count === 820, String(row.word_count));
-    t('접수는 pending · free · none', row.status === 'pending' && row.fee_type === 'free' && row.payment_status === 'none');
+    // 2026-12-23 도메니코 — 모든 아티클 €600: 접수 직후 PayPal 로 묶는다
+    t('접수는 pending · standard · awaiting_authorization', row.status === 'pending' && row.fee_type === 'standard' && row.payment_status === 'awaiting_authorization');
+    t('응답이 €600 결제 승인을 요구한다', r.body && r.body.fee && r.body.fee.cents === 60000 && r.body.fee.needsAuthorization === true, JSON.stringify(r.body && r.body.fee));
     t('소셜 동의가 기록된다', row.social_consent === true);
     t('자진신고가 기록된다', row.promo_self_declared === false);
     t('이미지는 커버 1 + 본문 2', row.cover_url === PREFIX + 'cover.jpg' && row.image_urls.length === 2);
@@ -117,7 +119,11 @@ function t(n, c, d) { if (c) { pass++; console.log('  ✓', n); } else { fail++;
   const cases = [
     ['제목 없음', { title: '   ' }, 'TITLE_REQUIRED'],
     ['분류가 화이트리스트 밖', { topic: 'politics' }, 'TOPIC_INVALID'],
-    ['작성 언어가 ko/en 이 아님', { bodyLang: 'ja' }, 'BODY_LANG_INVALID'],
+    ['작성 언어가 9개 언어 밖', { bodyLang: 'pt' }, 'BODY_LANG_INVALID'],
+    ['일본어 1,999자', { bodyLang: 'ja', body: 'あ'.repeat(1999) }, 'BODY_TOO_SHORT'],
+    ['중국어 1,399자', { bodyLang: 'zh', body: '字'.repeat(1399) }, 'BODY_TOO_SHORT'],
+    ['독일어 799단어', { bodyLang: 'de', body: Array(799).fill('Wort').join(' ') }, 'BODY_TOO_SHORT'],
+    ['인스타그램을 주소로 씀', { authorInstagram: 'www.instagram.com/balenciaga' }, 'INSTAGRAM_HANDLE_FORMAT'],
     ['본문 없음', { body: '  ' }, 'BODY_REQUIRED'],
     ['본문에 태그', { body: Array(820).fill('word').join(' ') + ' <script>x</script>' }, 'BODY_HTML_REJECTED'],
     ['영문 799단어', { body: Array(799).fill('word').join(' ') }, 'BODY_TOO_SHORT'],
@@ -131,7 +137,6 @@ function t(n, c, d) { if (c) { pass++; console.log('  ✓', n); } else { fail++;
     ['웹사이트가 http(s) 아님', { authorWebsite: 'javascript:alert(1)' }, 'WEBSITE_INVALID'],
     ['소셜 동의 없음', { socialConsent: false }, 'SOCIAL_CONSENT_REQUIRED'],
     ['약관 동의 없음', { termsAgreed: false }, 'TERMS_REQUIRED'],
-    ['자진신고를 고르지 않음', { promoSelfDeclared: undefined }, 'PROMO_DECLARATION_REQUIRED'],
   ];
   for (const [name, over, code] of cases) {
     const r = await run(base(over));
@@ -149,8 +154,20 @@ function t(n, c, d) { if (c) { pass++; console.log('  ✓', n); } else { fail++;
     const r = await run(base({ promoSelfDeclared: true }));
     t('자진신고 예도 접수된다 (거절이 아니다 — 심사에서 판정)', r.code === 201, String(r.code));
     t('자진신고 예가 기록된다', inserted && inserted.row.promo_self_declared === true);
-    t('자진신고 예여도 제출 단계에서는 청구가 없다',
-      inserted && inserted.row.fee_type === 'free' && inserted.row.payment_status === 'none');
+    t('자진신고 예여도 같은 €600 (홍보성 판정 없음)',
+      inserted && inserted.row.fee_type === 'standard' && inserted.row.payment_status === 'awaiting_authorization');
+  }
+  {
+    const r = await run(base({ promoSelfDeclared: undefined }));
+    t('자진신고를 안 골라도 접수된다 (2026-12-23 폐지)', r.code === 201, String(r.code));
+  }
+  {
+    const r = await run(base({ bodyLang: 'ja', body: 'あ'.repeat(2000) }));
+    t('일본어 2,000자는 접수된다', r.code === 201 && inserted && inserted.row.body_lang === 'ja', String(r.code));
+  }
+  {
+    const r = await run(base({ authorInstagram: '@pap.magazine' }));
+    t('@아이디는 받는다 (저장은 @ 없이)', r.code === 201 && inserted && inserted.row.author_instagram === 'pap.magazine', String(r.code) + ' ' + (inserted && inserted.row.author_instagram));
   }
   console.log('\npassed: ' + pass + '   failed: ' + fail);
   if (fail) { console.log('❌ article-submission-handler FAILED'); process.exit(1); }

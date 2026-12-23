@@ -39,10 +39,12 @@ t('홍보성이면 €790', (function () {
 })());
 t('€790 은 공용 상수를 그대로 쓴다 (두 벌이면 한쪽만 올라간다)',
   O.resolveAmount({ fee_type: 'branded' }, 'article_fee').cents === SUBMISSION_FEE_CENTS.branded);
-t('무료 건은 값을 매기지 않는다', O.resolveAmount({ fee_type: 'free' }, 'article_fee').error === 'not_a_paid_article');
-t('fee_type 이 없으면 값을 매기지 않는다',
-  O.resolveAmount({}, 'article_fee').error === 'not_a_paid_article'
-  && O.resolveAmount(null, 'article_fee').error === 'not_a_paid_article');
+// 2026-12-23 도메니코 "아티클 기고는 무조건 600유로" — 예전 branded(€790) 판정분만 그 약속을 지킨다
+t('모든 아티클은 €600 (standard)', O.resolveAmount({ fee_type: 'standard' }, 'article_fee').cents === 60000);
+t('예전 무료 접수분·fee_type 없음도 €600', O.resolveAmount({ fee_type: 'free' }, 'article_fee').cents === 60000
+  && O.resolveAmount({}, 'article_fee').cents === 60000);
+t('€600 은 articleSubmission.ARTICLE_FEE_CENTS 한 곳', require('../api/_lib/articleSubmission').ARTICLE_FEE_CENTS === 60000);
+t('행이 없으면 값을 매기지 않는다', O.resolveAmount(null, 'article_fee').error === 'not_a_paid_article');
 // 클라이언트가 fee_type 을 실어 보내도 소용없다 — 서버가 DB 행을 읽어 넘긴다.
 t('금액 인자를 받는 경로가 없다 (resolveAmount 는 행과 종류만 받는다)',
   O.resolveAmount.length <= 3, String(O.resolveAmount.length));
@@ -63,9 +65,9 @@ t('모르는 접두어는 null', O.parseCustomId('zz|X') === null && O.parseCust
 console.log('\n=== 3. 주문 생성 ===');
 const ORD = CODE('api/article-submissions/paypal-order.js');
 t('결제 경로는 strict 인증 (로그아웃 뒤 옛 토큰 차단)', /requireAuthStrict/.test(ORD));
-t('intent 는 CAPTURE — 심사가 이미 끝난 뒤의 결제다', /intent: 'CAPTURE'/.test(ORD));
-t('AUTHORIZE 로 묶는 경로가 없다 (Honor Period 안에 캡처할 심사 시점이 없다)',
-  !/AUTHORIZE/.test(ORD));
+// 2026-12-23 — 에디토리얼과 같다: 심사 전엔 AUTHORIZE(묶기), 이미 수락된 건만 CAPTURE
+t('심사 전에는 AUTHORIZE, 수락된 건은 CAPTURE', /String\(sub\.status\) === 'approved' \? 'CAPTURE' : 'AUTHORIZE'/.test(ORD));
+t('이미 묶인 건은 새 주문을 만들지 않는다 (409 already_authorized)', /already_authorized/.test(ORD));
 t('소유자를 확인한다', /sub\.user_id\) !== String\(user\.id\)/.test(ORD) && /not_owner/.test(ORD));
 t('이미 결제·면제된 건은 새 주문을 만들지 않는다',
   /already_paid/.test(ORD) && /already_waived/.test(ORD));

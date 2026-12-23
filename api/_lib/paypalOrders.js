@@ -79,9 +79,15 @@ function resolveAmount(sub, kind, addon) {
    * 금액은 submissionPayment.SUBMISSION_FEE_CENTS.branded 를 그대로 빌려 쓴다 —
    * 두 벌로 적으면 한쪽만 올라간다. */
   if (kind === 'article_fee') {
-    if (!sub || String(sub.fee_type) !== 'branded') return { error: 'not_a_paid_article' };
-    const { SUBMISSION_FEE_CENTS } = require('./submissionPayment');
-    return { cents: SUBMISSION_FEE_CENTS.branded, label: 'PAP MAGAZINE article publication fee' };
+    /* 2026-12-23 도메니코 — 아티클 기고는 **무조건 €600** (홍보성 판정 없음). 금액은 articleSubmission 한 곳.
+       예전(€790, 홍보성 판정 후 안내)에 branded 로 판정돼 결제를 기다리던 건이 있으면 그 약속을 지킨다. */
+    if (!sub) return { error: 'not_a_paid_article' };
+    if (String(sub.fee_type) === 'branded') {
+      const { SUBMISSION_FEE_CENTS } = require('./submissionPayment');
+      return { cents: SUBMISSION_FEE_CENTS.branded, label: 'PAP MAGAZINE article publication fee' };
+    }
+    const { ARTICLE_FEE_CENTS } = require('./articleSubmission');
+    return { cents: ARTICLE_FEE_CENTS, label: 'PAP MAGAZINE article publication fee' };
   }
   if (kind === 'submission_addon') {
     const cents = ADDON_FEE_CENTS[addon];

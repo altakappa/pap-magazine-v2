@@ -49,7 +49,7 @@ function parseArticleFields(d, userId) {
   const category = A.categoryForTopic(topic);
 
   const bodyLang = A.normalizeBodyLang(d.bodyLang || d.body_lang);
-  if (!bodyLang) return bad('BODY_LANG_INVALID', 'Articles are accepted in English or Korean', { received: String(d.bodyLang || d.body_lang || '').slice(0, 20) });
+  if (!bodyLang) return bad('BODY_LANG_INVALID', 'Articles are accepted in English, Korean, Japanese, Chinese, German, Italian, French, Spanish or Russian', { received: String(d.bodyLang || d.body_lang || '').slice(0, 20) });
 
   const articleBody = stripControl(d.body).slice(0, A.MAX.body);
   if (!articleBody.trim()) return bad('BODY_REQUIRED', 'Article body is required');
@@ -69,10 +69,13 @@ function parseArticleFields(d, userId) {
     if (hasDangerousHtml(f)) return bad('FIELD_HTML_REJECTED', 'One of the text fields contains markup that is not allowed.');
   }
 
-  const authorInstagram = String(d.authorInstagram || d.author_instagram || '').trim().replace(/^@+/, '');
-  if (authorInstagram && !/^[A-Za-z0-9._]{1,30}$/.test(authorInstagram)) {
-    return bad('INSTAGRAM_INVALID', 'Instagram handle may contain letters, numbers, dots and underscores only.');
+  // 2026-12-23 도메니코 — "@아이디" 만. 주소는 거절. 첫 접수(index.js)와 같은 판정(igHandleFormat).
+  const _ig = require('./igHandleFormat').check(d.authorInstagram || d.author_instagram || '');
+  if (!_ig.ok) {
+    return bad(_ig.reason === 'url' ? 'INSTAGRAM_HANDLE_FORMAT' : 'INSTAGRAM_INVALID',
+      'Write the Instagram account as @handle (for example @balenciaga), not as a link. Letters, numbers, dots and underscores only.');
   }
+  const authorInstagram = _ig.value ? _ig.value.slice(1) : '';
   const authorWebsite = safeHttpUrl(d.authorWebsite || d.author_website);
   if ((d.authorWebsite || d.author_website) && !authorWebsite) return bad('WEBSITE_INVALID', 'The website must be a valid http(s) address.');
 

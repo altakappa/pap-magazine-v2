@@ -71,6 +71,10 @@ module.exports = async function handler(req, res) {
     if (String(sub.status) === 'rejected' || String(sub.status) === 'withdrawn') {
       return res.status(409).json({ code: 'not_payable', message: 'This submission is not awaiting payment' });
     }
+    // 2026-12-23 — 이미 묶여 있으면 새로 묶지 않는다(한도가 두 번 잠긴다). 에디토리얼과 같은 규칙.
+    if (String(sub.payment_status) === 'authorized') {
+      return res.status(409).json({ code: 'already_authorized', message: 'Payment already authorized' });
+    }
 
     const amt = resolveAmount(sub, 'article_fee', null);
     if (amt.error) return res.status(400).json({ code: amt.error, message: 'Cannot price this item' });
@@ -87,7 +91,10 @@ module.exports = async function handler(req, res) {
       method: 'POST',
       headers: { 'PayPal-Request-Id': requestId },
       body: JSON.stringify({
-        intent: 'CAPTURE',   // 위 주석 — 심사가 이미 끝난 뒤의 결제다
+        /* 2026-12-23 도메니코 — €600 은 에디토리얼 유료 서브미션과 같게: 심사 전이면 AUTHORIZE(묶기만),
+           수락 때 청구, 거절·보완이면 풀림. 이미 승인된(옛 €790 판정) 건만 CAPTURE 로 바로 결제한다.
+           캡처·승인 확정은 paypal-capture.js(CAPTURE) · paypal-authorize.js(AUTHORIZE) 가 한다. */
+        intent: String(sub.status) === 'approved' ? 'CAPTURE' : 'AUTHORIZE',
         purchase_units: [{
           custom_id: buildCustomId('article_fee', submissionId, null),
           description: amt.label.slice(0, 127),

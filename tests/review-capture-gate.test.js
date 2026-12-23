@@ -94,7 +94,8 @@ console.log('=== 두 번 청구되지 않는다 ===');
     /if \(pay === 'paid'\) return \{ already: 'paid' \};/.test(settle),
     '재시도가 안전해야 "청구 먼저" 전략이 성립한다');
   ok('캡처에 멱등키를 쓴다',
-    /captureAuthorization\(authId, cents, 'pap-cap-' \+ sub\.id\)/.test(settle));
+    // 2026-12-23 — 아티클 기고(€600)도 같은 함수: 표마다 접두어가 달라 두 표의 id 가 겹쳐도 키가 섞이지 않는다
+    /captureAuthorization\(authId, cents, \(table === 'submissions' \? 'pap-cap-' : 'pap-acap-'\) \+ sub\.id\)/.test(settle));
 }
 
 console.log('=== 2026-08-12 가드는 그대로 살아 있다 ===');

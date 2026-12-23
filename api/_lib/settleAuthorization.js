@@ -30,8 +30,11 @@ const { feeForType, storedSubmissionType } = require('./submissionPayment');
  * @param {object} sub       갱신된 submissions 행 (payment_status·paypal_authorization_id 포함)
  * @param {string} status    'approved' | 'rejected' | 'revision' | 'pending'
  * @param {function} notify  async (text) => void  — 반드시 await 되는 알림 함수
+ * @param {object} [opts]    2026-12-23 아티클 기고(€600)도 같은 정산을 쓴다:
+ *                           { table: 'article_submissions', cents: 60000 }. 없으면 에디토리얼(submissions).
  */
-async function settleSubmissionAuthorization(db, sub, status, notify) {
+async function settleSubmissionAuthorization(db, sub, status, notify, opts) {
+  const table = (opts && opts.table) || 'submissions';
   const say = typeof notify === 'function' ? notify : async () => {};
   if (!sub) return { skipped: 'no_submission' };
 
@@ -51,18 +54,18 @@ async function settleSubmissionAuthorization(db, sub, status, notify) {
   const nowIso = new Date().toISOString();
 
   if (status === 'approved') {
-    const cents = require('./submissionPayment').effectiveFeeCents(sub);   // 2026-10-03 할인 반영
+    const cents = (opts && opts.cents) || require('./submissionPayment').effectiveFeeCents(sub);   // 2026-10-03 할인 반영
     if (!cents) {
       await say('🚨 승인했는데 금액을 산출할 수 없다 — 수동 확인 필요 submission=' + sub.id
         + ' auth=' + authId);
       return { error: 'cannot_price' };
     }
     // 멱등키 — 심사 저장이 두 번 눌려도 두 번 청구되지 않는다.
-    const r = await captureAuthorization(authId, cents, 'pap-cap-' + sub.id);
+    const r = await captureAuthorization(authId, cents, (table === 'submissions' ? 'pap-cap-' : 'pap-acap-') + sub.id);
     if (!r.ok) {
       if (r.code === 'AUTHORIZATION_ALREADY_CAPTURED' || r.code === 'PREVIOUSLY_CAPTURED') {
         // PayPal 은 이미 받았는데 우리 DB 만 안 바뀐 상태 — 맞춰 준다.
-        await db.from('submissions').update({
+        await db.from(table).update({
           payment_status: 'paid', paid_amount: cents, payment_provider: 'paypal', updated_at: nowIso,
         }).eq('id', sub.id);
         return { captured: true, already: true };
@@ -72,7 +75,7 @@ async function settleSubmissionAuthorization(db, sub, status, notify) {
         + '\n승인이 만료됐을 수 있습니다(2일 SLA 초과). 크리에이터에게 재결제를 요청해야 합니다.');
       return { error: 'capture_failed', code: r.code };
     }
-    const { error: upErr } = await db.from('submissions').update({
+    const { error: upErr } = await db.from(table).update({
       payment_status: 'paid',
       paid_amount: cents,
       payment_provider: 'paypal',
@@ -101,7 +104,7 @@ async function settleSubmissionAuthorization(db, sub, status, notify) {
         + 'submission=' + sub.id + ' auth=' + authId);
       return { error: 'already_captured' };
     }
-    const { error: upErr } = await db.from('submissions').update({
+    const { error: upErr } = await db.from(table).update({
       payment_status: 'voided',
       authorization_voided_at: nowIso,
       updated_at: nowIso,

@@ -39,8 +39,9 @@ t('패션·뷰티·라이프스타일·아트 매핑',
 
 // ── 2. 작성 언어와 본문 하한 ──
 console.log('\n=== 2. 본문 하한 (영문 800단어 / 국문 1,600자) ===');
-t('작성 언어는 ko·en 만', A.normalizeBodyLang('en') === 'en' && A.normalizeBodyLang('KO') === 'ko'
-  && A.normalizeBodyLang('ja') === null && A.normalizeBodyLang('') === null);
+// 2026-12-23 도메니코 "우리가 다루고 있는 언어라면 어떤 언어로든" — 9개 언어
+t('작성 언어는 사이트의 9개 언어', A.normalizeBodyLang('en') === 'en' && A.normalizeBodyLang('KO') === 'ko'
+  && A.normalizeBodyLang('ja') === 'ja' && A.normalizeBodyLang('ru') === 'ru' && A.normalizeBodyLang('pt') === null && A.normalizeBodyLang('') === null);
 {
   const en799 = Array(799).fill('word').join(' ');
   const en800 = Array(800).fill('word').join(' ');
@@ -144,15 +145,16 @@ t('AI 는 결과·요금을 정하지 않는다고 프롬프트에 적혀 있다
   const IDX = CODE('api/article-submissions/index.js');
   t('동의 없으면 400 — 소셜 게재 동의', /SOCIAL_CONSENT_REQUIRED/.test(IDX));
   t('동의 없으면 400 — 약관', /TERMS_REQUIRED/.test(IDX));
-  t('홍보성 자진신고를 고르지 않으면 400', /PROMO_DECLARATION_REQUIRED/.test(IDX));
+  // 2026-12-23 — 모든 아티클 €600: 홍보성 자진신고는 필수가 아니다
+  t('홍보성 자진신고를 요구하지 않는다 (모든 아티클 €600)', !/_reject\(res, user, 'PROMO_DECLARATION_REQUIRED'/.test(IDX));
   t('본문 하한 미달이면 400', /BODY_TOO_SHORT/.test(IDX));
   t('본문에 태그가 있으면 400 (평문만)', /A\.hasHtmlTag\(articleBody\)/.test(IDX) && /BODY_HTML_REJECTED/.test(IDX));
   t('분류 화이트리스트 밖이면 400', /TOPIC_INVALID/.test(IDX) && /A\.normalizeTopic/.test(IDX));
   t('이미지 상한을 서버가 막는다', /TOO_MANY_IMAGES/.test(IDX) && /A\.MAX_BODY_IMAGES/.test(IDX));
   t('모든 이미지 URL 이 자기 폴더 아래인지 확인한다', /isOwnedUrl\(coverUrl, prefix\)/.test(IDX) && /URL_NOT_OWNED/.test(IDX));
   t('웹사이트는 스킴을 검증한다 (safeHttpUrl)', /safeHttpUrl\(d\.authorWebsite/.test(IDX) && /WEBSITE_INVALID/.test(IDX));
-  t('제출 단계에서는 청구가 없다 (fee_type=free · payment_status=none)',
-    /fee_type: 'free'/.test(IDX) && /payment_status: 'none'/.test(IDX));
+  t('접수는 €600 결제 승인 대기로 (fee_type=standard · payment_status=awaiting_authorization)',
+    /fee_type: 'standard'/.test(IDX) && /payment_status: 'awaiting_authorization'/.test(IDX));
   t('소셜 동의를 기록한다 (social_consent)', /social_consent: true/.test(IDX));
   t('자진신고를 기록한다 (promo_self_declared)', /promo_self_declared: promoSelfDeclared/.test(IDX));
   t('접수는 pending 으로만 들어간다', /status: 'pending'/.test(IDX) && !/status: 'approved'/.test(IDX));
@@ -166,14 +168,18 @@ t('AI 는 결과·요금을 정하지 않는다고 프롬프트에 적혀 있다
   // ── 6. 심사 — 발행은 사람이 한다 ──
   console.log('\n=== 6. 심사 (관리자) ===');
   const RV = CODE('api/article-submissions/[id]/review.js');
-  t("articles INSERT 는 status='draft' 로만 (절대 규칙 4)", /status: 'draft'/.test(RV));
-  t("소스에 published 로 넣거나 바꾸는 경로가 없다",
-    !/status: 'published'/.test(RV) && !/'published'/.test(RV));
+  /* 2026-12-23 도메니코 "600유로를 지불하고 내가 받아들이면 입금이되고 글이 게시되는 구조" —
+     수락(도메니코가 직접 누르는 버튼)이 곧 게시다. 단, 청구가 된 뒤에만, 한국어·영어 원문만 바로 게시. */
+  t('수락하면 한국어·영어 원문은 게시, 그 밖은 draft', /canPublish && pubSlug \? 'published' : 'draft'/.test(RV)
+    && /sub\.body_lang === 'ko' \|\| sub\.body_lang === 'en'/.test(RV));
+  t('게시보다 청구가 먼저다 (청구 실패면 409 capture_failed)',
+    RV.indexOf("code: 'capture_failed'") !== -1 && RV.indexOf("code: 'capture_failed'") < RV.indexOf(".from('articles').insert(row)"));
+  t('웹사이트 전용으로 게시한다 (web_only)', /web_only: true/.test(RV));
   t('기고 출처를 남긴다 (source_article_submission_id)', /source_article_submission_id: sub\.id/.test(RV));
   t('credits 는 배열로 넣는다 (렌더러가 배열을 돈다)', /credits: bylineName\s*\n?\s*\?\s*\[\{/.test(RV) || /\? \[\{ role: 'Words'/.test(RV));
-  t('본문은 안전한 HTML 로 바꿔 넣는다 (bodyToSafeHtml)', /A\.bodyToSafeHtml\(sub\.body\)/.test(RV));
-  t('홍보성(€790) 인데 미결제면 승인하지 않는다 (409 fee_unpaid)',
-    /fee_unpaid/.test(RV) && /PAID_OK\.indexOf\(String\(sub\.payment_status\)\) === -1/.test(RV));
+  t('본문은 안전한 HTML 로 바꿔 넣는다 (bodyToSafeHtml)', /A\.bodyToSafeHtml\(A\.stripDashes\(sub\.body\)\)/.test(RV));
+  t('€600 이 묶이지도 결제되지도 않았으면 승인하지 않는다 (409 fee_unpaid)',
+    /fee_unpaid/.test(RV) && /PAID_OK\.indexOf\(_pay\) === -1/.test(RV));
   t('€790 금액을 따로 적지 않고 공용 상수를 쓴다 (두 벌이면 한쪽만 올라간다)',
     /SUBMISSION_FEE_CENTS\.branded/.test(RV) && !/79000/.test(RV));
   t('branded 판정 시 payment_status 를 awaiting_authorization 으로',
@@ -215,7 +221,8 @@ t('AI 는 결과·요금을 정하지 않는다고 프롬프트에 적혀 있다
   console.log('\n=== 10. 폼 ↔ 서버 규칙 정합 ===');
   const F = R('frontend/submission-article.html');
   t('폼의 하한 숫자가 서버와 같다',
-    new RegExp('MIN_EN_WORDS = ' + A.MIN_EN_WORDS).test(F) && new RegExp('MIN_KO_CHARS = ' + A.MIN_KO_CHARS).test(F));
+    new RegExp('MIN_EN_WORDS = ' + A.MIN_EN_WORDS).test(F)
+    && new RegExp('CHAR_LANG_MIN = \\{ ko: ' + A.CHAR_LANG_MIN.ko + ', ja: ' + A.CHAR_LANG_MIN.ja + ', zh: ' + A.CHAR_LANG_MIN.zh + ' \\}').test(F));
   t('폼의 이미지 상한이 서버와 같다', new RegExp('MAX_IMAGES = ' + A.MAX_BODY_IMAGES).test(F));
   t('폼이 7개 분류를 모두 내놓고, 값이 서버 화이트리스트와 같다',
     A.TOPICS.every((x) => F.indexOf('data-topic="' + x + '"') !== -1),
@@ -223,8 +230,8 @@ t('AI 는 결과·요금을 정하지 않는다고 프롬프트에 적혀 있다
   t('폼도 본문 태그를 먼저 막는다 (서버까지 가기 전에 알려준다)', /errBodyHtml/.test(F));
   t('폼이 서버 code 를 화면 문구로 매핑한다 (api 규칙)',
     /BODY_TOO_SHORT: 'errShort'/.test(F) && /SOCIAL_CONSENT_REQUIRED: 'errSocial'/.test(F));
-  t('동의·자진신고 없이 제출 버튼이 통과하지 않는다',
-    /if \(!\$\('social'\)\.checked\)/.test(F) && /if \(!\$\('terms'\)\.checked\)/.test(F) && /if \(!promoEl\)/.test(F));
+  t('동의 없이 제출 버튼이 통과하지 않는다 (자진신고는 2026-12-23 폐지)',
+    /if \(!\$\('social'\)\.checked\)/.test(F) && /if \(!\$\('terms'\)\.checked\)/.test(F) && !/promoEl/.test(F));
   t('이미지는 기존 버킷의 2단계 직접 업로드를 쓴다 (버킷 MIME 어긋남을 안 만든다)',
     /\/api\/submissions\/upload-url/.test(F) && /u\.contentType \|\| files\[i\]\.type/.test(F));
 
@@ -257,7 +264,7 @@ t('AI 는 결과·요금을 정하지 않는다고 프롬프트에 적혀 있다
     serverCodes.indexOf('unsupported_type') !== -1 && /unsupported_type: 'errType'/.test(F),
     '서버 코드: ' + serverCodes.join(','));
   t("폼이 더 이상 없는 코드('invalid_type')를 매핑하지 않는다", !/invalid_type:/.test(F));
-  t('홍보성 €790 안내가 폼에도 적혀 있다', /glPaidTitle/.test(F) && /790/.test(F));
+  t('게재료 €600 안내가 폼에 적혀 있고, 옛 €790 문구는 남지 않았다', /glPaidTitle/.test(F) && /600 EUR/.test(F) && !/790/.test(F));
 
   console.log(`\npassed: ${pass}   failed: ${fail}`);
   if (fail) { console.log('❌ article-submission tests FAILED'); process.exit(1); }

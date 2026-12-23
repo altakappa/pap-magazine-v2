@@ -38,11 +38,35 @@ const TOPIC_TO_CATEGORY = {
 const TOPICS = Object.keys(TOPIC_TO_CATEGORY);
 const CATEGORIES = Array.from(new Set(Object.values(TOPIC_TO_CATEGORY)));
 
-const BODY_LANGS = ['en', 'ko'];
+/* 2026-12-23 도메니코 "아티클은 우리가 다루고 있는 언어라면 어떤 언어로든 제출이 가능하게해줘"
+   → 사이트의 9개 언어. 분량 하한은 언어별 기본값(도메니코 선택 "언어별 기본값"):
+   단어로 세는 언어 800단어, 한국어 1,600자, 일본어 2,000자, 중국어 1,400자(공백 뺀 글자). */
+const BODY_LANGS = ['en', 'ko', 'ja', 'zh', 'de', 'it', 'fr', 'es', 'ru'];
+const CHAR_LANG_MIN = { ko: 1600, ja: 2000, zh: 1400 };
 
 /* 본문 하한 (도메니코 승인 — 내 추천 그대로) */
 const MIN_EN_WORDS = 800;
 const MIN_KO_CHARS = 1600;
+
+/* 2026-12-23 도메니코 "기사 기고 할떄 아티클 기고는 무조건 600유로의 비용을 받는걸로해줘. 유료서브미션과
+   마찬가지로 600유로를 지불하고 내가 받아들이면 입금이되고 글이 게시되는 구조야. 브랜드 홍보도 상관없고
+   어떤글이든 상관없어 다만 웹사이트에만 올라가는 글이야."
+   결제 방식(도메니코 선택 "에디토리얼과 같게"): 제출 때 €600 을 묶고(AUTHORIZE), 수락하면 청구(capture),
+   거절·보완이면 풀고(void), 48시간 안에 심사하지 못하면 자동으로 풀린다(cron/submission-authorization-sweep). */
+const ARTICLE_FEE_CENTS = 60000;
+
+/* 2026-12-23 도메니코 "글쓸때 'ㅡ' 이건 빼줘" → 게시될 때 자동으로 뺀다(도메니코 선택).
+   'ㅡ'(한글 모음으로 쓴 줄표)·'—'·'–'·'―' 를 쉼표로 바꾼다. 앞뒤 공백을 정리하고, 문장 끝·줄 끝이면 지운다.
+   숫자 사이(2020–2024 같은 범위)는 붙임표 '-' 로 바꾼다. */
+function stripDashes(text) {
+  let s = String(text == null ? '' : text);
+  s = s.replace(/(\d)\s*[ㅡ—–―]\s*(\d)/g, '$1-$2');
+  s = s.replace(/\s*[ㅡ—–―]+\s*(?=[.,!?;:)\]」』"'’”]|$)/gm, '');
+  s = s.replace(/^\s*[ㅡ—–―]+\s*/gm, '');
+  s = s.replace(/\s*[ㅡ—–―]+\s*/g, ', ');
+  s = s.replace(/,\s*,/g, ',');
+  return s;
+}
 
 /* 길이 상한 — userHtml.js 의 MAX.content(50,000자)보다 넉넉하면 안 된다. */
 const MAX = {
@@ -71,7 +95,7 @@ function categoryForTopic(v) {
   return t ? TOPIC_TO_CATEGORY[t] : null;
 }
 
-/** 작성 언어를 정규화한다. 'ko'/'en' 만. 그 외는 null. */
+/** 작성 언어를 정규화한다. 사이트 9개 언어만. 그 외는 null. */
 function normalizeBodyLang(v) {
   const l = String(v == null ? '' : v).trim().toLowerCase().slice(0, 2);
   return BODY_LANGS.indexOf(l) === -1 ? null : l;
@@ -93,9 +117,10 @@ function countChars(body) {
  */
 function measureBody(body, bodyLang) {
   const lang = normalizeBodyLang(bodyLang) || 'en';
-  if (lang === 'ko') {
+  if (CHAR_LANG_MIN[lang]) {
     const count = countChars(body);
-    return { unit: 'chars', count, min: MIN_KO_CHARS, ok: count >= MIN_KO_CHARS };
+    const min = CHAR_LANG_MIN[lang];
+    return { unit: 'chars', count, min, ok: count >= min };
   }
   const count = countWords(body);
   return { unit: 'words', count, min: MIN_EN_WORDS, ok: count >= MIN_EN_WORDS };
@@ -166,6 +191,9 @@ module.exports = {
   BODY_LANGS,
   MIN_EN_WORDS,
   MIN_KO_CHARS,
+  CHAR_LANG_MIN,
+  ARTICLE_FEE_CENTS,
+  stripDashes,
   MAX,
   MAX_BODY_IMAGES,
   normalizeTopic,

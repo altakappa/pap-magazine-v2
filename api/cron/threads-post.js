@@ -69,6 +69,8 @@ module.exports = withCronGuard('threads-post', async function handler(req, res) 
       .select('id, title, slug, custom_url, content, category, published_date, gallery, videos, source_media_type, source_instagram_url')
       .eq('status', 'published')
       .gte('published_date', freshCutoff)
+      // 2026-12-23 도메니코 — 아티클 기고(€600)는 "웹사이트에만 올라가는 글". 스레드로 내보내지 않는다.
+      .is('source_article_submission_id', null)
       .order('published_date', { ascending: false }).limit(200);
     if (artsErr) {
       console.error('[threads-post] articles query failed:', artsErr);

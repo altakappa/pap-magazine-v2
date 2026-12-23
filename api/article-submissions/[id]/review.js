@@ -37,6 +37,12 @@ const { sendEmail, templates } = require('../../_lib/email');
 const { resolveEmailLang } = require('../../_lib/emailLocale');
 const { sendTextToTelegramSafe } = require('../../_lib/telegram');
 const RR = require('../../_lib/articleReviewReasons');
+/* 2026-12-23 도메니코 — 아티클 기고는 무조건 €600. 제출 때 묶고(AUTHORIZE), 수락하면 청구, 거절·보완이면 푼다.
+   정산은 에디토리얼과 같은 함수(settleAuthorization)를 테이블만 바꿔 쓴다. */
+const { settleSubmissionAuthorization } = require('../../_lib/settleAuthorization');
+const { resolveAmount } = require('../../_lib/paypalOrders');
+async function _tg(text) { try { await sendTextToTelegramSafe(text); } catch (_) { /* 알림 실패는 무시 */ } }
+function _articleFeeCents(sub) { const a = resolveAmount(sub, 'article_fee', null); return a && a.cents ? a.cents : A.ARTICLE_FEE_CENTS; }
 
 /* 홍보성 아티클 게재료 — 에디토리얼 branded 와 같은 €790 (도메니코 2026-11-11
    "게재료가 790유로로 똑같이 적용"). 금액 상수는 submissionPayment 의 값을
@@ -150,6 +156,8 @@ module.exports = async function handler(req, res) {
         .update({ status: 'rejected', feedback: feedback || null, review_reasons: reasons, reviewed_by: admin.id, reviewed_at: now, updated_at: now })
         .eq('id', id);
       if (e) throw e;
+      // 2026-12-23 — 묶인 €600 을 푼다(청구 없음). 상태 먼저, 돈 나중(에디토리얼과 같은 순서).
+      await settleSubmissionAuthorization(supabaseAdmin, sub, 'rejected', _tg, { table: 'article_submissions', cents: _articleFeeCents(sub) });
       try {
         const prof = await loadProfile(sub.user_id);
         if (prof && prof.email) {
@@ -180,6 +188,8 @@ module.exports = async function handler(req, res) {
         .update({ status: 'revision', feedback: feedback || null, review_reasons: reasons, reviewed_by: admin.id, reviewed_at: now, updated_at: now })
         .eq('id', id);
       if (e) throw e;
+      // 2026-12-23 — 보완 요청이면 묶인 돈을 푼다. 고쳐서 다시 낼 때 다시 묶는다(에디토리얼과 같은 규칙).
+      await settleSubmissionAuthorization(supabaseAdmin, sub, 'revision', _tg, { table: 'article_submissions', cents: _articleFeeCents(sub) });
       try {
         const prof = await loadProfile(sub.user_id);
         if (prof && prof.email) {
@@ -194,32 +204,61 @@ module.exports = async function handler(req, res) {
 
     // ── 승인 → articles draft ──
     if (action === 'approve') {
-      // 유료 건은 결제(또는 면제) 없이 승인하지 않는다. 게재 후엔 받을 길이 없다.
-      if (sub.fee_type === 'branded' && PAID_OK.indexOf(String(sub.payment_status)) === -1) {
-        return res.status(409).json({
-          message: 'This is a promotional piece (€790). Approve it after the fee is settled.',
-          code: 'fee_unpaid',
-          fee_type: sub.fee_type,
-          payment_status: sub.payment_status,
-        });
-      }
       if (sub.published_article_id) {
         return res.status(200).json({ ok: true, unchanged: true, article_id: sub.published_article_id });
       }
+      /* 2026-12-23 도메니코 — "600유로를 지불하고 내가 받아들이면 입금이되고 글이 게시되는 구조".
+         결제 승인(묶기)이 없으면 수락할 수 없다. 묶여 있으면 **먼저 청구**하고, 청구가 안 되면 수락하지 않는다
+         (승인 만료 등) — 돈을 못 받은 채 글이 게시되는 일을 막는다. 예전 무료 접수분(none)도 같은 규칙. */
+      const _pay = String(sub.payment_status || '');
+      /* 예전(2026-12-23 이전) "무료" 약속으로 접수된 건(fee_type free · payment_status none)은 그 약속대로
+         청구 없이 수락하고, 예전처럼 초안으로만 만든다. 바꿀지 말지는 도메니코가 정한다. */
+      const _legacyFree = String(sub.fee_type || '') === 'free' && _pay === 'none';
+      if (_legacyFree) {
+        /* 청구 없음 */
+      } else if (_pay === 'authorized') {
+        const st = await settleSubmissionAuthorization(supabaseAdmin, sub, 'approved', _tg, { table: 'article_submissions', cents: _articleFeeCents(sub) });
+        if (!st || !st.captured) {
+          return res.status(409).json({
+            message: 'Could not charge the €600 fee (the authorization may have expired). Ask the writer to authorize the payment again.',
+            code: 'capture_failed', detail: st && (st.error || st.skipped || st.code),
+          });
+        }
+      } else if (PAID_OK.indexOf(_pay) === -1) {
+        return res.status(409).json({
+          message: 'The €600 fee has not been authorized yet. Approve it after the writer authorizes the payment.',
+          code: 'fee_unpaid', payment_status: sub.payment_status,
+        });
+      }
 
       const gallery = [sub.cover_url].concat(Array.isArray(sub.image_urls) ? sub.image_urls : []).filter(Boolean);
-      const safeContent = A.bodyToSafeHtml(sub.body);
+      /* 2026-12-23 도메니코 "글쓸때 'ㅡ' 이건 빼줘" → 게시될 때 자동으로 뺀다(articleSubmission.stripDashes).
+         기고자 원문(article_submissions.body)은 그대로 둔다. */
+      const cleanTitle = A.stripDashes(sub.title).trim();
+      const cleanSubtitle = sub.subtitle ? A.stripDashes(sub.subtitle).trim() : null;
+      const safeContent = A.bodyToSafeHtml(A.stripDashes(sub.body));
+      /* 2026-12-23 도메니코 — 수락하면 **웹사이트에만** 게시된다(web_only: 홈 캐러셀만 빠지고 목록·상세·검색·사이트맵에 나간다).
+         한국어·영어 원문은 바로 published. 다른 언어(일본어·중국어 등) 원문은 사이트의 기준 칸(한국어·영어)에 넣을
+         번역이 아직 없으므로 draft 로 만들고 텔레그램으로 알린다(번역 후 도메니코가 발행). */
+      const canPublish = !_legacyFree && (sub.body_lang === 'ko' || sub.body_lang === 'en');
+      let pubSlug = null;
+      if (canPublish) {
+        try {
+          const { generateAsciiSlug, ensureUniqueSlug } = require('../../_lib/slug');
+          pubSlug = await ensureUniqueSlug(supabaseAdmin, 'articles', generateAsciiSlug(cleanTitle, sub.body_lang === 'en' ? cleanTitle : null) || 'article');
+        } catch (_) { pubSlug = null; }
+      }
       const bylineName = sub.author_name || null;
 
       const row = {
-        title: sub.title,
-        subtitle: sub.subtitle || null,
+        title: cleanTitle,
+        subtitle: cleanSubtitle,
         category: sub.category,
         // 작성 언어가 영어면 영어 칸에도 같은 본문을 넣는다 — 언어 전환 시
         // 본문이 비어 보이지 않게(상세는 비-한국어 모드에서 content_en 을 본다).
         content: safeContent,
         content_en: sub.body_lang === 'en' ? safeContent : null,
-        title_en: sub.body_lang === 'en' ? sub.title : null,
+        title_en: sub.body_lang === 'en' ? cleanTitle : null,
         thumbnail_url: sub.cover_url || null,
         hero_image_url: sub.cover_url || null,
         gallery,
@@ -228,9 +267,11 @@ module.exports = async function handler(req, res) {
         credits: bylineName
           ? [{ role: 'Words', name: bylineName, instagram: sub.author_instagram || '', website: sub.author_website || '' }]
           : [],
-        slug: null,                 // 발행 시 도메니코가 정한다
-        published_date: null,       // draft 는 게시일 없음
-        status: 'draft',            // 절대 규칙 4 — INSERT 는 draft 로만
+        slug: canPublish ? pubSlug : null,
+        published_date: canPublish ? now.slice(0, 10) : null,
+        // 2026-12-23 도메니코 — 수락(이 버튼)이 곧 게시다. 도메니코가 직접 누르는 행동이라 '발행은 사람이' 규칙 안이다.
+        status: canPublish && pubSlug ? 'published' : 'draft',
+        web_only: true,
         source_article_submission_id: sub.id,
         created_by: admin.id,
       };
@@ -263,9 +304,10 @@ module.exports = async function handler(req, res) {
         console.error('[article-review] 승인 메일 실패(승인은 저장됨):', (e2 && e2.message) || e2);
       }
       try {
-        await sendTextToTelegramSafe('✅ 아티클 기고 승인 → 기사 초안 생성'
-          + '\n제목: ' + String(sub.title || '').slice(0, 80)
-          + '\narticle=' + article.id + ' (draft — 발행은 수동)'
+        await sendTextToTelegramSafe((article.status === 'published' ? '✅ 아티클 기고 수락 → €600 청구 → 웹사이트 게시' : '✅ 아티클 기고 수락 → €600 청구 → 기사 초안 (원문 ' + sub.body_lang + ', 한국어·영어 번역 후 발행 필요)')
+          + '\n제목: ' + String(cleanTitle || '').slice(0, 80)
+          + (article.status === 'published' && pubSlug ? '\nhttps://www.pap-magazine.com/article/' + pubSlug : '')
+          + '\narticle=' + article.id
           + '\nsubmission=' + id);
       } catch (_) {}
 

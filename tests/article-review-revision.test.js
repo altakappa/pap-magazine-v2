@@ -36,13 +36,13 @@ function stub(rel, exp) {
 const DB = { sub: null, updates: [], inserts: [], updateResult: null, profile: { email: 'w@example.com', display_name: 'W', language: 'zh', country: 'HK' }, rows: [] };
 function chain(table) {
   const c = { _eqs: [] };
-  ['select', 'order', 'range', 'in'].forEach((m) => { c[m] = () => c; });
+  ['select', 'order', 'range', 'in', 'limit', 'neq'].forEach((m) => { c[m] = () => c; });   // limit·neq: 게시 slug 중복 확인(2026-12-23)
   c.eq = (k, v) => { c._eqs.push([k, v]); return c; };
   c.update = (patch) => { DB.updates.push({ table, patch, eqs: c._eqs }); c._isUpdate = true; return c; };
   c.insert = (row) => { DB.inserts.push({ table, row }); c._isInsert = true; return c; };
   c.maybeSingle = async () => ({ data: DB.sub, error: null });
   c.single = async () => {
-    if (c._isInsert) return { data: { id: 'new-article', status: 'draft' }, error: null };
+    if (c._isInsert) return { data: { id: 'new-article', status: (DB.inserts[DB.inserts.length - 1] || {}).row && DB.inserts[DB.inserts.length - 1].row.status || 'draft' }, error: null };
     if (table === 'profiles') return { data: DB.profile, error: null };
     return { data: DB.sub, error: null };
   };
@@ -156,11 +156,28 @@ const ALL9 = ['ko', 'en', 'it', 'fr', 'es', 'ja', 'zh', 'ru', 'de'];
   r = await call(review, { method: 'POST', query: { id: SUB_ID }, body: { action: 'reject', reasons: ['off_topic'] } });
   t('결제된 건 거절은 여전히 막힌다 (환불 먼저)', r.code === 409 && r.body.code === 'already_settled');
 
-  reset(baseSub({ fee_type: 'free', payment_status: 'none', status: 'pending', review_reasons: ['title'], revision_count: 1 }));
+  // 2026-12-23 도메니코 — 모든 아티클 €600: 묶이지도 결제되지도 않은 건은 수락할 수 없다
+  reset(baseSub({ fee_type: 'standard', payment_status: 'awaiting_authorization', status: 'pending' }));
+  r = await call(review, { method: 'POST', query: { id: SUB_ID }, body: { action: 'approve' } });
+  t('€600 결제 승인 전이면 수락 409 fee_unpaid', r.code === 409 && r.body.code === 'fee_unpaid' && !DB.inserts.length, r.code + ' ' + JSON.stringify(r.body));
+  reset(baseSub({ fee_type: 'free', payment_status: 'none', status: 'pending' }));
+  r = await call(review, { method: 'POST', query: { id: SUB_ID }, body: { action: 'approve' } });
+  t('예전 무료 접수분은 약속대로 청구 없이 수락, 초안으로만', r.code === 200 && DB.inserts[0] && DB.inserts[0].row.status === 'draft', r.code + ' ' + JSON.stringify(r.body).slice(0, 120));
+  reset(baseSub({ fee_type: 'standard', payment_status: 'waived', status: 'pending', review_reasons: ['title'], revision_count: 1,
+    title: '봄 컬렉션 ㅡ 그리고 여름', body: '첫 문단 — 둘째 문장.\n\n2020–2024 기록' }));
   r = await call(review, { method: 'POST', query: { id: SUB_ID }, body: { action: 'approve' } });
   const ap = DB.updates.find((u) => u.table === 'article_submissions');
   t('승인하면 지난 사유를 비운다', r.code === 200 && ap && Array.isArray(ap.patch.review_reasons) && ap.patch.review_reasons.length === 0, JSON.stringify(ap));
-  t('승인은 여전히 draft 로만', DB.inserts[0] && DB.inserts[0].row.status === 'draft');
+  const _row = (DB.inserts[0] && DB.inserts[0].row) || {};
+  t('웹사이트 전용으로 만든다 (web_only)', _row.web_only === true, JSON.stringify(_row).slice(0, 200));
+  t('게시될 때 긴 줄표가 빠진다 (제목·본문)', _row.title === '봄 컬렉션, 그리고 여름'
+    && String(_row.content).indexOf('—') === -1 && String(_row.content).indexOf('2020-2024') !== -1, _row.title + ' | ' + String(_row.content).slice(0, 120));
+  console.log('    (게시 상태: ' + _row.status + ' · slug=' + _row.slug + ')');
+  t('한국어 원문은 수락 즉시 게시 (slug · 게시일)', _row.status === 'published' && !!_row.slug && /^\d{4}-\d{2}-\d{2}$/.test(String(_row.published_date)), _row.status + ' ' + _row.slug);
+  reset(baseSub({ fee_type: 'standard', payment_status: 'paid', status: 'pending', body_lang: 'ja' }));
+  r = await call(review, { method: 'POST', query: { id: SUB_ID }, body: { action: 'approve' } });
+  const _rowJa = (DB.inserts[0] && DB.inserts[0].row) || {};
+  t('일본어 원문은 초안 (한국어·영어 번역 뒤 발행)', r.code === 200 && _rowJa.status === 'draft' && _rowJa.slug === null && _rowJa.web_only === true, r.code + ' ' + _rowJa.status);
 
   console.log('\n=== 4. 재제출 핸들러 ===');
   reset(baseSub({ status: 'revision', user_id: OTHER }));
@@ -178,10 +195,10 @@ const ALL9 = ['ko', 'en', 'it', 'fr', 'es', 'ja', 'zh', 'ru', 'de'];
 
   // 첫 접수와 같은 code 인지: 같은 나쁜 입력을 두 경로에 넣는다
   const badCases = [
-    ['제목 없음', { title: ' ' }], ['분류 밖', { topic: 'politics' }], ['언어', { bodyLang: 'ja' }],
+    ['제목 없음', { title: ' ' }], ['분류 밖', { topic: 'politics' }], ['언어', { bodyLang: 'pt' }],
     ['본문 태그', { body: Array(820).fill('w').join(' ') + ' <b>x</b>' }], ['짧은 본문', { body: 'short' }],
     ['소개 없음', { authorBio: '' }], ['남의 커버', { coverUrl: 'https://evil.example/x.jpg' }],
-    ['이미지 10장', { imageUrls: Array(10).fill(PREFIX + 'a.jpg') }], ['인스타 형식', { authorInstagram: 'bad handle!' }],
+    ['이미지 10장', { imageUrls: Array(10).fill(PREFIX + 'a.jpg') }], ['인스타 형식', { authorInstagram: 'bad handle!' }], ['인스타 주소', { authorInstagram: 'https://www.instagram.com/balenciaga' }],
     ['웹사이트 스킴', { authorWebsite: 'javascript:alert(1)' }],
   ];
   for (const [name, over] of badCases) {
@@ -241,7 +258,7 @@ const ALL9 = ['ko', 'en', 'it', 'fr', 'es', 'ja', 'zh', 'ru', 'de'];
   t('현황: 새 문구 9개 언어', ALL9.every((l) => { const line = (ST.match(new RegExp('^' + l + ':\\{.*$', 'm')) || [''])[0]; return keysST.every((k) => line.indexOf(k + ':') !== -1); }));
   const FM = R('frontend/submission-article.html');
   t('폼: 수정 모드 엔드포인트', /\/resubmit'/.test(FM) && /editIdFromUrl\(\)/.test(FM));
-  t('폼: 수정 모드는 동의를 다시 묻지 않는다', /if \(!ST\.editId\) \{\s*if \(!promoEl\)/.test(FM));
+  t('폼: 수정 모드는 동의를 다시 묻지 않는다', /if \(!ST\.editId\) \{\s*if \(!\$\('social'\)\.checked\)/.test(FM));
   t('폼: 그대로 둔 이미지는 다시 올리지 않는다', /typeof x !== 'string'/.test(FM));
   const keysFM = ['editBanner', 'btnResubmit', 'okEditTitle', 'okEditBody', 'editLoadFail'];
   t('폼: 새 문구 9개 언어', ALL9.every((l) => { const line = (FM.match(new RegExp('^' + l + ':\\{.*$', 'm')) || [''])[0]; return keysFM.every((k) => line.indexOf(k + ':') !== -1); }));

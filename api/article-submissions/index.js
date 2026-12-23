@@ -96,7 +96,7 @@ module.exports = async function handler(req, res) {
       const category = A.categoryForTopic(topic);
 
       const bodyLang = A.normalizeBodyLang(d.bodyLang || d.body_lang);
-      if (!bodyLang) return _reject(res, user, 'BODY_LANG_INVALID', 'Articles are accepted in English or Korean', { received: String(d.bodyLang || d.body_lang || '').slice(0, 20) });
+      if (!bodyLang) return _reject(res, user, 'BODY_LANG_INVALID', 'Articles are accepted in English, Korean, Japanese, Chinese, German, Italian, French, Spanish or Russian', { received: String(d.bodyLang || d.body_lang || '').slice(0, 20) });
 
       // 본문은 줄바꿈을 보존해야 하므로 cleanText(공백 축약 없음) + 제어문자만 제거.
       const articleBody = stripControl(d.body).slice(0, A.MAX.body);
@@ -127,10 +127,13 @@ module.exports = async function handler(req, res) {
       }
 
       // 인스타 핸들은 글자 제한, 웹사이트는 스킴 검증(관리자 화면에서 <a href> 로 렌더된다).
-      let authorInstagram = String(d.authorInstagram || d.author_instagram || '').trim().replace(/^@+/, '');
-      if (authorInstagram && !/^[A-Za-z0-9._]{1,30}$/.test(authorInstagram)) {
-        return _reject(res, user, 'INSTAGRAM_INVALID', 'Instagram handle may contain letters, numbers, dots and underscores only.');
+      // 2026-12-23 도메니코 — 인스타그램은 "@아이디" 만. 주소(www.instagram.com/xxx)는 거절(api/_lib/igHandleFormat).
+      const _igA = require('../_lib/igHandleFormat').check(d.authorInstagram || d.author_instagram || '');
+      if (!_igA.ok) {
+        return _reject(res, user, _igA.reason === 'url' ? 'INSTAGRAM_HANDLE_FORMAT' : 'INSTAGRAM_INVALID',
+          'Write the Instagram account as @handle (for example @balenciaga), not as a link. Letters, numbers, dots and underscores only.');
       }
+      let authorInstagram = _igA.value ? _igA.value.slice(1) : '';
       const authorWebsite = safeHttpUrl(d.authorWebsite || d.author_website);
       if ((d.authorWebsite || d.author_website) && !authorWebsite) {
         return _reject(res, user, 'WEBSITE_INVALID', 'The website must be a valid http(s) address.');
@@ -160,10 +163,9 @@ module.exports = async function handler(req, res) {
       }
       // 자진신고는 예/아니오 둘 다 유효하다 — 판정을 맡기려는 게 아니라
       // "몰랐다"를 없애기 위해 받는다. 다만 **고르지 않은 것**은 받지 않는다.
+      /* 2026-12-23 도메니코 "브랜드 홍보도 상관없고 어떤글이든 상관없어" — 모든 기고가 €600 이라 홍보성 자진신고는
+         더 이상 필수가 아니다. 보냈으면 기록만 한다. */
       const promoRaw = (d.promoSelfDeclared !== undefined) ? d.promoSelfDeclared : d.promo_self_declared;
-      if (promoRaw !== true && promoRaw !== false) {
-        return _reject(res, user, 'PROMO_DECLARATION_REQUIRED', 'Please state whether this piece promotes a specific brand or artist');
-      }
       const promoSelfDeclared = promoRaw === true;
 
       const { data: sub, error } = await supabaseAdmin
@@ -188,8 +190,10 @@ module.exports = async function handler(req, res) {
           promo_self_declared: promoSelfDeclared,
           terms_agreed: true,
           status: 'pending',
-          fee_type: 'free',          // 판정은 관리자가 심사에서 한다
-          payment_status: 'none',    // 제출 단계에서는 청구가 없다
+          /* 2026-12-23 도메니코 — 무조건 €600. 접수 직후 기고자가 결제 승인(묶기)을 한다.
+             수락하면 청구, 거절·보완이면 풀림, 48시간 안에 심사 못 하면 자동으로 풀림. */
+          fee_type: 'standard',
+          payment_status: 'awaiting_authorization',
         })
         .select()
         .single();
@@ -218,7 +222,7 @@ module.exports = async function handler(req, res) {
       /* AI 홍보성 분석 — INSERT 뒤에 돈다. 실패·시간초과는 promo_ai 를 비워 두고
          넘어간다(관리자가 심사 화면에서 재분석). 자진신고가 '예'면 어차피 사람이
          보게 되므로 분석을 건너뛰어 회원 대기시간을 줄인다. */
-      if (!promoSelfDeclared) {
+      if (false) {   // 2026-12-23 — 홍보성 판정이 없어졌으므로 AI 분석도 돌리지 않는다(비용·대기시간).
         try {
           const ai = await analyzePromo(
             { title, subtitle, topic, body_lang: bodyLang, body: articleBody, promo_self_declared: promoSelfDeclared },
@@ -233,16 +237,18 @@ module.exports = async function handler(req, res) {
 
       // 운영자 알림 — 자진신고가 '예'면 €790 안내가 필요한 건이므로 표시한다.
       try {
-        await sendTextToTelegramSafe('📝 아티클 기고 접수'
+        await sendTextToTelegramSafe('📝 아티클 기고 접수 (€600 결제 승인 대기)'
           + '\n제목: ' + String(title).slice(0, 80)
           + '\n분류: ' + topic + ' → ' + category
           + '\n분량: ' + m.count + ' ' + m.unit + ' (' + bodyLang + ')'
-          + '\n자진신고 홍보성: ' + (promoSelfDeclared ? '예 → €790 안내 대상' : '아니오')
           + '\n제출자: ' + (authorName || user.email || user.id)
           + '\nsubmission=' + sub.id);
       } catch (_) { /* 알림 실패는 접수를 막지 않는다 */ }
 
-      return res.status(201).json({ submission: { id: sub.id, title: sub.title, status: sub.status, created_at: sub.created_at } });
+      return res.status(201).json({
+        submission: { id: sub.id, title: sub.title, status: sub.status, created_at: sub.created_at, payment_status: sub.payment_status },
+        fee: { cents: A.ARTICLE_FEE_CENTS, currency: 'EUR', needsAuthorization: true },   // 2026-12-23 폼이 바로 결제 승인 창을 연다
+      });
     } catch (error) {
       try {
         console.error('[article-submissions] create error:', {

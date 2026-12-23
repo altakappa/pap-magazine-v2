@@ -20,7 +20,7 @@ const { parseArticleFields } = require('../../_lib/articleSubmissionFields');
 const { sendTextToTelegramSafe } = require('../../_lib/telegram');
 
 const EDIT_COLS = 'id, user_id, status, title, subtitle, topic, body_lang, body, sources, author_bio, author_name, '
-  + 'author_instagram, author_website, cover_url, image_urls, feedback, review_reasons, revision_count, admin_notes';
+  + 'author_instagram, author_website, cover_url, image_urls, feedback, review_reasons, revision_count, admin_notes, payment_status';
 
 module.exports = async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -63,7 +63,13 @@ module.exports = async function handler(req, res) {
     const now = new Date().toISOString();
     const round = (Number(sub.revision_count) || 0) + 1;
     const marker = '[Resubmitted ' + now.slice(0, 16).replace('T', ' ') + ' UTC by submitter · round ' + round + ']';
-    const patch = Object.assign({}, parsed.row, {
+    /* 2026-12-23 — 아티클 기고 €600: 보완 요청 때 묶인 돈을 풀었으므로(void) 다시 내면 다시 묶어야 한다.
+       결제 칸을 '승인 대기' 로 되돌리고, 폼이 응답의 needsAuthorization 을 보고 결제 승인 창을 연다.
+       이미 청구(paid)·면제(waived)된 건은 그대로 둔다. */
+    const _payReset = (['paid', 'waived', 'authorized'].indexOf(String(sub.payment_status)) === -1)
+      ? { payment_status: 'awaiting_authorization', paypal_authorization_id: null, authorized_at: null, authorization_expires_at: null }
+      : {};
+    const patch = Object.assign({}, parsed.row, _payReset, {
       status: 'pending',
       resubmitted_at: now,
       revision_count: round,
@@ -87,7 +93,7 @@ module.exports = async function handler(req, res) {
         + '\nsubmission=' + id);
     } catch (_) { /* 알림 실패는 저장을 막지 않는다 */ }
 
-    return res.status(200).json({ ok: true, status: 'pending', revision_count: round });
+    return res.status(200).json({ ok: true, status: 'pending', revision_count: round, needsAuthorization: !!_payReset.payment_status });
   } catch (error) {
     console.error('[article-submissions/resubmit] error:', error);
     return res.status(500).json({ message: 'Could not save your changes. Please try again.', code: 'resubmit_failed' });

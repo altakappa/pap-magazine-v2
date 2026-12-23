@@ -16393,7 +16393,16 @@ function _artStatusChip(s) {
   return '<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px">'
     + '<span style="width:7px;height:7px;border-radius:50%;background:' + v[0] + '"></span>' + esc(v[1]) + '</span>';
 }
+/* 2026-12-23 도메니코 — 모든 아티클 €600(fee_type 'standard'). 제출 때 PayPal 로 묶고, 수락하면 청구. */
+function _artIsStandard(sub) { return !!sub && (sub.fee_type === 'standard' || (sub.fee_type !== 'branded' && ['awaiting_authorization', 'authorized', 'authorization_voided'].indexOf(sub.payment_status) !== -1)); }
 function _artFeeChip(sub) {
+  if (_artIsStandard(sub)) {
+    var st = String(sub.payment_status || '');
+    var mm = { paid: ['#16a34a', '청구됨'], waived: ['#16a34a', '면제'], authorized: ['#d97706', '묶임 (수락 시 청구)'],
+      awaiting_authorization: ['#dc2626', '결제 승인 전'], authorization_voided: ['#64748b', '풀림'] };
+    var v = mm[st] || ['#dc2626', st || '결제 승인 전'];
+    return '<span style="font-size:11px;font-weight:700;color:' + v[0] + '">€600 ' + esc(v[1]) + '</span>';
+  }
   if (sub.fee_type !== 'branded') return '<span style="font-size:11px;color:var(--text3)">무료</span>';
   var paid = (sub.payment_status === 'paid' || sub.payment_status === 'waived');
   return '<span style="font-size:11px;font-weight:700;color:' + (paid ? '#16a34a' : '#dc2626') + '">€790 '
@@ -16530,7 +16539,9 @@ function openArticleSub(id) {
   }).join('');
 
   var paidOk = (s.payment_status === 'paid' || s.payment_status === 'waived');
-  var approveBlocked = (s.fee_type === 'branded' && !paidOk);
+  var _std = _artIsStandard(s);
+  var approveBlocked = _std ? !(paidOk || s.payment_status === 'authorized') : (s.fee_type === 'branded' && !paidOk && s.payment_status !== 'authorized');
+  /* 예전 무료 접수분(free·none)은 _std 가 아니므로 막지 않는다 → 예전처럼 초안 생성 */
   var site = safeUrl(s.author_website);
 
   box.innerHTML =
@@ -16572,8 +16583,16 @@ function openArticleSub(id) {
     + (s.sources ? '<div style="margin-top:14px"><div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:6px">참고 출처</div>'
         + '<div style="font-size:12.5px;line-height:1.8;white-space:pre-wrap">' + esc(s.sources) + '</div></div>' : '')
 
-    /* 홍보성 판정 — 여기서 €790 안내 메일이 나간다 */
-    + '<div style="margin-top:22px;padding:14px;border:1px solid var(--line,#e5e5e5);border-radius:6px">'
+    /* 2026-12-23 — €600 고정 건은 판정 칸 대신 안내만. 예전 무료·홍보성 접수분만 판정 버튼을 둔다. */
+    + (_std
+      ? '<div style="margin-top:22px;padding:14px;border:1px solid var(--line,#e5e5e5);border-radius:6px">'
+        + '<div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:4px">게재료 €600 (고정)</div>'
+        + '<p style="font-size:12px;color:var(--text3);line-height:1.8;margin:0">'
+        + '수락하면 묶인 €600 을 먼저 청구하고, 청구가 되면 웹사이트에 게시합니다(한국어·영어 원문은 바로 게시, 다른 언어는 초안). '
+        + '보완 요청·거절이면 묶인 돈이 풀립니다. 48시간 안에 심사하지 않으면 자동으로 풀립니다.</p></div>'
+      : '')
+    /* 홍보성 판정 (예전 접수분) — 여기서 €790 안내 메일이 나간다 */
+    + (_std ? '' : '<div style="margin-top:22px;padding:14px;border:1px solid var(--line,#e5e5e5);border-radius:6px">'
     +   '<div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:4px">게재료 판정</div>'
     +   '<p style="font-size:12px;color:var(--text3);line-height:1.8;margin:0 0 10px">'
     +     '홍보성으로 바꾸면 제출자에게 €790 안내 메일이 나가고 결제 대기 상태가 됩니다. '
@@ -16582,7 +16601,7 @@ function openArticleSub(id) {
     +     (s.fee_type === 'free' ? ' disabled' : '') + '>무료로</button> '
     +   '<button class="btn btn-sm btn-red" data-artfee="branded" data-artid="' + escAttr(s.id) + '"'
     +     (s.fee_type === 'branded' ? ' disabled' : '') + '>홍보성 €790 으로 + 안내 메일</button>'
-    + '</div>'
+    + '</div>')
 
     /* 승인·보완 요청·거절 (2026-12-08 보완 요청·사유 항목 추가) */
     + '<div style="margin-top:14px;padding:14px;border:1px solid var(--line,#e5e5e5);border-radius:6px">'
@@ -16604,14 +16623,18 @@ function openArticleSub(id) {
     +   '</div>'
     +   '<textarea id="artSubFeedback" placeholder="제출자에게 보일 의견 (선택 · 회원이 읽을 언어로 쓰세요. 보완 요청·거절 메일에 그대로 실립니다)" '
     +     'style="width:100%;min-height:80px;font-size:13px;padding:10px;line-height:1.7"></textarea>'
-    +   (approveBlocked
+    +   (approveBlocked && _std
+        ? '<p style="font-size:12px;color:#dc2626;line-height:1.8;margin:10px 0 0">'
+          + '아직 €600 이 묶이지 않았습니다. 기고자가 PayPal 결제 승인을 마친 뒤에 수락할 수 있습니다.</p>'
+        : '')
+    +   (approveBlocked && !_std
         ? '<p style="font-size:12px;color:#dc2626;line-height:1.8;margin:10px 0 0">'
           + '홍보성(€790) 건이고 아직 결제되지 않았습니다. 결제가 확인된 뒤에 승인할 수 있습니다 — '
           + '게재한 뒤에는 받을 길이 없습니다.</p>'
         : '')
     +   '<div style="margin-top:10px">'
     +     '<button class="btn btn-sm btn-green" data-artapprove="' + escAttr(s.id) + '"'
-    +       (approveBlocked || s.status === 'approved' ? ' disabled' : '') + '>승인 → 기사 초안 생성</button> '
+    +       (approveBlocked || s.status === 'approved' ? ' disabled' : '') + '>' + (_std ? '수락 → €600 청구 → 웹사이트 게시' : '승인 → 기사 초안 생성') + '</button> '
     +     '<button class="btn btn-sm" data-artrevision="' + escAttr(s.id) + '" style="border-color:#7c3aed;color:#7c3aed"'
     +       (s.status === 'approved' || s.status === 'withdrawn' || s.status === 'revision' || s.published_article_id ? ' disabled' : '') + '>↻ 보완 요청</button> '
     +     '<button class="btn btn-sm btn-red" data-artreject="' + escAttr(s.id) + '"'
@@ -16619,7 +16642,8 @@ function openArticleSub(id) {
     +     (s.status === 'revision' ? '<p style="font-size:12px;color:#7c3aed;margin:8px 0 0">보완 요청을 보냈습니다. 회원이 고쳐서 다시 내면 \'대기 중\'으로 돌아옵니다.</p>' : '')
     +   '</div>'
     +   '<p style="font-size:11px;color:var(--text3);line-height:1.8;margin:10px 0 0">'
-    +     '승인은 기사를 <strong>초안(draft)</strong>으로 만드는 데까지입니다. 발행은 기사 화면에서 직접 하세요.</p>'
+    +     (_std ? '수락은 곧 게시입니다(웹사이트 전용, 홈 캐러셀 제외). 게시될 때 \'ㅡ\' 같은 긴 줄표는 자동으로 빠집니다.</p>'
+            : '승인은 기사를 <strong>초안(draft)</strong>으로 만드는 데까지입니다. 발행은 기사 화면에서 직접 하세요.</p>')
     + '</div>'
 
     + (s.published_article_id
