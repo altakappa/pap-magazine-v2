@@ -1789,6 +1789,11 @@ function _localizeApiError(e, fallbackKey){
     var looks=(e&&e.payload&&Array.isArray(e.payload.missingLooks))?e.payload.missingLooks.join(', '):'';
     return _errT('lookCredit',{looks:looks});
   }
+  // 2026-12-23 — 인스타그램 칸에 주소를 쓴 경우(서버 api/_lib/igHandleFormat.js)
+  if(code==='INSTAGRAM_HANDLE_FORMAT'){
+    var _ig=(e&&e.payload&&Array.isArray(e.payload.violations))?e.payload.violations.map(function(x){return x.label+': '+x.value;}).join(', '):'';
+    return _papIgMsg()+(_ig?' ('+_ig+')':'');
+  }
   // 2026-09-14 — 브랜드 크레딧의 인스타 핸들 필수(서버 api/_lib/submissionType.js lookItemsMissingInstagram)
   if(code==='LOOK_INSTAGRAM_REQUIRED'){
     var _li=(e&&e.payload&&Array.isArray(e.payload.items))?e.payload.items.map(function(x){return 'Look '+x.lookN+': '+(x.brand||x.instagram);}).join(', '):'';
@@ -3597,6 +3602,61 @@ function _retrySubmit(){
   submitForm();
 }
 
+/* ── 인스타그램 칸 형식 (2026-12-23) ─────────────────────────────────────────
+   도메니코: "www.instagram.com/balenciaga 이런식으로 절대 못쓰게해줘. @balenciaga 무조건 이렇게 써야해"
+   · 칸을 벗어날 때: 주소면 빨간 표시 + 안내, '@' 없이 아이디만 썼으면 '@' 를 붙여 준다.
+   · 제출 직전: 하나라도 틀리면 막는다(submitForm). 서버도 같은 규칙으로 400 을 낸다. */
+function _papIgIsUrl(v){ return /instagram\.com|instagr\.am|https?:|www\.|\//i.test(String(v||'')); }
+function _papIgBad(v){
+  var s=String(v||'').trim(); if(!s) return false;
+  if(_papIgIsUrl(s)) return true;
+  var b=s.replace(/^@/,'');
+  return /\s/.test(b) || !/^[A-Za-z0-9._]{1,30}$/.test(b);
+}
+function _papIgInputs(){
+  var out=[]; var st=document.getElementById('studioInsta'); if(st) out.push(st);
+  document.querySelectorAll('#teamList .team-row').forEach(function(row){
+    var sel=row.querySelector('.team-link-type'); var inp=row.querySelector('.team-link-input');
+    if(inp && (!sel || sel.value==='instagram')) out.push(inp);
+  });
+  document.querySelectorAll('#modelList .model-row').forEach(function(row){
+    var ins=row.querySelectorAll('.team-input'); if(ins[1]) out.push(ins[1]); if(ins[3]) out.push(ins[3]);
+  });
+  document.querySelectorAll('#lookList .look-item').forEach(function(row){ var ins=row.querySelectorAll('.look-input'); if(ins[1]) out.push(ins[1]); });
+  document.querySelectorAll('#collabList .collab-input').forEach(function(inp){ out.push(inp); });
+  return out;
+}
+function _papIgFormatAudit(){ return _papIgInputs().filter(function(inp){ return _papIgBad(inp.value); }); }
+function _papIgMark(inp,on){ if(!inp) return; if(on){ inp.classList.add('error'); inp.setAttribute('data-ig-invalid','1'); } else { inp.classList.remove('error'); inp.removeAttribute('data-ig-invalid'); } }
+function _papIgMsg(){
+  var lang=(function(){ try{ return localStorage.getItem('pap-lang')||'en'; }catch(_){ return 'en'; } })();
+  var m={
+    ko:'인스타그램은 주소가 아니라 @아이디로 써 주세요. 예: @balenciaga (www.instagram.com/balenciaga 는 안 됩니다). 빨간 칸을 고쳐 주세요.',
+    en:'Write Instagram accounts as @handle, not as a link. Example: @balenciaga (not www.instagram.com/balenciaga). Please fix the fields marked in red.',
+    zh:'Instagram 请填写 @账号,不要填写链接。例如:@balenciaga(不可填 www.instagram.com/balenciaga)。请修改红色标记的栏位。',
+    ja:'Instagram はリンクではなく @アカウント名 で入力してください。例:@balenciaga(www.instagram.com/balenciaga は不可)。赤い欄を修正してください。',
+    it:'Scrivi gli account Instagram come @handle, non come link. Esempio: @balenciaga (non www.instagram.com/balenciaga). Correggi i campi in rosso.',
+    fr:'Indiquez les comptes Instagram sous la forme @identifiant, pas un lien. Exemple : @balenciaga (pas www.instagram.com/balenciaga). Corrigez les champs en rouge.',
+    es:'Escribe las cuentas de Instagram como @usuario, no como enlace. Ejemplo: @balenciaga (no www.instagram.com/balenciaga). Corrige los campos en rojo.',
+    ru:'Указывайте Instagram как @имя, а не ссылкой. Пример: @balenciaga (не www.instagram.com/balenciaga). Исправьте поля, выделенные красным.',
+    de:'Instagram-Konten bitte als @name angeben, nicht als Link. Beispiel: @balenciaga (nicht www.instagram.com/balenciaga). Bitte die rot markierten Felder korrigieren.'
+  };
+  return m[lang]||m.en;
+}
+function _papIgToast(){
+  var msg=_papIgMsg();
+  if(typeof PAP!=='undefined'&&PAP.ui&&PAP.ui.toast) PAP.ui.toast(msg,'error');
+}
+document.addEventListener('focusout', function(e){
+  var t=e.target; if(!t || t.tagName!=='INPUT') return;
+  if(_papIgInputs().indexOf(t)<0) return;
+  var v=String(t.value||'').trim();
+  if(!v){ _papIgMark(t,false); return; }
+  if(_papIgBad(v)){ _papIgMark(t,true); _papIgToast(); return; }
+  if(v.charAt(0)!=='@'){ t.value='@'+v; try{ t.dispatchEvent(new Event('input',{bubbles:true})); }catch(_){} }
+  _papIgMark(t,false);
+}, true);
+
 async function submitForm(){
   var cb=document.getElementById('termsAgree');
   var err=document.getElementById('termsError');
@@ -3632,6 +3692,16 @@ async function submitForm(){
     if(typeof PAP !== 'undefined' && PAP.ui) PAP.ui.toast(msg, 'error');
     var first = document.querySelector('input[data-name-invalid="1"]');
     if(first) first.scrollIntoView({behavior:'smooth', block:'center'});
+    return;
+  }
+
+  // 2026-12-23 도메니코 — 인스타그램 칸은 "@아이디" 만. www.instagram.com/xxx 같은 주소는 못 쓴다.
+  // 서버 api/_lib/igHandleFormat.js(400 INSTAGRAM_HANDLE_FORMAT)의 미러. 제출 직전에 한 번 더 막는다.
+  var _igBad=_papIgFormatAudit();
+  if(_igBad.length){
+    _igBad.forEach(function(inp){ _papIgMark(inp,true); });
+    _papIgToast();
+    try{ _igBad[0].scrollIntoView({behavior:'smooth', block:'center'}); _igBad[0].focus(); }catch(_){}
     return;
   }
 

@@ -8,6 +8,7 @@
 
 const { supabaseAdmin } = require('../_lib/supabase');
 const englishOnly = require('../_lib/submissionEnglishOnly');   // 2026-09-10 재제출도 전부 영어로
+const igFormat = require('../_lib/igHandleFormat');   // 2026-12-23 인스타 칸은 @아이디 만
 const { requireAuth, requireAdmin } = require('../_lib/auth');
 const { handleCors } = require('../_lib/cors');
 const { rateLimit, RATE_LIMITS } = require('../_lib/rateLimit');
@@ -240,6 +241,13 @@ module.exports = async function handler(req, res) {
         try { console.warn('[submissions] 400 BRAND_LATIN_ONLY (resubmit) user=%s %s', user.id, JSON.stringify(_nonLatin).slice(0, 300)); } catch (_) {}
         return res.status(400).json(englishOnly.rejection(_nonLatin));
       }
+      // 2026-12-23 도메니코 — 인스타그램 칸은 "@아이디" 만(재제출·수정도 같은 규칙). POST 와 같은 함수.
+      const _igBad = igFormat.violations(data);
+      if (_igBad.length) {
+        try { console.warn('[submissions] 400 INSTAGRAM_HANDLE_FORMAT (resubmit) user=%s %s', user.id, JSON.stringify(_igBad).slice(0, 300)); } catch (_) {}
+        return res.status(400).json(igFormat.rejection(_igBad));
+      }
+      igFormat.canonicalize(data);
       // 2026-09-24 도메니코 — 인스타그램 공동작업자: 연간 프리미엄 제출자만 고르고, 지정받는 쪽은 PAP 회원이면 된다(무료 포함).
       // 폼의 실시간 확인과 같은 lib(collaborators.js). 통과하면 [{handle,userId}] 로 저장.
       const _cv = await validateCollaborators(supabaseAdmin, data.collaborators, { userId: user.id, isAdmin: user.role === 'admin' });

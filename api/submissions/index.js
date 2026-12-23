@@ -22,6 +22,7 @@ const { isPremiumUser, resolveCoverIndex } = require('../_lib/premiumCover');   
 const { brandRolesIn } = require('../_lib/brandRoleGuard');   // 2026-09-12 브랜드/디자이너는 팀 크레딧 금지
 const { checkPullLetterForSubmission, linkPullLetterToSubmission } = require('../_lib/pullLetterLink');   // 2026-09-13 풀레터 후속 제출
 const englishOnly = require('../_lib/submissionEnglishOnly');   // 전부 영어로 + 자동번역 방어 (POST·PUT 공용)
+const igFormat = require('../_lib/igHandleFormat');   // 2026-12-23 인스타 칸은 @아이디 만 (POST·PUT 공용)
 const { feeForType, YEARLY_SECOND_DISCOUNT_PCT } = require('../_lib/submissionPayment');
 const { checkFeeWaiver, waiverRecord, WAIVED_STATUS } = require('../_lib/premiumFeeWaiver');
 const { premiumSubmissionAlertText } = require('../_lib/premiumReviewSla');   // 2026-09-13 프리미엄 우선 심사(2영업일)   // 2026-09-13 연간 프리미엄 €380 1회 면제
@@ -197,6 +198,13 @@ module.exports = async function handler(req, res) {
         try { console.warn('[submissions] 400 BRAND_LATIN_ONLY user=%s %s', user.id, JSON.stringify(_nonLatin).slice(0, 300)); } catch (_) {}
         return res.status(400).json(englishOnly.rejection(_nonLatin));
       }
+      // 2026-12-23 도메니코 — 인스타그램 칸은 "@아이디" 만. www.instagram.com/xxx 같은 주소는 거절한다(전에는 조용히 떼어 썼다).
+      const _igBad = igFormat.violations(data);
+      if (_igBad.length) {
+        const _igRej = igFormat.rejection(_igBad);
+        return _reject400(res, user, _igRej.code, _igRej.message, { violations: _igBad });
+      }
+      igFormat.canonicalize(data);   // '@' 없이 쓴 아이디는 '@아이디' 로 맞춰 저장
 
       // 2026-09-24 도메니코 — 인스타그램 공동작업자: 연간 프리미엄 제출자만 고르고, 지정받는 쪽은 PAP 회원이면 된다(무료 포함).
       // 폼의 실시간 확인과 같은 lib(collaborators.js). 통과하면 [{handle,userId}] 로 저장.
