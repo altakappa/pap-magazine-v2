@@ -299,6 +299,9 @@ const SPA_BRANDS = new Set([
   'brandymelville', 'reserved', 'newlook', 'gap', 'oldnavy',
   // 이탈리아 체인
   'calzedonia', 'intimissimi',
+  // 2026-12-23 도메니코 — Desigual(스페인 대중 브랜드)도 브랜드 수에서 뺀다.
+  //   계기: 'The Marionette Life' 서브미션이 SPA 위주인데 무료로 들어옴. 크레딧 중 실제 브랜드는 Desigual 하나였다.
+  'desigual',
   // 한국
   'spao', '8seconds', 'eightseconds', 'mixxo',
 ]);
