@@ -90,7 +90,7 @@ t('현황: 묶기 버튼 (authorize)', /needsAuthorization\(s\)/.test(ST) && /da
 t('현황: feeHeld 9개 언어', ALL9.every((l) => val(dictLine(ST, l), 'feeHeld')));
 t('현황: 결제 문구에 790 이 없다', ALL9.every((l) => !/790/.test((val(dictLine(ST, l), 'payBtn') || '') + (val(dictLine(ST, l), 'payNote') || ''))));
 const SEL = R('frontend/submission-select.html');
-t('선택 화면: €600 · 9개 언어 · 48시간', ALL9.every((l) => /600/.test(val(dictLine(SEL, l), 'f2') || '') && /9/.test(val(dictLine(SEL, l), 'g2') || '') && /48/.test(val(dictLine(SEL, l), 'r2') || '')));
+t('선택 화면: €600 · 9개 언어 · 3일', ALL9.every((l) => /600/.test(val(dictLine(SEL, l), 'f2') || '') && /9/.test(val(dictLine(SEL, l), 'g2') || '') && /^3\D/.test(val(dictLine(SEL, l), 'r2') || '')));
 const ADM = R('frontend/pap-admin.js');
 t('관리자: €600 묶임 전에는 수락 버튼이 막힌다', /_artIsStandard/.test(ADM) && /수락 → €600 청구 → 웹사이트 게시/.test(ADM));
 
@@ -126,6 +126,24 @@ console.log('\n=== 7. 어떤 언어든 수락하면 게시 (2026-12-23 "2번 고
   const _rk = 'api/article-submissions/*/review.js';
   t('수락 함수 시간 300초 (번역 1~2분)', VJ.functions[_rk] && VJ.functions[_rk].maxDuration === 300);
   t('관리자: 수락 버튼이 진행 중 표시', /번역·청구·게시 중/.test(R('frontend/pap-admin.js')));
+
+  console.log('\n=== 8. 아티클 심사 3일 (2026-12-23 "3일로 변경하자그럼") ===');
+  const PA = require('../api/_lib/paypalAuthorizations');
+  t('아티클 자동 풀림 70시간 (PayPal 보장 72시간보다 먼저)', PA.ARTICLE_REVIEW_SLA_HOURS === 70 && PA.ARTICLE_REVIEW_SLA_HOURS < 72);
+  t('에디토리얼은 그대로 48시간', PA.REVIEW_SLA_HOURS === 48);
+  const base = '2026-12-01T00:00:00.000Z';
+  t('마감 계산: 아티클 70h · 기본 48h', PA.slaDeadlineFrom(base, 70) === '2026-12-03T22:00:00.000Z' && PA.slaDeadlineFrom(base) === '2026-12-03T00:00:00.000Z');
+  t('72시간 이상은 받지 않는다 (기본으로 돌아감)', PA.slaDeadlineFrom(base, 80) === PA.slaDeadlineFrom(base));
+  t('자동 풀림 크론이 표마다 다른 마감을 쓴다', /row\._table === 'article_submissions' \? ARTICLE_REVIEW_SLA_HOURS : REVIEW_SLA_HOURS/.test(SW));
+  t('아티클 결제 승인 알림이 3일 마감을 쓴다', /slaDeadlineFrom\(nowIso, ARTICLE_REVIEW_SLA_HOURS\)/.test(R('api/article-submissions/paypal-authorize.js')));
+  t('청구 실패면 묶음을 풀고 다시 묶을 수 있게 되돌린다', /payment_status: 'awaiting_authorization', paypal_authorization_id: null/.test(RV));
+  t('폼 9개 언어에 48시간·7영업일이 남지 않았다', ALL9.every((l) => !/48|7 ?(business|영업|Werktag|giorni lav|jours ouvr|días háb|営業|工作日|рабоч)/.test(dictLine(F, l))));
+  process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'http://x'; process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'x'; process.env.SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || 'x';
+  const { templates } = require('../api/_lib/email');
+  t('접수 메일 9개 언어: €600·3일, 790·소셜 없음', ALL9.every((l) => { const h = templates.articleSubmissionReceived({ name: 'K' }, { title: 'T' }, l).html.replace(/<[^>]+>/g, ' ');
+    return /600/.test(h) && /3/.test(h) && !/790/.test(h) && !/7 ?(business|영업|Werktag|giorni lav|jours ouvr|dias hab|días háb|営業|工作日|рабоч)/i.test(h); }));
+  t('수락 메일: 게시됐으면 "청구됐고 지금 게시됨"', ALL9.every((l) => /600/.test(templates.articleSubmissionApproved({ name: 'K' }, { title: 'T', live: true }, l).html)));
+  t('수락 메일에 소셜 채널 게시 약속이 없다', ALL9.every((l) => !/Threads · X/.test(templates.articleSubmissionApproved({ name: 'K' }, { title: 'T' }, l).html)));
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);
   if (fail) { console.log('❌ article-fee-600 FAILED'); process.exit(1); }

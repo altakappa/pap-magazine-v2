@@ -235,6 +235,20 @@ module.exports = async function handler(req, res) {
       } else if (_pay === 'authorized') {
         const st = await settleSubmissionAuthorization(supabaseAdmin, sub, 'approved', _tg, { table: 'article_submissions', cents: _articleFeeCents(sub) });
         if (!st || !st.captured) {
+          /* 2026-12-23 — 아티클은 심사 3일(PayPal 이 확실히 지켜 주는 기간). 그걸 넘겨 청구가 실패하면
+             묶음을 풀고 '결제 승인 대기' 로 되돌린다 → 기고자 현황 화면에 다시 묶기 버튼이 뜬다. */
+          if (st && st.error === 'capture_failed') {
+            try {
+              const { voidAuthorization } = require('../../_lib/paypalAuthorizations');
+              await voidAuthorization(sub.paypal_authorization_id);
+              await supabaseAdmin.from('article_submissions').update({
+                payment_status: 'awaiting_authorization', paypal_authorization_id: null,
+                authorized_at: null, authorization_expires_at: null, authorization_voided_at: now, updated_at: now,
+              }).eq('id', sub.id);
+              await _tg('⚠️ 아티클 기고 €600 청구 실패 → 묶음 풀고 결제 승인 대기로 되돌림 (기고자가 다시 묶어야 함)\n제목: '
+                + String(sub.title || '').slice(0, 80) + '\nsubmission=' + sub.id);
+            } catch (ve) { console.error('[article-review] 청구 실패 후 되돌리기 실패:', (ve && ve.message) || ve); }
+          }
           return res.status(409).json({
             message: 'Could not charge the €600 fee (the authorization may have expired). Ask the writer to authorize the payment again.',
             code: 'capture_failed', detail: st && (st.error || st.skipped || st.code),
@@ -334,7 +348,7 @@ module.exports = async function handler(req, res) {
         const prof = await loadProfile(sub.user_id);
         if (prof && prof.email) {
           await sendEmail(prof.email, templates.articleSubmissionApproved(
-            { name: prof.display_name || '' }, { title: sub.title }, resolveEmailLang(prof)));
+            { name: prof.display_name || '' }, { title: sub.title, live: article.status === 'published' }, resolveEmailLang(prof)));
         }
       } catch (e2) {
         console.error('[article-review] 승인 메일 실패(승인은 저장됨):', (e2 && e2.message) || e2);

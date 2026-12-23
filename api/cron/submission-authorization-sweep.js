@@ -25,7 +25,7 @@ const { supabaseAdmin } = require('../_lib/supabase');
 const { withCronGuard } = require('../_lib/cronGuard');
 const { sendTextToTelegramSafe } = require('../_lib/telegram');
 const {
-  voidAuthorization, isAlreadySettled, slaDeadlineFrom, REVIEW_SLA_HOURS,
+  voidAuthorization, isAlreadySettled, slaDeadlineFrom, REVIEW_SLA_HOURS, ARTICLE_REVIEW_SLA_HOURS,
 } = require('../_lib/paypalAuthorizations');
 
 // 마감까지 이만큼 남았으면 "곧 만료" 로 알린다.
@@ -76,7 +76,8 @@ module.exports = withCronGuard('submission-authorization-sweep', async function 
   for (const row of rows) {
     const _label = (row._table === 'article_submissions' ? '[아티클] ' : '') + (row.title || row.id);
     if (!row.authorized_at) continue;
-    const deadline = new Date(slaDeadlineFrom(row.authorized_at)).getTime();
+    // 2026-12-23 — 아티클은 3일(자동 풀림 70h), 에디토리얼은 48h
+    const deadline = new Date(slaDeadlineFrom(row.authorized_at, row._table === 'article_submissions' ? ARTICLE_REVIEW_SLA_HOURS : REVIEW_SLA_HOURS)).getTime();
     const hoursLeft = (deadline - now) / 3600000;
 
     if (hoursLeft > 0) {
@@ -114,7 +115,7 @@ module.exports = withCronGuard('submission-authorization-sweep', async function 
   // 알림은 반드시 await 한다 — 서버리스는 응답 반환 후 함수를 얼린다(6a13439).
   if (warnList.length) {
     await sendTextToTelegramSafe('⏳ 게재료 심사 마감 임박 ' + warnList.length + '건 ('
-      + REVIEW_SLA_HOURS + '시간 SLA)\n' + warnList.slice(0, 20).join('\n')
+      + '에디토리얼 ' + REVIEW_SLA_HOURS + '시간 · 아티클 ' + ARTICLE_REVIEW_SLA_HOURS + '시간)\n' + warnList.slice(0, 20).join('\n')
       + '\n\n지금 심사하지 않으면 자동으로 승인이 취소됩니다(청구 없음).');
   }
   if (voidList.length) {

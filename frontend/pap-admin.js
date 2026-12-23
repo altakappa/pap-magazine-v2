@@ -16589,7 +16589,7 @@ function openArticleSub(id) {
         + '<div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:4px">게재료 €600 (고정)</div>'
         + '<p style="font-size:12px;color:var(--text3);line-height:1.8;margin:0">'
         + '수락하면 묶인 €600 을 먼저 청구하고, 청구가 되면 웹사이트에 게시합니다(한국어·영어 원문은 바로 게시, 다른 언어는 초안). '
-        + '보완 요청·거절이면 묶인 돈이 풀립니다. 48시간 안에 심사하지 않으면 자동으로 풀립니다.</p></div>'
+        + '보완 요청·거절이면 묶인 돈이 풀립니다. <strong>3일 안에</strong> 심사하세요. PayPal 은 묶인 돈을 3일만 확실히 지켜 주고, 그 전(70시간)에 자동으로 풀립니다.</p></div>'
       : '')
     /* 홍보성 판정 (예전 접수분) — 여기서 €790 안내 메일이 나간다 */
     + (_std ? '' : '<div style="margin-top:22px;padding:14px;border:1px solid var(--line,#e5e5e5);border-radius:6px">'

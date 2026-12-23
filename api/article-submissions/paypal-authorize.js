@@ -20,7 +20,7 @@ const { supabaseAdmin } = require('../_lib/supabase');
 const { rateLimit, RATE_LIMITS } = require('../_lib/rateLimit');
 const { paypalFetch, resolveAmount, centsToValue, parseCustomId } = require('../_lib/paypalOrders');
 const {
-  authorizeOrder, voidAuthorization, honorExpiryFrom, slaDeadlineFrom, REVIEW_SLA_HOURS,
+  authorizeOrder, voidAuthorization, honorExpiryFrom, slaDeadlineFrom, ARTICLE_REVIEW_SLA_HOURS,
 } = require('../_lib/paypalAuthorizations');
 const { sendTextToTelegramSafe } = require('../_lib/telegram');
 
@@ -137,14 +137,14 @@ module.exports = async function handler(req, res) {
     }
 
     await alertStuck('🔒 아티클 기고료 결제 승인됨(청구 전) €' + expected + ' · ' + String(sub.title || '').slice(0, 60) + '\narticle_submission=' + sub.id
-      + '\n심사 마감: ' + slaDeadlineFrom(nowIso) + ' (' + REVIEW_SLA_HOURS + '시간)'
+      + '\n심사 마감: ' + slaDeadlineFrom(nowIso, ARTICLE_REVIEW_SLA_HOURS) + ' (3일 · 자동 풀림 ' + ARTICLE_REVIEW_SLA_HOURS + '시간)'
       + '\n승인하면 청구, 거절하면 청구되지 않습니다.');
 
     return res.status(200).json({
       ok: true,
       outcome: 'authorized',
-      slaDeadline: slaDeadlineFrom(nowIso),
-      slaHours: REVIEW_SLA_HOURS,
+      slaDeadline: slaDeadlineFrom(nowIso, ARTICLE_REVIEW_SLA_HOURS),
+      slaHours: ARTICLE_REVIEW_SLA_HOURS,
     });
   } catch (e) {
     console.error('[article paypal-authorize] 예외:', e && e.message);

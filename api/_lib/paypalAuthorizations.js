@@ -32,8 +32,12 @@ const HONOR_PERIOD_HOURS = 72;
 // 도메니코 SLA — 이 시간을 넘긴 미심사 건은 자동 보이드한다. Honor Period 보다
 // 반드시 짧아야 한다(짧지 않으면 재승인 로직이 필요해진다).
 const REVIEW_SLA_HOURS = 48;
+/* 2026-12-23 도메니코 "아티클도 심사 7영업일 이내로" → PayPal 이 묶은 돈을 확실히 지켜 주는 건 3일뿐이라
+   "3일로 변경하자그럼". 기고자에게는 '3일 안에 심사' 로 안내하고, 자동 풀림은 Honor Period(72h) 끝나기
+   2시간 전(70h)에 한다. 72h 를 넘겨 청구하면 실패할 수 있어서다. */
+const ARTICLE_REVIEW_SLA_HOURS = 70;
 
-if (REVIEW_SLA_HOURS >= HONOR_PERIOD_HOURS) {
+if (REVIEW_SLA_HOURS >= HONOR_PERIOD_HOURS || ARTICLE_REVIEW_SLA_HOURS >= HONOR_PERIOD_HOURS) {
   // 설정 실수를 배포 시점에 죽인다 — 조용히 만료되는 것보다 낫다.
   throw new Error('REVIEW_SLA_HOURS must be shorter than HONOR_PERIOD_HOURS');
 }
@@ -122,10 +126,11 @@ function honorExpiryFrom(authorizedAtIso) {
   return new Date(t + HONOR_PERIOD_HOURS * 3600 * 1000).toISOString();
 }
 
-/** 승인 시각 → SLA 마감(이 시각을 넘기면 자동 보이드) */
-function slaDeadlineFrom(authorizedAtIso) {
+/** 승인 시각 → SLA 마감(이 시각을 넘기면 자동 보이드). hours 를 안 주면 에디토리얼 48h. */
+function slaDeadlineFrom(authorizedAtIso, hours) {
   const t = new Date(authorizedAtIso).getTime();
-  return new Date(t + REVIEW_SLA_HOURS * 3600 * 1000).toISOString();
+  const h = (typeof hours === 'number' && hours > 0 && hours < HONOR_PERIOD_HOURS) ? hours : REVIEW_SLA_HOURS;
+  return new Date(t + h * 3600 * 1000).toISOString();
 }
 
 /** 지금 기준으로 SLA 를 넘겼는가 */
@@ -137,6 +142,7 @@ function isPastSla(authorizedAtIso, nowMs) {
 module.exports = {
   HONOR_PERIOD_HOURS,
   REVIEW_SLA_HOURS,
+  ARTICLE_REVIEW_SLA_HOURS,
   authorizeOrder,
   getAuthorization,
   captureAuthorization,
