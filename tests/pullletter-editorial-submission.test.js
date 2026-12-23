@@ -56,7 +56,7 @@ function db(row, cap) {
 
   console.log('\n=== 마이페이지 · 메일 · 관리자 ===');
   const mp = read('frontend/mypage.html');
-  ok('발급된 풀레터 카드에 "완성된 에디토리얼 제출하기" → /submission?pullletter=<id>', /\/submission\?pullletter=' \+ encodeURIComponent\(r\.id/.test(mp) && /_papUIL\('완성된 에디토리얼 제출하기'/.test(mp));
+  ok('발급된 풀레터 카드에 "완성된 에디토리얼 제출하기" → /submission/editorial?pullletter=<id> (2026-12-22, /submission 은 갈림길)', /\/submission\/editorial\?pullletter=' \+ encodeURIComponent\(r\.id/.test(mp) && /_papUIL\('완성된 에디토리얼 제출하기'/.test(mp));
   ok('연결된 풀레터는 "제출 완료 · 심사 중" + 제출 현황 링크', /if\(r\.submission_id\)\{[\s\S]{0,300}#mp-submissions/.test(mp));
   ok('마이페이지 사전 v9 + 8개 언어 키', (function(){ const m = mp.match(/content="mypage" data-v="(\d+)"/); return m && Number(m[1]) >= 9; })() && ['en', 'de', 'it', 'fr', 'es', 'ja', 'zh', 'ru'].every((l) => { const d = JSON.parse(read('frontend/i18n/ui/mypage.' + l + '.json')); return d['완성된 에디토리얼 제출하기'] && d['완성 에디토리얼 제출 완료 · 심사 중입니다.']; }));
   const em = require(path.join(ROOT, 'api', '_lib', 'email'));

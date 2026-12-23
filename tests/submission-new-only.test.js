@@ -50,7 +50,8 @@ t('/submission#mine 순환 링크 제거', !/href=["']\/submission#mine/.test(mp
 
 // 4) 마이페이지 관리 UI 유지 (Phase 1·2① 산출물)
 t('건별 인라인 상세(mpToggleSubDetail) 유지', /function mpToggleSubDetail/.test(mp));
-t('revision 건 재제출 버튼 유지', /status === 'revision'[\s\S]{0,400}\/submission\?revise=/.test(mp));
+// 2026-12-22 — /submission 은 11/11 부터 갈림길. 수정 링크는 /submission/editorial (tests/submission-revise-route.test.js)
+t('revision 건 재제출 버튼 유지', /status === 'revision'[\s\S]{0,400}\/submission\/editorial\?revise=/.test(mp));
 t('결제 블록(_baseFeeApprovalBlock) 연결 유지', /_baseFeeApprovalBlock\(/.test(mp));
 t('결제 공용 모듈 로드 유지(양쪽)', /pap-submission-fee\.js/.test(mp) && /pap-submission-fee\.js/.test(sub));
 t('공용 모듈에 payBaseFee 존재', /async function payBaseFee/.test(fee));

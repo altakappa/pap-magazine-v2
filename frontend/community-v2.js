@@ -1462,7 +1462,7 @@ window.closeMoodDetail = function(){
 // captured in the moodboard.
 window.bridgeToEditorial = function(boardId){
   if(!_canActLocal()) return;
-  window.location.href = '/submission?moodboard=' + encodeURIComponent(boardId);
+  window.location.href = '/submission/editorial?moodboard=' + encodeURIComponent(boardId);
 };
 
 // ── 4.7 SCRAPBOOK — personal visual collection (web-native curation) ──

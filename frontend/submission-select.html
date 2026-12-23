@@ -15,6 +15,13 @@
      · .card.soon 의 opacity 는 .62 — 준비 중 표시는 badge 가 하고, 요금·언어는
        읽고 판단할 정보라 너무 어둡게 두지 않는다. -->
 <meta charset="UTF-8">
+<script>
+/* 2026-12-22 — 에디토리얼 폼 전용 주소(?revise= 보완 재제출, ?pullletter=, ?moodboard=)로 들어오면 갈림길이 아니라 폼으로 보낸다.
+   11/11 에 /submission 을 갈림길로 바꾸고 폼을 /submission/editorial 로 옮겼는데, 마이페이지 'Revise & resubmit' ·
+   'Go and edit' 버튼은 여전히 /submission?revise=<id> 를 가리켰다. 크리에이터(Yufan Feng, 'The carrier')가
+   "수정 버튼을 누르면 서브미션 첫 페이지로 간다"고 세 번 메일을 보냈다. 링크는 고쳤고, 옛 링크(메일·북마크)는 여기서 받는다. */
+(function(){try{var q=new URLSearchParams(location.search);if(q.get('revise')||q.get('pullletter')||q.get('moodboard')){location.replace('/submission/editorial'+location.search+location.hash);}}catch(_){}})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Submit to PAP Magazine — Editorial, Article or News Tip</title>
 <meta name="description" content="Three ways to contribute to PAP Magazine: submit a fashion or beauty editorial, write a long-form article, or send a news tip with your own footage. Reviewed by our editorial team in Seoul and Milan.">

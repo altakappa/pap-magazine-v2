@@ -60,7 +60,8 @@ t('결제 대기 = 관리자와 구분되는 문구(게재료 결제 대기)', /
 t('결제 대기 강조(골드 #c9a86a 솔리드)', /payment_required[^}]*#c9a86a/.test(mp.replace(/\n/g,' ')));
 
 // ── 3) 상태별 액션 버튼 + 이동 경로 ─────────────────────────────────────
-t('revision → 수정하러 가기(/submission?revise=)', /수정하러 가기[\s\S]{0,200}\/submission\?revise=/.test(mp));
+// 2026-12-22 — /submission 은 11/11 부터 갈림길. 수정 링크는 /submission/editorial (tests/submission-revise-route.test.js)
+t('revision → 수정하러 가기(/submission/editorial?revise=)', /수정하러 가기[\s\S]{0,200}\/submission\/editorial\?revise=/.test(mp));
 t('payment_required → 결제하기(payBaseFee 직행)', /결제하기[\s\S]{0,300}payBaseFee\(/.test(mp) || /payBaseFee\('[\s\S]{0,200}결제하기/.test(mp.replace(/\n/g,' ')) || (/_mpActionBtn/.test(mp) && /payBaseFee\('" \+ id/.test(mp)));
 t('uploaded → 게시물 보러가기(/editorial/slug)', /게시물 보러가기[\s\S]{0,250}\/editorial\//.test(mp));
 t('rejected → 사유 확인(상세 토글)', /사유 확인[\s\S]{0,150}mpToggleSubDetail/.test(mp));
