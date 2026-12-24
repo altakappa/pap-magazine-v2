@@ -1,0 +1,17 @@
+{
+  "name": "윤철이 게임방",
+  "short_name": "윤철이 게임",
+  "description": "윤철이 뺨때리기와 윤철이 젤리 점프. 다같이 순위 경쟁.",
+  "lang": "ko",
+  "start_url": "/yc-games.html",
+  "scope": "/yc-",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ff8fc0",
+  "theme_color": "#ff8fc0",
+  "icons": [
+    { "src": "/yc-games-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/yc-games-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/yc-games-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -5,6 +5,13 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>윤철이 뺨때리기</title>
+<link rel="manifest" href="/yc-games.webmanifest">
+<meta name="theme-color" content="#ff8fc0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="윤철이 게임">
+<link rel="apple-touch-icon" href="/yc-games-apple-icon.png">
+
 <meta name="claude:search" content="사진 속 얼굴의 뺨을 손가락으로 톡톡 쳐서 점수를 올리는 10초짜리 장난 게임이다. 얼굴이 이리저리 피하고 손바닥으로 막기도 하며, 빠르게 연속으로 치면 콤보가 쌓인다. 분홍색 바탕의 모바일용 탭 게임, 클리커 게임, 스트레스 해소 게임.">
 <style>
 :root{--pink:#ff8fc0;--deep:#e0447f;--ink:#2a1320;--paper:#fff3f8}
@@ -70,6 +77,7 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
 #board .note{font-size:12px;font-weight:700;opacity:.75;text-align:center;margin-top:4px}
 #nick{font:inherit;font-size:16px;font-weight:700;width:100%;max-width:330px;padding:9px 12px;border:3px solid #fff;border-radius:12px;text-align:center;color:var(--ink);background:#fff}
 #foot{margin-top:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700}
+#home{font-weight:900;color:var(--ink);text-decoration:none;background:var(--paper);border:2px solid var(--ink);border-radius:999px;padding:4px 10px}
 #mute{font:inherit;font-weight:700;background:var(--paper);border:2px solid var(--ink);border-radius:999px;padding:4px 12px;color:var(--ink)}
 </style>
   <div id="stage">
@@ -85,7 +93,7 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
       <button id="go">시작</button>
     </div>
   </div>
-  <div id="foot"><span>최고 기록 <b id="best">0</b>점</span><button id="mute">소리 켜짐</button></div>
+  <div id="foot"><a id="home" href="/yc-games.html">🏠 게임방</a><span>최고 기록 <b id="best">0</b>점</span><button id="mute">소리 켜짐</button></div>
 </div>
 
 <script>
