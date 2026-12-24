@@ -41,4 +41,13 @@ function skipNote(label, skipped) {
   return ' · ' + label + ' 건너뜀 ' + skipped.length + ' [' + skipped.join('; ').slice(0, 80) + ']';
 }
 
-module.exports = { postOutcome, splitPosts, skipNote };
+/* X 글이 AI 말투로 나갔는지, 기계식 폴백이면 왜인지 (2026-12-24).
+   voices = 회차에 만든 글마다 '' (AI) 또는 폴백 사유. 만든 글이 없거나 전부 AI 면 '' → note 는 종전 그대로. */
+function voiceNote(voices) {
+  const list = Array.isArray(voices) ? voices : [];
+  const fb = list.filter(Boolean);
+  if (!fb.length) return '';
+  return ' · X 폴백글 ' + fb.length + '/' + list.length + ' [' + fb.join('; ').slice(0, 200) + ']';
+}
+
+module.exports = { postOutcome, splitPosts, skipNote, voiceNote };

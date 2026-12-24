@@ -625,7 +625,10 @@ async function uploadArticleMedia(article, creds, opts) {
  * AI 실패 시 결정적 폴백(제목+첫 문장+태그, 링크 없음) — threadsAutopost 의
  * fallbackBody 와 같은 원칙.
  */
-async function buildThreadsParityTweet(art) {
+async function buildThreadsParityTweet(input) {
+  /* 2026-12-24 — AI 글이 버려진 사유를 모은다(socialHook._note). 폴백일 때만 돌려준다. */
+  const trace = [];
+  const art = Object.assign({}, input, { _trace: trace });
   const url = withUtm(art.url, 'x', slugCampaign(art.url, 'pap_auto'));
   try {
     const { generateConversationalPost, generateVoicePost, stripDashes } = require('./socialHook');
@@ -648,6 +651,7 @@ async function buildThreadsParityTweet(art) {
       const audited = papVoice.auditKoreanBody(stripDashes(got.text),
         { style: 'plain', structure: false, where: 'x' }  /* 2026-10-05 평서체(도메니코) */);
       const body = audited + '\n\n#PAPMAGAZINE';
+      if (weightedLen(body) > 280) trace.push('가중' + weightedLen(body));
       if (weightedLen(body) > 280) return null;
       return { body, url, bodyWithLink: _withLinkInBody(audited, '#PAPMAGAZINE', url, art),
                angle: got.angle, score: got.score };
@@ -659,7 +663,7 @@ async function buildThreadsParityTweet(art) {
        여기까지 왔다는 건 문턱을 못 넘었거나 280자를 넘겼다는 뜻이다. */
     const voice = build(await generateVoicePost(art, 'x'));
     if (voice) return voice;
-  } catch (_) { /* 폴백으로 */ }
+  } catch (_) { trace.push('예외'); /* 폴백으로 */ }
   const title = _clampTitle(art.title);
   const tags = _cleanTags(art.tags, 2);
   tags.push('#PAPMAGAZINE');
@@ -667,7 +671,8 @@ async function buildThreadsParityTweet(art) {
   const main = title + (hook2 && hook2 !== title ? '\n\n' + hook2 : '');
   let body = main + '\n\n' + tags.join(' ');
   if (weightedLen(body) > 280) body = title + '\n\n' + tags.join(' ');
-  return { body, url, bodyWithLink: _withLinkInBody(main, tags.join(' '), url, art) };
+  return { body, url, bodyWithLink: _withLinkInBody(main, tags.join(' '), url, art),
+           fallback: trace.join(' / ') || '사유없음(차단소재 등)' };
 }
 
 /* 2026-08-18 (도메니코: "글만 올라가는 게시물은 없었으면") — 미디어 업로드가

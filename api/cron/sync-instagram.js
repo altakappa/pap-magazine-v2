@@ -447,6 +447,7 @@ module.exports = withCronGuard('sync-instagram', async function handler(req, res
                    링크를 넣지 않고(도달 억제 회피), 링크는 본글 성공 직후
                    첫 답글로 붙인다. threadsAutopost 와 같은 구조, 말투만 X용. */
                 const gen = await buildThreadsParityTweet(artForX);
+                results.x_voice = (results.x_voice || []).concat([gen.fallback || '']);   // 2026-12-24 폴백 사유 → note
                 if (gen.angle) console.log('[sync-ig] 대화형 트윗 (점수 ' + gen.score + '): ' + gen.angle);
                 /* 미디어를 붙여 올린다 (2026-08-07 도메니코 지시).
                    "현재 글만 올라가는 방식은 더이상 올리지말고 …
@@ -846,7 +847,7 @@ module.exports = withCronGuard('sync-instagram', async function handler(req, res
       /* 2026-11-24 — '건너뜀·스킵' 은 분모에서 빼고, '마감초과·이월' 은 성공으로 세지 않는다.
          종전엔 '실패' 로 시작하지 않으면 전부 성공이라 7일간 X 성공 30건을 주장했는데
          x_posts 실제 성공은 0건이었다 (api/_lib/postTally.js 머리말). */
-      const { splitPosts, skipNote } = require('../_lib/postTally');
+      const { splitPosts, skipNote, voiceNote } = require('../_lib/postTally');
       const twS = splitPosts(results.tweets), thS = splitPosts(results.threads);
       const twArr = twS.counted;
       const twFail = twS.notOk;
@@ -860,6 +861,7 @@ module.exports = withCronGuard('sync-instagram', async function handler(req, res
         + (twArr.length ? ' · X ' + (twArr.length - twFail.length) + '/' + twArr.length + '건'
             + (twFail.length ? ' [' + twFail.join('; ').slice(0, 160) + ']' : '') : '')
         + skipNote('X', twS.skipped)
+        + voiceNote(results.x_voice)
         /* 2026-09-10 — 스레드는 thFail 을 세어 놓고 사유를 버렸다 (X 만 [..] 로
            실렸다). 성공 개수만으로는 "왜 죽었나" 를 영원히 못 본다 — X 와 같은
            모양으로 맞춘다. */

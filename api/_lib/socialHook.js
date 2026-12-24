@@ -24,7 +24,7 @@
 
 'use strict';
 
-const { claudeModel } = require('./claudeModel');
+const { claudeModel, claudeBlockTypes } = require('./claudeModel');
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const papVoice = require('./papVoice');
 
@@ -190,8 +190,19 @@ function isPolite(platform) { return platform === 'x' || platform === 'threads';
    말투 생성기가 둘이 되면서 fetch·파싱·호칭 정규화를 두 벌로 두지 않는다.
    "규칙이 두 벌이면 한쪽만 고쳐진다" — 이 저장소가 올해 네 번 겪은 사고다
    (jsonRepair 세 벌, 파서 두 벌, 감시 차선 누락). */
-async function _ask(system, payload, limit, platform) {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
+/* 왜 버렸는지 남기기 (2026-12-24 목요일 확장).
+   12/02~12/23 X 본문 99건 중 96건(97%)이 기계식 폴백이었는데(11월까지 8%) 여기 있는
+   null 여섯 곳이 사유를 하나도 안 남겨 원인을 확정할 수 없었다. 호출부가 배열을 주면
+   (art._trace) 사유를 담는다. 안 주면 종전과 똑같다. 글·상한·판정은 안 건드린다.
+   모델이 쓴 글이나 오류 원문은 싣지 않는다. 숫자와 종류만 싣는다. */
+function _note(trace, why) { if (Array.isArray(trace)) trace.push(why); }
+function _shape(j, raw) {
+  return 'stop=' + ((j && j.stop_reason) || '?') + ' 칸=' + (claudeBlockTypes(j) || '없음')
+    + ' 토큰=' + ((j && j.usage && j.usage.output_tokens) || '?') + ' 글자=' + raw.length;
+}
+
+async function _ask(system, payload, limit, platform, trace) {
+  if (!process.env.ANTHROPIC_API_KEY) { _note(trace, '키없음'); return null; }
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -212,7 +223,7 @@ async function _ask(system, payload, limit, platform) {
       }),
       signal: AbortSignal.timeout(25000),
     });
-    if (!r.ok) return null;
+    if (!r.ok) { _note(trace, 'HTTP ' + r.status); return null; }
 
     const j = await r.json();
     const block = Array.isArray(j.content) ? j.content.find(b => b && typeof b.text === 'string') : null;
@@ -220,8 +231,8 @@ async function _ask(system, payload, limit, platform) {
     let g;
     try { g = JSON.parse(raw); } catch (_) {
       const m = raw.match(/\{[\s\S]*\}/);
-      if (!m) return null;
-      try { g = JSON.parse(m[0]); } catch (_) { return null; }
+      if (!m) { _note(trace, 'JSON없음 ' + _shape(j, raw)); return null; }
+      try { g = JSON.parse(m[0]); } catch (_) { _note(trace, 'JSON깨짐 ' + _shape(j, raw)); return null; }
     }
     const raw2 = g && typeof g.text === 'string' ? g.text.trim() : '';
     // 2026-08-03 — 독자 호칭('패퍼들')과 "어떻게 생각해"는 프롬프트로만 두면
@@ -233,11 +244,15 @@ async function _ask(system, payload, limit, platform) {
        걸어, 후킹 20자 + 두 문장 80자 = 100~140자짜리 멀쩡한 글을 전부 버렸다.
        폭주 판정은 본문(첫 줄 뒤)에만 건다. 총길이는 X 가 실제로 담는 선
        (가중 280 − "\n\n#PAPMAGAZINE" 16 = 한글 132자) 안쪽인 limit+45 = 125 로 막는다. */
+    // 사유를 먼저 적고, 아래 판정을 통과하면 지운다. 상한 숫자를 두 벌로 적지 않으려고.
+    _note(trace, text ? '길이초과 본문' + text.slice(text.indexOf('\n') + 1).trim().length + ' 전체' + text.length : '빈글 ' + _shape(j, raw));
     const nl = text.indexOf('\n');
     const bodyPart = nl >= 0 ? text.slice(nl + 1).trim() : text;
     if (!text || bodyPart.length > limit * 1.3 || text.length > limit + 45) return null; // 길이 폭주 방어
+    if (Array.isArray(trace)) trace.pop();
     return { text, angle: (g.angle || '').trim() };
-  } catch (_) {
+  } catch (e) {
+    _note(trace, '예외 ' + ((e && e.name) || '?'));   // TimeoutError 등. 원문은 싣지 않는다
     return null;
   }
 }
@@ -272,7 +287,7 @@ async function generateConversationalPost(art, platform, opts) {
   const min = (opts && opts.min) || HOOK_MIN;
   if (gate.blocked || gate.score < min) return null;
   const limit = _limitFor(platform);
-  const r = await _ask(SYSTEM, _payload(art, platform, limit, { detected: gate.signals }), limit, platform);
+  const r = await _ask(SYSTEM, _payload(art, platform, limit, { detected: gate.signals }), limit, platform, art._trace);
   return r ? { text: r.text, angle: r.angle, score: gate.score } : null;
 }
 
@@ -333,7 +348,7 @@ async function generateVoicePost(art, platform) {
   const gate = hookScore(art);
   if (gate.blocked) return null;
   const limit = _limitFor(platform);
-  const r = await _ask(VOICE_SYSTEM, _payload(art, platform, limit), limit, platform);
+  const r = await _ask(VOICE_SYSTEM, _payload(art, platform, limit), limit, platform, art._trace);
   return r ? { text: r.text, angle: '말투', score: 0 } : null;
 }
 
