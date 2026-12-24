@@ -142,7 +142,8 @@ function known(piece) { if (ALL_KEYS.has(piece)) return true; const ps = piece.r
 const { koreanLiterals, pieces } = require('./_lib/jsKoreanLiterals');
 const EXCLUDE_JS = /^(pap-admin.*|pap-ui-i18n|pap-logos-data|pap-content-api-sync|pap-push-sw)\.js$/;
 // insta-studio: 관리자 전용 인스타 합성 도구(noindex, 한국어 전용) — admin.html 과 같은 몫 (2026-12-07)
-const EXCLUDE_HTML = /^(admin|studio-admin|insta-studio|ops-dashboard|site-analysis|pap-repurpose|.*-diagnose|pepperit|404)\.html$/;
+// yc-*.html: 팀끼리 하는 장난 게임 페이지(noindex, 메뉴에 없음). 한국어 전용이라 사전 대상이 아니다 (2026-12-24 윤철이 뺨때리기).
+const EXCLUDE_HTML = /^(admin|studio-admin|insta-studio|ops-dashboard|site-analysis|pap-repurpose|.*-diagnose|pepperit|404|yc-.*)\.html$/;
 const dynMissing = []; let dynTotal = 0;
 function scanJs(code, label, off) {
   for (const it of koreanLiterals(code)) for (const p of pieces(it.text)) { dynTotal++; if (!known(p)) dynMissing.push(label + ':' + (it.line + (off || 0)) + ' ' + p.slice(0, 60)); }
