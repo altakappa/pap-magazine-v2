@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="윤철이 게임">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="/yc-games-apple-icon.png">
 <link rel="icon" href="/yc-games-icon-192.png">
 <style>
@@ -104,14 +104,14 @@ async function top3(table,el){
 top3('slap_scores','topSlap');top3('scores','topJelly');
 
 // 홈 화면에 앱으로 추가하는 방법 (이미 앱으로 열었으면 안 보인다)
-const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const standalone=window.matchMedia('(display-mode: standalone)').matches||window.matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
 const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
 const box=document.getElementById('install'),txt=document.getElementById('installText'),btn=document.getElementById('installBtn');
 if(!standalone){
   box.style.display='block';
   txt.innerHTML=ios
-    ? '📲 <b>앱처럼 쓰기</b>: 사파리 아래 <b>공유 버튼</b>(네모에 화살표) → <b>홈 화면에 추가</b>를 누르면 폰에 아이콘이 생겨.'
-    : '📲 <b>앱처럼 쓰기</b>: 브라우저 메뉴(⋮) → <b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 누르면 폰에 아이콘이 생겨.';
+    ? '📲 <b>앱처럼 쓰기</b>: 사파리 아래 <b>공유 버튼</b>(네모에 화살표) → <b>홈 화면에 추가</b>를 누르면 폰에 아이콘이 생기고, 그걸로 열면 <b>전체화면</b>이 돼.'
+    : '📲 <b>앱처럼 쓰기</b>: 브라우저 메뉴(⋮) → <b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 누르면 폰에 아이콘이 생기고, 그걸로 열면 <b>전체화면</b>이 돼.';
 }
 let deferred=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(!standalone)btn.style.display='inline-block'});

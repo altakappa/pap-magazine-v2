@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <title>윤철이 뺨때리기</title>
 <link rel="manifest" href="/yc-games.webmanifest">
 <meta name="theme-color" content="#ff8fc0">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="윤철이 게임">
 <link rel="apple-touch-icon" href="/yc-games-apple-icon.png">
@@ -24,7 +25,8 @@ html,body{margin:0;height:100%;background:var(--pink);color:var(--ink);
 </head>
 <body>
 <style>
-#app{max-width:460px;margin:0 auto;height:100%;display:flex;flex-direction:column;padding:10px 12px 12px}
+/* 홈 화면 앱은 위쪽 시계 줄 아래까지 화면을 쓰므로 그만큼 안쪽으로 민다 */
+#app{max-width:460px;margin:0 auto;height:100%;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px))}
 h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spacing:-.5px}
 #hud{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px}
 .box{background:var(--paper);border:3px solid var(--ink);border-radius:14px;padding:6px 4px;text-align:center;box-shadow:0 3px 0 var(--ink)}
@@ -83,7 +85,11 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
 #nick{font:inherit;font-size:16px;font-weight:700;width:100%;max-width:330px;padding:9px 12px;border:3px solid #fff;border-radius:12px;text-align:center;color:var(--ink);background:#fff}
 #foot{margin-top:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700}
 #home{font-weight:900;color:var(--ink);text-decoration:none;background:var(--paper);border:2px solid var(--ink);border-radius:999px;padding:4px 10px}
-#mute{font:inherit;font-weight:700;background:var(--paper);border:2px solid var(--ink);border-radius:999px;padding:4px 12px;color:var(--ink)}
+#mute,#fs{font:inherit;font-weight:700;background:var(--paper);border:2px solid var(--ink);border-radius:999px;padding:4px 12px;color:var(--ink)}
+#fs[hidden]{display:none}
+#foot .r{display:flex;gap:6px}
+#mute,#fs,#home{white-space:nowrap}
+@media (max-width:370px){#foot{font-size:12px}#mute,#fs,#home{padding:4px 8px}}
 </style>
   <div id="stage">
     <div id="mover"><img id="photo" src="/yc-slap-face.jpg" alt="윤철이 사진" draggable="false">
@@ -98,10 +104,11 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
       <div id="btns"><button id="go">시작</button><button id="ig" type="button" hidden>📸 스토리 자랑</button></div>
     </div>
   </div>
-  <div id="foot"><a id="home" href="/yc-games.html">🏠 게임방</a><span>최고 기록 <b id="best">0</b>점</span><button id="mute">소리 켜짐</button></div>
+  <div id="foot"><a id="home" href="/yc-games.html">🏠 게임방</a><span>최고 기록 <b id="best">0</b>점</span><span class="r"><button id="fs" type="button" hidden>전체화면</button><button id="mute">소리 켜짐</button></span></div>
 </div>
 
 <script src="/yc-share.js"></script>
+<script src="/yc-full.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const stage=$('stage'),photo=$('photo'),blush=$('blush'),overlay=$('overlay');
@@ -341,6 +348,7 @@ function start(){
   },1000);
 }
 $('go').addEventListener('click',start);
+if(window.YCFull)YCFull.attach($('fs'),document.body); // 전체화면 버튼 (안드로이드·컴퓨터), 아이폰 사파리는 홈 화면에 추가 안내
 $('mute').addEventListener('click',()=>{sound=!sound;$('mute').textContent=sound?'소리 켜짐':'소리 꺼짐';if(sound){unlockAudio();if(playing)musicOn()}else{musicOff();if(keepAlive)keepAlive.pause()}});
 </script>
 </body>
