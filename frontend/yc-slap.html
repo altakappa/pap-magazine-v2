@@ -69,11 +69,14 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
 #go{font:inherit;font-size:20px;font-weight:900;color:var(--ink);background:var(--pink);border:3px solid #fff;border-radius:999px;padding:12px 26px}
 #ig{font:inherit;font-size:16px;font-weight:900;color:#fff;background:linear-gradient(90deg,#f58529,#dd2a7b,#8134af);border:3px solid #fff;border-radius:999px;padding:13px 16px}
 #ig[hidden]{display:none}#ig:active{transform:scale(.95)}
-/* 끝 화면 버튼 한 줄 (2026-12-26): [다시 하기] [스토리 자랑(저장 뒤)] [@pap_magazine → 팝매거진 인스타그램] */
+/* 끝 화면 버튼 (2026-12-26): 윗줄 [다시 하기] [스토리 자랑(저장 뒤)], 아랫줄 [@pap_magazine → 팝매거진 인스타그램] */
 #pap{font:inherit;font-weight:900;color:#fff;background:var(--ink);border:3px solid #fff;border-radius:999px;text-decoration:none}
 #pap[hidden]{display:none}#pap:active{transform:scale(.95)}
-#btns.done{flex-wrap:nowrap;gap:6px;width:100%;max-width:330px}
-#btns.done>*{flex:1 1 auto;font-size:min(14px,3.5vw);padding:11px 6px;white-space:nowrap;text-align:center}
+#btns.done{flex-wrap:wrap;gap:6px;width:100%;max-width:330px}
+#btns.done>*{flex:1 1 0;font-size:16px;padding:11px 6px;white-space:nowrap;text-align:center}
+#btns.done>#pap{flex:1 1 100%;font-size:15px;padding:10px 6px}
+/* 화면이 낮은 폰: 글자와 간격을 조금 줄여 아랫줄 버튼까지 한 화면에 들어오게 한다 */
+@media (max-height:700px){#overlay{gap:8px;padding:12px}#overlay h2{font-size:24px}#overlay .big{font-size:40px;line-height:1.1}#overlay p{font-size:13px;line-height:1.4}#overlay>#board{min-height:78px;padding:6px 10px}#btns.done>*,#btns.done>#pap{padding-top:9px;padding-bottom:9px}#nick{padding:7px 12px}}
 #go:active{transform:scale(.95)}
 #overlay{overflow:auto}
 #overlay::before,#overlay::after{content:"";flex:1 0 0px}

@@ -36,10 +36,10 @@ canvas{position:absolute;left:0;top:0;display:block;width:100%;height:100%}
 #ag{width:100%;margin-top:10px;background:#e0522f!important}
 #ig{width:100%;margin-top:8px;background:linear-gradient(90deg,#f58529,#dd2a7b,#8134af)!important}
 #ig[hidden]{display:none}
-/* 끝 화면 버튼 한 줄: [다시 하기] [스토리 자랑(저장 뒤)] [@pap_magazine → 팝매거진 인스타그램] */
-#acts{display:flex;gap:6px;margin-top:10px}
-#acts>*{flex:1 1 auto;width:auto!important;margin:0!important;font-size:13px!important;font-weight:700;padding:11px 6px!important;border-radius:8px;white-space:nowrap;text-align:center;box-sizing:border-box}
-#pap{background:#1d2b3a;color:#fff;text-decoration:none}
+/* 끝 화면 버튼: 윗줄 [다시 하기] [스토리 자랑(저장 뒤)], 아랫줄 [@pap_magazine → 팝매거진 인스타그램] */
+#acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#acts>*{flex:1 1 0;width:auto!important;margin:0!important;font-size:15px!important;font-weight:700;padding:10px 6px!important;border-radius:8px;white-space:nowrap;text-align:center;box-sizing:border-box}
+#pap{flex:1 1 100%!important;background:#1d2b3a;color:#fff;text-decoration:none}
 #rk{text-align:left;margin:8px 0 0;padding-left:34px;font-size:16px;line-height:1.7;max-height:calc(var(--h,100vh)*.36);overflow-y:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #rk li.me{font-weight:800;color:#e0522f}
 #rk li a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;display:inline-block;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
