@@ -140,7 +140,8 @@ for (const pg of pages) { const m = JSON.parse(fs.readFileSync(path.join(dir, pg
 const STRIPPED = [...ALL_KEYS].map((k) => k.replace(/\{\d+\}/g, ''));
 function known(piece) { if (ALL_KEYS.has(piece)) return true; const ps = piece.replace(/\{\d+\}/g, ''); return STRIPPED.some((s) => s.includes(ps)); }
 const { koreanLiterals, pieces } = require('./_lib/jsKoreanLiterals');
-const EXCLUDE_JS = /^(pap-admin.*|pap-ui-i18n|pap-logos-data|pap-content-api-sync|pap-push-sw)\.js$/;
+// yc-*.js: 아래 yc-*.html 장난 게임이 쓰는 파일(점수 자랑 카드 등). 같은 이유로 사전 대상이 아니다 (2026-12-26).
+const EXCLUDE_JS = /^(pap-admin.*|pap-ui-i18n|pap-logos-data|pap-content-api-sync|pap-push-sw|yc-.*)\.js$/;
 // insta-studio: 관리자 전용 인스타 합성 도구(noindex, 한국어 전용) — admin.html 과 같은 몫 (2026-12-07)
 // yc-*.html: 팀끼리 하는 장난 게임 페이지(noindex, 메뉴에 없음). 한국어 전용이라 사전 대상이 아니다 (2026-12-24 윤철이 뺨때리기).
 const EXCLUDE_HTML = /^(admin|studio-admin|insta-studio|ops-dashboard|site-analysis|pap-repurpose|.*-diagnose|pepperit|404|yc-.*)\.html$/;

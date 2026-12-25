@@ -59,13 +59,18 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
 @keyframes pop{0%{opacity:1;transform:translate(-50%,-50%) scale(.5) rotate(-8deg)}30%{transform:translate(-50%,-90%) scale(1.25) rotate(4deg)}100%{opacity:0;transform:translate(-50%,-190%) scale(1)}}
 .hand{position:absolute;pointer-events:none;font-size:64px;transform:translate(-50%,-50%);animation:hand .25s ease-out forwards}
 @keyframes hand{0%{opacity:1;transform:translate(-50%,-50%) scale(1.8)}60%{opacity:1;transform:translate(-50%,-50%) scale(.9)}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
-#overlay{position:absolute;inset:0;background:rgba(42,19,32,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;color:#fff}
+#overlay{position:absolute;inset:0;background:rgba(42,19,32,.72);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;padding:20px;text-align:center;color:#fff}
 #overlay h2{margin:0;font-size:30px;font-weight:900}
 #overlay p{margin:0;font-size:15px;line-height:1.5}
 #overlay .big{font-size:54px;font-weight:900;color:var(--pink)}
-#go{font:inherit;font-size:20px;font-weight:900;color:var(--ink);background:var(--pink);border:3px solid #fff;border-radius:999px;padding:12px 34px;margin-top:6px}
+#btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin-top:6px}
+#go{font:inherit;font-size:20px;font-weight:900;color:var(--ink);background:var(--pink);border:3px solid #fff;border-radius:999px;padding:12px 26px}
+#ig{font:inherit;font-size:16px;font-weight:900;color:#fff;background:linear-gradient(90deg,#f58529,#dd2a7b,#8134af);border:3px solid #fff;border-radius:999px;padding:13px 16px}
+#ig[hidden]{display:none}#ig:active{transform:scale(.95)}
 #go:active{transform:scale(.95)}
 #overlay{overflow:auto}
+#overlay::before,#overlay::after{content:"";flex:1 0 0px}
+#overlay>*{flex:none}
 #board{width:100%;max-width:330px;background:rgba(255,243,248,.96);color:var(--ink);border:3px solid var(--ink);border-radius:14px;padding:8px 10px;text-align:left}
 #board .bt{font-size:14px;font-weight:900;text-align:center;margin-bottom:4px}
 #board ol{list-style:none;margin:0;padding:0;max-height:24vh;overflow:auto}
@@ -90,12 +95,13 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
       <p id="ovText">10초 동안 뺨을 최대한 많이 때려!<br>윤철이가 얼굴을 요리조리 피한다.<br>따라가서 얼굴을 맞혀야 점수가 올라.<br>빗나가면 콤보가 끊겨.</p>
       <div id="board"><div class="bt">🏆 다같이 순위</div><ol id="boardList"><li><span class="n">불러오는 중…</span></li></ol><div class="note" id="boardNote"></div></div>
       <input id="nick" maxlength="12" placeholder="내 이름 (순위표에 나와)" autocomplete="off">
-      <button id="go">시작</button>
+      <div id="btns"><button id="go">시작</button><button id="ig" type="button" hidden>📸 스토리 자랑</button></div>
     </div>
   </div>
   <div id="foot"><a id="home" href="/yc-games.html">🏠 게임방</a><span>최고 기록 <b id="best">0</b>점</span><button id="mute">소리 켜짐</button></div>
 </div>
 
+<script src="/yc-share.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const stage=$('stage'),photo=$('photo'),blush=$('blush'),overlay=$('overlay');
@@ -113,7 +119,7 @@ $('best').textContent=best;
 const SB='https://gsvknzfeooslpatubyjn.supabase.co/rest/v1/slap_scores',KEY='sb_publishable_BFH-2_en84jSqMl_XSTw3w_h7eOGHbH';
 const HD={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
 const nickEl=$('nick'),boardList=$('boardList'),boardNote=$('boardNote');
-let myId='',myBest=0,myNick='';
+let myId='',myBest=0,myNick='',myRank=0;
 try{myId=localStorage.getItem('slap-pid')||'';if(!myId){myId='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);localStorage.setItem('slap-pid',myId)}}catch(e){myId='p'+Math.random().toString(36).slice(2,12)}
 try{nickEl.value=localStorage.getItem('slap-nick')||''}catch(e){}
 function note(t){boardNote.textContent=t||''}
@@ -124,11 +130,11 @@ function li(name,scoreTxt,isMe,rankNo){
   el.appendChild(n);el.appendChild(s);return el;
 }
 function drawBoard(rows){
-  boardList.textContent='';
+  boardList.textContent='';myRank=0;
   if(!rows.length){boardList.appendChild(li('아직 기록이 없어. 1등 해봐!','',false,0));return}
   const medal=['🥇','🥈','🥉'];
   rows.forEach((v,i)=>{
-    if(v.pid===myId){myBest=Math.max(myBest,Number(v.score)||0);myNick=String(v.name||'')}
+    if(v.pid===myId){myBest=Math.max(myBest,Number(v.score)||0);myNick=String(v.name||'');myRank=i+1}
     boardList.appendChild(li((medal[i]||'')+String(v.name||'익명').slice(0,12),(Number(v.score)||0)+'점',v.pid===myId,medal[i]?0:i+1));
   });
 }
@@ -146,17 +152,22 @@ async function submitScore(){
   const nick=(nickEl.value.trim()||'익명').slice(0,12);
   try{localStorage.setItem('slap-nick',nick)}catch(e){}
   if(saving)return;
-  if(score<=myBest&&nick===myNick){loadBoard();return} // 바뀐 게 없으면 안 쓴다
-  saving=true;
+  if(score<=myBest&&nick===myNick){await loadBoard();igShow();return} // 바뀐 게 없으면 안 쓴다(이미 저장돼 있음)
+  saving=true;let ok=false;
   try{
     const r=await fetch(SB+'?on_conflict=pid',{method:'POST',headers:Object.assign({Prefer:'resolution=merge-duplicates,return=minimal'},HD),
       body:JSON.stringify({pid:myId,name:nick,score:Math.max(score,myBest)})});
     if(!r.ok)throw 0;
     if(score>myBest&&score>0)note('내 최고 기록 '+score+'점 저장!');
-    myBest=Math.max(score,myBest);myNick=nick;
+    myBest=Math.max(score,myBest);myNick=nick;ok=true;
   }catch(e){note('기록을 저장하지 못했어. 잠시 뒤 다시 해봐.')}
-  saving=false;loadBoard();
+  saving=false;await loadBoard();if(ok)igShow();
 }
+// 인스타그램 스토리 자랑 (2026-12-26): 점수가 저장된 뒤에만 버튼이 나온다. 그림은 미리 만들어 두고(yc-share.js) 누르면 폰의 공유 창을 연다.
+function igOff(){$('ig').hidden=true;const o=document.getElementById('ycs');if(o)o.remove()}
+function igShow(){const top=Math.max(score,myBest);if(!window.YCShare||playing||top<=0)return;$('ig').hidden=false;
+  YCShare.prepare({game:'slap',title:'윤철이 뺨때리기',score:top,name:myNick==='익명'?'':myNick,rank:myRank,face:'/yc-slap-face.jpg'})}
+$('ig').addEventListener('click',()=>{YCShare.go(document.body).then(r=>{if(r==='wait')note('그림 만드는 중. 한 번 더 눌러줘.');else if(r==='shared')note('자랑 완료!')})});
 setInterval(()=>{if(!playing)loadBoard()},15000); // 다른 사람 기록이 들어오면 순위표가 따라온다
 
 const mover=$('mover'),shield=$('shield'),ZOOM=1.5;
@@ -319,7 +330,7 @@ function end(){
 function start(){
   score=0;combo=0;slaps=0;maxCombo=0;heat=0;timeLeft=10;lastHit=0;playing=true;
   startT=performance.now();blocking=false;nextBlock=startT+1500;nextJump=0;gx=0;gy=0;
-  overlay.style.display='none';render();
+  overlay.style.display='none';igOff();render();
   unlockAudio();
   musicOn();
   clearInterval(timer);
