@@ -81,6 +81,7 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
 #board li.me{background:#ffe44d;border-radius:8px}
 #board li .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #board li .s{font-variant-numeric:tabular-nums;flex:none}
+#board li .n a{color:inherit;font-weight:900;text-decoration:underline;text-underline-offset:2px}
 #board .note{font-size:12px;font-weight:700;opacity:.75;text-align:center;margin-top:4px}
 #nick{font:inherit;font-size:16px;font-weight:700;width:100%;max-width:330px;padding:9px 12px;border:3px solid #fff;border-radius:12px;text-align:center;color:var(--ink);background:#fff}
 #foot{margin-top:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700}
@@ -100,7 +101,7 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
       <div class="big" id="ovBig" hidden></div>
       <p id="ovText">10초 동안 뺨을 최대한 많이 때려!<br>윤철이가 얼굴을 요리조리 피한다.<br>따라가서 얼굴을 맞혀야 점수가 올라.<br>빗나가면 콤보가 끊겨.</p>
       <div id="board"><div class="bt">🏆 다같이 순위</div><ol id="boardList"><li><span class="n">불러오는 중…</span></li></ol><div class="note" id="boardNote"></div></div>
-      <input id="nick" maxlength="12" placeholder="내 이름 (순위표에 나와)" autocomplete="off">
+      <input id="nick" maxlength="31" placeholder="인스타 아이디 (순위표에 나와)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email">
       <div id="btns"><button id="go">시작</button><button id="ig" type="button" hidden>📸 스토리 자랑</button></div>
     </div>
   </div>
@@ -128,11 +129,15 @@ const HD={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/jso
 const nickEl=$('nick'),boardList=$('boardList'),boardNote=$('boardNote');
 let myId='',myBest=0,myNick='',myRank=0;
 try{myId=localStorage.getItem('slap-pid')||'';if(!myId){myId='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);localStorage.setItem('slap-pid',myId)}}catch(e){myId='p'+Math.random().toString(36).slice(2,12)}
-try{nickEl.value=localStorage.getItem('slap-nick')||''}catch(e){}
+try{const sv=localStorage.getItem('slap-nick')||'';nickEl.value=sv==='익명'?'':sv}catch(e){}
 function note(t){boardNote.textContent=t||''}
-function li(name,scoreTxt,isMe,rankNo){
+// 인스타그램 아이디 (2026-12-26): 소문자 영문·숫자·점·밑줄 1~30자. 앞의 @ 는 떼고 소문자로. 형식이 틀리면 '' (서버도 같은 검사를 한다)
+function igId(v){v=String(v||'').trim().replace(/^@+/,'').toLowerCase();return /^[a-z0-9_]([a-z0-9._]{0,28}[a-z0-9_])?$/.test(v)&&v.indexOf('..')<0?v:''}
+// ig 가 있으면 누를 수 있는 @아이디(그 인스타그램 계정으로 간다), 없으면(예전 기록·익명) 이름 글자만
+function li(name,scoreTxt,isMe,rankNo,ig,pre){
   const el=document.createElement('li');if(isMe)el.className='me';
-  const n=document.createElement('span');n.className='n';n.textContent=(rankNo?rankNo+'. ':'')+name;
+  const n=document.createElement('span');n.className='n';n.textContent=(rankNo?rankNo+'. ':'')+(pre||'')+(ig?'':name);
+  if(ig){const a=document.createElement('a');a.href='https://www.instagram.com/'+ig+'/';a.target='_blank';a.rel='noopener noreferrer';a.textContent='@'+ig;n.appendChild(a)}
   const s=document.createElement('span');s.className='s';s.textContent=scoreTxt;
   el.appendChild(n);el.appendChild(s);return el;
 }
@@ -142,12 +147,12 @@ function drawBoard(rows){
   const medal=['🥇','🥈','🥉'];
   rows.forEach((v,i)=>{
     if(v.pid===myId){myBest=Math.max(myBest,Number(v.score)||0);myNick=String(v.name||'');myRank=i+1}
-    boardList.appendChild(li((medal[i]||'')+String(v.name||'익명').slice(0,12),(Number(v.score)||0)+'점',v.pid===myId,medal[i]?0:i+1));
+    boardList.appendChild(li(String(v.name||'익명').slice(0,12),(Number(v.score)||0)+'점',v.pid===myId,medal[i]?0:i+1,igId(v.ig),medal[i]||''));
   });
 }
 async function loadBoard(){
   try{
-    const r=await fetch(SB+'?select=pid,name,score&order=score.desc,at.asc&limit=20',{headers:HD});
+    const r=await fetch(SB+'?select=pid,name,score,ig&order=score.desc,at.asc&limit=20',{headers:HD});
     if(!r.ok)throw 0;
     drawBoard(await r.json());
     if(boardNote.textContent==='순위표를 불러오지 못했어.')note('');
@@ -156,14 +161,16 @@ async function loadBoard(){
 loadBoard();
 let saving=false;
 async function submitScore(){
-  const nick=(nickEl.value.trim()||'익명').slice(0,12);
-  try{localStorage.setItem('slap-nick',nick)}catch(e){}
+  const raw=nickEl.value.trim(),ig=igId(raw);
+  if(raw&&!ig){note('인스타 아이디만 쓸 수 있어 (영문, 숫자, 점, 밑줄). 예: pap.magazine');loadBoard();return} // 틀린 아이디로는 저장하지 않는다
+  const nick=ig||'익명';nickEl.value=ig;
+  try{localStorage.setItem('slap-nick',ig)}catch(e){}
   if(saving)return;
   if(score<=myBest&&nick===myNick){await loadBoard();igShow();return} // 바뀐 게 없으면 안 쓴다(이미 저장돼 있음)
   saving=true;let ok=false;
   try{
     const r=await fetch(SB+'?on_conflict=pid',{method:'POST',headers:Object.assign({Prefer:'resolution=merge-duplicates,return=minimal'},HD),
-      body:JSON.stringify({pid:myId,name:nick,score:Math.max(score,myBest)})});
+      body:JSON.stringify({pid:myId,name:nick,ig:ig||null,score:Math.max(score,myBest)})});
     if(!r.ok)throw 0;
     if(score>myBest&&score>0)note('내 최고 기록 '+score+'점 저장!');
     myBest=Math.max(score,myBest);myNick=nick;ok=true;
@@ -173,7 +180,7 @@ async function submitScore(){
 // 인스타그램 스토리 자랑 (2026-12-26): 점수가 저장된 뒤에만 버튼이 나온다. 그림은 미리 만들어 두고(yc-share.js) 누르면 폰의 공유 창을 연다.
 function igOff(){$('ig').hidden=true;const o=document.getElementById('ycs');if(o)o.remove()}
 function igShow(){const top=Math.max(score,myBest);if(!window.YCShare||playing||top<=0)return;$('ig').hidden=false;
-  YCShare.prepare({game:'slap',title:'윤철이 뺨때리기',score:top,name:myNick==='익명'?'':myNick,rank:myRank,face:'/yc-slap-face.jpg'})}
+  YCShare.prepare({game:'slap',title:'윤철이 뺨때리기',score:top,name:igId(myNick)?'@'+myNick:'',rank:myRank,face:'/yc-slap-face.jpg'})}
 $('ig').addEventListener('click',()=>{YCShare.go(document.body).then(r=>{if(r==='wait')note('그림 만드는 중. 한 번 더 눌러줘.');else if(r==='shared')note('자랑 완료!')})});
 setInterval(()=>{if(!playing)loadBoard()},15000); // 다른 사람 기록이 들어오면 순위표가 따라온다
 

@@ -18,7 +18,7 @@ function pill(c,s,cx,cy,size,bg,fg,padX){c.font='900 '+size+'px '+FONT;var w=c.m
 function num(n){return String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
 /* 두 카드가 같이 쓰는 글자 자리 (인스타그램이 위 250, 아래 250쯤을 버튼으로 가려서 그 안쪽에만 쓴다) */
 function words(c,o,ink,light){
-  var name=String(o.name||'').slice(0,12);
+  var name=String(o.name||'').slice(0,31);   // 인스타그램 아이디는 @ 포함 31자까지
   txt(c,'PAP MAGAZINE',W/2,250,38,ink,null,0,800);
   txt(c,o.title,W/2,345,fit(c,o.title,96,960),light,ink,18);
   txt(c,(name?name+'의 ':'내 ')+'최고 기록',W/2,432,fit(c,(name?name+'의 ':'내 ')+'최고 기록',50,900,800),ink,null,0,800);
