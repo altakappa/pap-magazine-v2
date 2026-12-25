@@ -83,7 +83,10 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
 #board li .s{font-variant-numeric:tabular-nums;flex:none}
 #board li .n a{color:inherit;font-weight:900;text-decoration:underline;text-underline-offset:2px}
 #board .note{font-size:12px;font-weight:700;opacity:.75;text-align:center;margin-top:4px}
-#nick{font:inherit;font-size:16px;font-weight:700;width:100%;max-width:330px;padding:9px 12px;border:3px solid #fff;border-radius:12px;text-align:center;color:var(--ink);background:#fff}
+#nickrow{display:flex;gap:6px;width:100%;max-width:330px}
+#nick{font:inherit;font-size:16px;font-weight:700;flex:1;min-width:0;padding:9px 12px;border:3px solid #fff;border-radius:12px;text-align:center;color:var(--ink);background:#fff}
+#sv{font:inherit;font-size:15px;font-weight:900;color:#fff;background:var(--ink);border:3px solid #fff;border-radius:12px;padding:0 14px;white-space:nowrap}
+#sv[hidden]{display:none}
 #foot{margin-top:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700}
 #home{font-weight:900;color:var(--ink);text-decoration:none;background:var(--paper);border:2px solid var(--ink);border-radius:999px;padding:4px 10px}
 #mute,#fs{font:inherit;font-weight:700;background:var(--paper);border:2px solid var(--ink);border-radius:999px;padding:4px 12px;color:var(--ink)}
@@ -101,7 +104,7 @@ h1{margin:2px 0 8px;font-size:22px;font-weight:900;text-align:center;letter-spac
       <div class="big" id="ovBig" hidden></div>
       <p id="ovText">10초 동안 뺨을 최대한 많이 때려!<br>윤철이가 얼굴을 요리조리 피한다.<br>따라가서 얼굴을 맞혀야 점수가 올라.<br>빗나가면 콤보가 끊겨.</p>
       <div id="board"><div class="bt">🏆 다같이 순위</div><ol id="boardList"><li><span class="n">불러오는 중…</span></li></ol><div class="note" id="boardNote"></div></div>
-      <input id="nick" maxlength="31" placeholder="인스타 아이디 (순위표에 나와)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email">
+      <div id="nickrow"><input id="nick" maxlength="31" placeholder="인스타 아이디 (순위표에 나와)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email"><button id="sv" type="button" hidden>저장</button></div>
       <div id="btns"><button id="go">시작</button><button id="ig" type="button" hidden>📸 스토리 자랑</button></div>
     </div>
   </div>
@@ -162,22 +165,25 @@ loadBoard();
 let saving=false;
 async function submitScore(){
   const raw=nickEl.value.trim(),ig=igId(raw);
-  if(raw&&!ig){note('인스타 아이디만 쓸 수 있어 (영문, 숫자, 점, 밑줄). 예: pap.magazine');loadBoard();return} // 틀린 아이디로는 저장하지 않는다
-  const nick=ig||'익명';nickEl.value=ig;
+  // 인스타 아이디가 있어야만 저장한다 (2026-12-26 도메니코 "뺨때리기도 꼭 쓰게"). 없거나 틀리면 '저장' 버튼을 보여 주고 기다린다.
+  if(!ig){note(raw?'인스타 아이디만 쓸 수 있어 (영문, 숫자, 점, 밑줄). 예: pap.magazine':'인스타 아이디를 써야 순위표에 저장돼. 아래 칸에 쓰고 저장을 눌러줘.');$('sv').hidden=false;loadBoard();return}
+  const nick=ig;nickEl.value=ig;
   try{localStorage.setItem('slap-nick',ig)}catch(e){}
   if(saving)return;
-  if(score<=myBest&&nick===myNick){await loadBoard();igShow();return} // 바뀐 게 없으면 안 쓴다(이미 저장돼 있음)
+  if(score<=myBest&&nick===myNick){$('sv').hidden=true;await loadBoard();igShow();return} // 바뀐 게 없으면 안 쓴다(이미 저장돼 있음)
   saving=true;let ok=false;
   try{
     const r=await fetch(SB+'?on_conflict=pid',{method:'POST',headers:Object.assign({Prefer:'resolution=merge-duplicates,return=minimal'},HD),
-      body:JSON.stringify({pid:myId,name:nick,ig:ig||null,score:Math.max(score,myBest)})});
+      body:JSON.stringify({pid:myId,name:nick,ig:ig,score:Math.max(score,myBest)})});
     if(!r.ok)throw 0;
     if(score>myBest&&score>0)note('내 최고 기록 '+score+'점 저장!');
-    myBest=Math.max(score,myBest);myNick=nick;ok=true;
-  }catch(e){note('기록을 저장하지 못했어. 잠시 뒤 다시 해봐.')}
+    myBest=Math.max(score,myBest);myNick=nick;ok=true;$('sv').hidden=true;if(!boardNote.textContent)note('저장했어!');
+  }catch(e){note('기록을 저장하지 못했어. 잠시 뒤 다시 해봐.');$('sv').hidden=false}
   saving=false;await loadBoard();if(ok)igShow();
 }
 // 인스타그램 스토리 자랑 (2026-12-26): 점수가 저장된 뒤에만 버튼이 나온다. 그림은 미리 만들어 두고(yc-share.js) 누르면 폰의 공유 창을 연다.
+$('sv').addEventListener('click',()=>{note('');submitScore()});
+nickEl.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();nickEl.blur();if(!playing&&!$('sv').hidden){note('');submitScore()}}});
 function igOff(){$('ig').hidden=true;const o=document.getElementById('ycs');if(o)o.remove()}
 function igShow(){const top=Math.max(score,myBest);if(!window.YCShare||playing||top<=0)return;$('ig').hidden=false;
   YCShare.prepare({game:'slap',title:'윤철이 뺨때리기',score:top,name:igId(myNick)?'@'+myNick:'',rank:myRank,face:'/yc-slap-face.jpg'})}
@@ -344,7 +350,7 @@ function end(){
 function start(){
   score=0;combo=0;slaps=0;maxCombo=0;heat=0;timeLeft=10;lastHit=0;playing=true;
   startT=performance.now();blocking=false;nextBlock=startT+1500;nextJump=0;gx=0;gy=0;
-  overlay.style.display='none';igOff();render();
+  overlay.style.display='none';igOff();$('sv').hidden=true;render();
   unlockAudio();
   musicOn();
   clearInterval(timer);
