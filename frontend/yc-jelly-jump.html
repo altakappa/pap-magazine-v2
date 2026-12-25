@@ -36,6 +36,10 @@ canvas{position:absolute;left:0;top:0;display:block;width:100%;height:100%}
 #ag{width:100%;margin-top:10px;background:#e0522f!important}
 #ig{width:100%;margin-top:8px;background:linear-gradient(90deg,#f58529,#dd2a7b,#8134af)!important}
 #ig[hidden]{display:none}
+/* 끝 화면 버튼 한 줄: [다시 하기] [스토리 자랑(저장 뒤)] [@pap_magazine → 팝매거진 인스타그램] */
+#acts{display:flex;gap:6px;margin-top:10px}
+#acts>*{flex:1 1 auto;width:auto!important;margin:0!important;font-size:13px!important;font-weight:700;padding:11px 6px!important;border-radius:8px;white-space:nowrap;text-align:center;box-sizing:border-box}
+#pap{background:#1d2b3a;color:#fff;text-decoration:none}
 #rk{text-align:left;margin:8px 0 0;padding-left:34px;font-size:16px;line-height:1.7;max-height:calc(var(--h,100vh)*.36);overflow-y:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #rk li.me{font-weight:800;color:#e0522f}
 #rk li a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;display:inline-block;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
@@ -60,8 +64,7 @@ canvas{position:absolute;left:0;top:0;display:block;width:100%;height:100%}
 <div id="nmrow"><input id="nm" maxlength="31" placeholder="인스타 아이디" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email"><button id="sv">기록 저장</button></div>
 <p id="msg"></p>
 <ol id="rk"></ol>
-<button id="ag">다시 하기</button>
-<button id="ig" type="button" hidden>📸 인스타 스토리에 자랑하기</button>
+<div id="acts"><button id="ag">다시 하기</button><button id="ig" type="button" hidden>스토리 자랑</button><a id="pap" href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener">@pap_magazine</a></div>
 </div>
 <div id="br"><button id="fs" type="button" hidden>전체화면</button><button id="ro" type="button" hidden>📱 가로 화면</button></div>
 </div>
@@ -109,7 +112,7 @@ function upd(d){
   t+=d;
   for(const c of clouds){c.x-=sp*.08*d;if(c.x<-120)c.x=W+120}
   if(st!=='play')return;
-  sp+=d*9;if(p.rage>0)p.rage-=d;bgm.playbackRate=p.plane>0?1.4:p.rage>0?1.25:1;if(p.safe>0&&!p.glide)p.safe-=d;if(p.vape>0)p.vape-=d;if(p.car>0)p.car-=d;const v=sp*(p.plane>0?5:p.car>0?3:p.rage>0?1.9:1);score+=d*v/40;
+  sp+=d*9;if(p.rage>0)p.rage-=d;{const pr=p.plane>0?1.4:p.rage>0?1.25:1;if(bgm.playbackRate!==pr)bgm.playbackRate=pr}if(p.safe>0&&!p.glide)p.safe-=d;if(p.vape>0)p.vape-=d;if(p.car>0)p.car-=d;const v=sp*(p.plane>0?5:p.car>0?3:p.rage>0?1.9:1);score+=d*v/40;
   nextB-=d;if(nextB<=0){bottles.push({x:W+40,y:R()*(1.2+Math.random()*3)});nextB=7+Math.random()*6}
   /* 2026-12-25 도메니코 "10000점 넘으면 비행기 아이템" — 6초 동안 하늘을 난다(5배 속도·무적).
      톡 치면 위로, 안 치면 내려온다(바닥 높이 1.5u ~ 천장). 끝나면 천천히 내려오고, 땅에 닿은 뒤 0.8초까지 무적. */
@@ -390,7 +393,7 @@ function init3d(){
   const STAR=new T.ExtrudeGeometry(starS,{depth:.34,bevelEnabled:true,bevelThickness:.06,bevelSize:.06,bevelSegments:1});STAR.translate(0,0,-.17);
   const WING=new T.BufferGeometry();WING.setAttribute('position',new T.Float32BufferAttribute([-.22,0,0,.28,0,0,.12,0,1.05],3));WING.computeVertexNormals();
   const HEMI=new T.SphereGeometry(1,20,10,0,Math.PI*2,0,Math.PI/2),CONE=new T.ConeGeometry(1,1,10);
-  const ltx=new T.Texture(LOGO);if(LOGO.complete&&LOGO.naturalWidth)ltx.needsUpdate=true;else LOGO.addEventListener('load',()=>{ltx.needsUpdate=true});
+  const ltx=new T.Texture(LOGO);if(LOGO.complete&&LOGO.naturalWidth)ltx.needsUpdate=true;else LOGO.addEventListener('load',()=>{ltx.needsUpdate=true;try{rn.initTexture(ltx)}catch(e){}});
   const brown=P(0x7a4a1e,{shininess:60,specular:0x886644}),white=B(0xffffff,{side:T.BackSide});
   const kinds={
     cactus(){const g=new T.Group(),m=L(0x3d9a50,{flatShading:true});
@@ -422,8 +425,11 @@ function init3d(){
   const spin=g=>{for(const w of g.userData.wh)w.rotation.z=-t*20};
 
   let Dc=1,yaw=0;
+  /* 느린 폰 안전장치 (2026-12-26): 그림 해상도 단계. 1.5초쯤 평균이 초당 48장 밑이면 한 단계 낮춘다(2 → 1.5 → 1.25 → 1배).
+     낮췄는데도 그대로면(절전 모드의 30장 제한처럼 해상도 탓이 아니면) 되돌리고 그만둔다. */
+  const QS=[1,.75,.625,.5];let ql=0,qn=0,qsum=0,qbase=0,qtry=false,qoff=false,lastT=0;
   function lay(){
-    rn.setPixelRatio(dpr);rn.setSize(W,H,false);
+    rn.setPixelRatio(dpr*QS[ql]);rn.setSize(W,H,false);
     cam.aspect=W/H;Dc=(H/2)/Math.tan(35*Math.PI/360);yaw=Math.min(.21,.11*H/W);
     cam.position.set(W/2-Dc*Math.sin(yaw),H*.16,Dc*Math.cos(yaw));cam.lookAt(W/2,H*.28,0);cam.updateProjectionMatrix();
     sc.fog.near=Dc+900;sc.fog.far=Dc+6500;
@@ -445,8 +451,27 @@ function init3d(){
     if(st!=='play'){x.fillStyle='rgba(20,30,45,.55)';x.fillRect(0,0,W,H);if(st==='over')return;x.fillStyle='#fff';x.textAlign='center';
       x.font='bold 34px system-ui';x.fillText('윤철이 젤리 점프',W/2,H*.32);
       x.font='18px system-ui';x.fillText('톡 치면 점프, 공중에서 한 번 더!',W/2,H*.32+72);x.fillText('선인장·새는 피하고, 초록 병은 폭주!',W/2,H*.32+100)}}
+  /* 미리 데우기 (2026-12-26 "가끔씩 조금씩 끊기네"): 새·밥그릇·로고·전자담배·똥은 처음 나오는 그 순간에 셰이더(그림 그리는 프로그램)를 새로 만들고
+     모양 자료를 그래픽 칩에 올리느라 화면이 잠깐 멈췄다(시험: 게임 도중 셰이더 6개). 시작할 때 전부 한 번씩 그려서 미리 만들어 둔다.
+     이 한 장은 화면에 나오지 않는다(같은 순간에 진짜 첫 장면을 바로 덮어 그린다). */
+  function warm(){
+    const tmp=[],u=R();let i=0;
+    for(const k in kinds){const m=kinds[k]();m.userData.k=k;m.userData.ph=Math.random()*6.28;m.position.set(W*.5+(i%4-1.5)*u*2,u*(1+((i/4)|0)*2),0);m.scale.setScalar(u);i++;sc.add(m);tmp.push(m)}
+    const ex=[fly,ride].concat(flames,smoke,lines),was=ex.map(m=>m.visible);ex.forEach(m=>{m.visible=true});
+    fly.position.set(W*.5,u*2,0);ride.position.set(W*.5,u*2,0);fly.scale.setScalar(u);ride.scale.setScalar(u);
+    try{rn.compile(sc,cam);rn.render(sc,cam)}catch(e){}
+    ex.forEach((m,j)=>{m.visible=was[j]});
+    for(const m of tmp){sc.remove(m);(pool[m.userData.k]=pool[m.userData.k]||[]).push(m)}
+  }
+  function pace(){const now=performance.now(),ft=now-lastT;lastT=now;
+    if(qoff||st!=='play'||ft>200||ft<=0)return;
+    qn++;qsum+=ft;if(qn<90)return;
+    const avg=qsum/qn;qn=0;qsum=0;
+    if(qtry){qtry=false;if(avg>qbase*.9){ql--;qoff=true;rn.setPixelRatio(dpr*QS[ql])}}
+    else if(avg>21&&ql<QS.length-1&&dpr*QS[ql+1]>=1){qbase=avg;ql++;qtry=true;rn.setPixelRatio(dpr*QS[ql])}
+  }
   function draw3d(){
-    fr++;const u=R(),px=W*.22,wt=performance.now()/1000,by=-p.y;
+    fr++;pace();const u=R(),px=W*.22,wt=performance.now()/1000,by=-p.y;
     gtx.offset.x=(dist/256)%1;dtx.offset.x=(dist/60)%1;
     for(const o of decor)o.m.position.x=o.xc+(((o.f*o.span-dist-wt*o.dr)%o.span)+o.span)%o.span-o.span/2;
     const run=st==='play'&&p.j===0?Math.sin(t*16):0,sx=1-p.sq*.15,sy=1+p.sq*.2,rg=p.rage>0&&st==='play',flying=p.plane>0&&st==='play',riding=p.car>0&&st==='play'&&!flying;
@@ -473,8 +498,8 @@ function init3d(){
     for(const q of poops){const m=put(q,'poop'),s=Math.max(.001,q.k||Math.min(1,q.a*6));m.position.set(q.x,q.y||0,0);m.scale.setScalar(u*s)}
     sweep();rn.render(sc,cam);hud3();
   }
-  lay();
-  return {draw:draw3d,lay};
+  lay();warm();
+  return {draw:draw3d,lay,q:()=>dpr*QS[ql]};
 }
 try{G3=init3d()}catch(e){G3=null;try{console.warn('3D off',e)}catch(_){}}
 let last=performance.now();
