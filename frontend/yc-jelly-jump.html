@@ -19,14 +19,14 @@ canvas{position:absolute;left:0;top:0;display:block;width:100%;height:100%}
 #g{background:linear-gradient(#6fc0ff 0%,#bfe4ff 42%,#ffe9c4 62%,#ffe9c4 100%)}
 #c{z-index:1}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-#pn{z-index:4;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(86%,320px);max-height:92%;overflow:auto;touch-action:pan-y;background:#fff;color:#1d2b3a;border-radius:16px;padding:16px 18px;box-sizing:border-box;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#pn{z-index:4;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(86%,320px);max-height:92%;overflow:auto;touch-action:pan-x pan-y;background:#fff;color:#1d2b3a;border-radius:16px;padding:16px 18px;box-sizing:border-box;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.35)}
 #pn[hidden]{display:none}
 /* 가로 화면: 왼쪽에 점수·이름·다시 하기, 오른쪽에 순위표 (세로로 길어져 버튼이 잘리지 않게) */
 #rot.ls #pn{width:min(92%,620px);display:grid;grid-template-columns:1fr 1fr;column-gap:18px;align-items:center;padding:12px 18px}
 #rot.ls #pn[hidden]{display:none}
 #rot.ls #pn>*{grid-column:1}
 #rot.ls #pn h2{font-size:22px}
-#rot.ls #rk{grid-column:2;grid-row:1/span 5;margin:0;font-size:14px;line-height:1.5}
+#rot.ls #rk{grid-column:2;grid-row:1/span 5;margin:0;font-size:14px;line-height:1.5;max-height:calc(var(--h,100vh)*.92 - 80px)}
 #rot.ls #rkhelp{grid-column:2;grid-row:6/span 3;align-self:start;margin:2px 0 0;font-size:11px}
 #rot.ls #pn p{margin:2px 0}#rot.ls #nmrow{margin:6px 0 2px}#rot.ls #ag{margin-top:4px}#rot.ls #ig{margin-top:6px}
 #pn h2{margin:0 0 4px;font-size:26px}#pn p{margin:4px 0;font-size:15px}
@@ -36,7 +36,7 @@ canvas{position:absolute;left:0;top:0;display:block;width:100%;height:100%}
 #ag{width:100%;margin-top:10px;background:#e0522f!important}
 #ig{width:100%;margin-top:8px;background:linear-gradient(90deg,#f58529,#dd2a7b,#8134af)!important}
 #ig[hidden]{display:none}
-#rk{text-align:left;margin:8px 0 0;padding-left:28px;font-size:16px;line-height:1.7}
+#rk{text-align:left;margin:8px 0 0;padding-left:34px;font-size:16px;line-height:1.7;max-height:calc(var(--h,100vh)*.36);overflow-y:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #rk li.me{font-weight:800;color:#e0522f}
 #rk li a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;display:inline-block;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 #rk li{position:relative}
@@ -80,7 +80,7 @@ function rs(){dpr=Math.min(devicePixelRatio||1,2);
   FL=land&&ih>iw;W=FL?ih:iw;H=FL?iw:ih;SL=FL?it:il;SR=FL?ib:ir;{const st=FL?ir:it;TP=st>0?Math.max(0,st-10):0}   /* TP: 위쪽 시계 줄(노치)만큼 글자·버튼을 내리는 값 */
   rot.style.width=W+'px';rot.style.height=H+'px';rot.style.transform=FL?'rotate(90deg) translateY(-100%)':'none';
   rot.classList.toggle('fl',FL);rot.classList.toggle('ls',W>H);
-  rot.style.setProperty('--sl',SL+'px');rot.style.setProperty('--sr',SR+'px');rot.style.setProperty('--sb',(FL?il:ib)+'px');rot.style.setProperty('--mt',((W>H?10:44)+TP)+'px');
+  rot.style.setProperty('--h',H+'px');rot.style.setProperty('--sl',SL+'px');rot.style.setProperty('--sr',SR+'px');rot.style.setProperty('--sb',(FL?il:ib)+'px');rot.style.setProperty('--mt',((W>H?10:44)+TP)+'px');
   ro.hidden=!(ih>iw);ro.textContent=FL?'📱 세로 화면':'📱 가로 화면';
   cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);G=H*0.78;if(G3)G3.lay()}
 ro.addEventListener('click',()=>{land=!land;try{localStorage.setItem('yc_land',land?'1':'0')}catch(e){}rs()});
@@ -272,10 +272,11 @@ async function save(){const n=igId(nm.value);if(!n){$('msg').textContent=nm.valu
   catch(e){$('msg').textContent='저장 실패. 잠시 뒤 다시 해봐.'}
   load()}
 async function load(){const ol=$('rk');
-  try{const r=await fetch(SB+'?select=pid,name,score,ig&order=score.desc&limit=10',{headers:HD});if(!r.ok)throw 0;
+  try{const r=await fetch(SB+'?select=pid,name,score,ig&order=score.desc&limit=20',{headers:HD});if(!r.ok)throw 0;
     const rows=(await r.json()).filter(q=>q&&typeof q.score==='number');
     ol.textContent='';if(igOn)igShow(rows.findIndex(q=>q.pid===pid)+1);
     rows.forEach(q=>{const li=document.createElement('li');rowText(li,q,String(q.name||'익명').slice(0,12));if(q.pid===pid)li.className='me';ol.appendChild(li)});
+    {const me=ol.querySelector('.me');ol.scrollTop=me?Math.max(0,me.offsetTop-ol.offsetTop-ol.clientHeight/2+me.offsetHeight/2):0}
     if(!rows.length&&!$('msg').textContent)$('msg').textContent='아직 기록이 없어. 1등 해봐!'}
   catch(e){if(!$('msg').textContent)$('msg').textContent='순위를 불러오지 못했어.'}}
 /* 인스타그램 스토리 자랑: 점수를 저장한 뒤에만 버튼이 나온다. 그림은 미리 만들어 두고(yc-share.js), 누르면 폰의 공유 창을 연다 */
