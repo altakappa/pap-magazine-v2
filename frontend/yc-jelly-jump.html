@@ -112,7 +112,7 @@ function upd(d){
   t+=d;
   for(const c of clouds){c.x-=sp*.08*d;if(c.x<-120)c.x=W+120}
   if(st!=='play')return;
-  sp+=d*9;if(p.rage>0)p.rage-=d;{const pr=p.plane>0?1.4:p.rage>0?1.25:1;if(bgm.playbackRate!==pr)bgm.playbackRate=pr}if(p.safe>0&&!p.glide)p.safe-=d;if(p.vape>0)p.vape-=d;if(p.car>0)p.car-=d;if(p.slim>0)p.slim-=d;if(p.shotT>0)p.shotT-=d;const v=sp*(p.plane>0?5:p.car>0?3:p.rage>0?1.9:p.slim>0?1.5:1);score+=d*v/40;
+  sp+=d*9;if(p.rage>0)p.rage-=d;{const pr=p.plane>0?1.4:p.rage>0?1.25:1;if(bgm.playbackRate!==pr)bgm.playbackRate=pr}if(p.safe>0&&!p.glide)p.safe-=d;if(p.vape>0)p.vape-=d;if(p.car>0)p.car-=d;if(p.slim>0){p.slim-=d;if(p.slim<=0)p.safe=Math.max(p.safe||0,.6)}if(p.shotT>0)p.shotT-=d;const v=sp*(p.plane>0?5:p.car>0?3:p.rage>0?1.9:p.slim>0?1.5:1);score+=d*v/40;
   nextB-=d;if(nextB<=0){bottles.push({x:W+40,y:R()*(1.2+Math.random()*3)});nextB=7+Math.random()*6}
   /* 2026-12-25 도메니코 "10000점 넘으면 비행기 아이템" — 6초 동안 하늘을 난다(5배 속도·무적).
      톡 치면 위로, 안 치면 내려온다(바닥 높이 1.5u ~ 천장). 끝나면 천천히 내려오고, 땅에 닿은 뒤 0.8초까지 무적. */
@@ -131,7 +131,7 @@ function upd(d){
   for(const o of obs){o.x-=v*d;
     const ox=o.x,oy=G-o.fly-o.h;
     const cx=Math.max(ox,Math.min(px,ox+o.w)),cy=Math.max(oy,Math.min(pcy,oy+o.h));
-    if(Math.hypot(px-cx,(pcy-cy)*.75)<u*(p.slim>0?.7:.95)){if(p.rage>0||p.car>0||p.plane>0||p.safe>0){o.dead=1;score+=30}else{st='over';t=0;onOver();if(score>best){best=Math.floor(score);try{localStorage.setItem('yc_best',best)}catch(e){}}}}
+    if(Math.hypot(px-cx,(pcy-cy)*.75)<u*.95){if(p.rage>0||p.car>0||p.plane>0||p.safe>0){o.dead=1;score+=30}else if(p.slim>0){}else{st='over';t=0;onOver();if(score>best){best=Math.floor(score);try{localStorage.setItem('yc_best',best)}catch(e){}}}}
   }
   for(const b of bottles){b.x-=v*d;if(Math.hypot(px-b.x,pcy-(G-b.y))<u*1.6){b.got=1;p.rage=6}}bottles=bottles.filter(b=>b.x>-50&&!b.got);
   nextI-=d;if(nextI<=0){const r=Math.random();items.push({x:W+40,y:R()*(1.2+Math.random()*3.5),k:r<.5?'rice':r<.75?'pap':'poo'});nextI=1.6+Math.random()*1.8}
