@@ -86,7 +86,7 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
   <div id="panel">
     <h2 id="ttl">윤철이 3D 달리기</h2>
     <div id="big" hidden></div>
-    <p id="txt">손가락으로 좌우로 끌어서 움직이고, 톡 쳐서 뛰어넘어! 공중에서 한 번 더 치면 더블 점프.<br>밥, PAP 로고, 전자담배, 소주, 주사, 자동차, 비행기는 먹고 똥은 피해.</p>
+    <p id="txt">손가락으로 좌우로 끌어서 움직이고, 톡 쳐서 뛰어넘어! 공중에서 한 번 더 치면 더블 점프.<br>밥, PAP 로고, 전자담배, 소주, 주사는 먹고 똥은 피해. 3000점부터 자동차, 10000점부터 비행기!</p>
     <div id="board"><div class="bt">🏆 다같이 순위</div><ol id="boardList"><li><span class="n">불러오는 중…</span></li></ol><div class="note" id="boardNote"></div></div>
     <div id="nickrow"><input id="nick" maxlength="31" placeholder="인스타 아이디 (순위표에 나와)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email"><button id="sv" type="button" hidden>저장</button></div>
     <div id="btns"><button id="go" type="button">시작</button><button id="ig" type="button" hidden>스토리 자랑</button><a id="pap" href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener" hidden>@pap_magazine</a></div>
@@ -107,7 +107,7 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
      PAP 로고 +100점 / 전자담배·소주 RAGE 6초(장애물을 부순다, 하나에 +30) / 주사 SLIM 8초(날씬해지고 빨라지고 장애물을 그냥 지나간다)
      / 자동차 TURBO 5초(500점부터) / 비행기 FLY 6초(1500점부터). 먹거나 부술 때마다 점수 숫자가 떠오른다.
    - 2026-12-27 "아이템들은 2D게임에 있는것들을 전부 고르게 반영", "한칸씩 옆으로 가는거보다 자유롭게 움직일수있으면":
-     작은 아이템 셋(밥 +10, PAP 로고 +100, 똥 -30)이 같은 비율로 나오고, 큰 아이템 다섯(전자담배·소주·주사·자동차·비행기)이 차례를 섞어 똑같이 한 번씩 나온다(점수 조건 없음).
+     작은 아이템 셋(밥 +10, PAP 로고 +100, 똥 -30)이 같은 비율로 나오고, 큰 아이템(전자담배·소주·주사)이 차례를 섞어 똑같이 한 번씩 나온다. 자동차는 3000점, 비행기는 10000점을 넘겨야 그 섞음에 들어온다.
      밥을 3개 먹거나 똥을 먹으면 2D 게임처럼 뒤에 똥을 흘린다. 조작은 손가락을 댄 채 좌우로 끌면 그만큼 따라 움직인다(키보드는 누르는 동안 움직인다).
    길이 단위는 미터. 윤철이는 z=0 에 서 있고 세상이 +z(카메라 쪽)로 다가온다. */
 'use strict';
@@ -122,8 +122,12 @@ const IT={t:6};   // 다음 큰 아이템이 나올 때까지 남은 시간(초)
 const XM=LX+.4;let keyL=0,keyR=0,nrice=0,pq=0,pqT=0;   // XM: 좌우로 갈 수 있는 끝, pq: 앞으로 흘릴 똥 개수
 /* 섞은 주머니에서 하나씩 꺼낸다. 다 꺼내면 다시 섞는다 → 모든 종류가 똑같은 횟수로 나온다 */
 function bag(list){let b=[];return ()=>{if(!b.length){b=list.slice();for(let i=b.length-1;i>0;i--){const j=Math.random()*(i+1)|0,t=b[i];b[i]=b[j];b[j]=t}}return b.pop()}}
-const smallBag=bag(['rice','pap','poo']),bigBag=bag(['vape','soju','shot','car','plane']);
-function itReset(){IT.t=6;nrice=0;pq=0;pqT=0;P.rage=P.vape=P.slim=P.car=P.plane=P.safe=0}
+const smallBag=bag(['rice','pap','poo']);
+/* 자동차와 비행기는 2D 게임처럼 점수를 넘겨야 나온다(2026-12-27 "일정 점수를 넘겨야 나오는 아이템으로"). 넘긴 순간 바로 한 번 나오고, 그 뒤로는 다른 큰 아이템과 섞여 나온다 */
+const CAR_AT=3000,PLANE_AT=10000;let bigB=[],unl=0;
+function bigBag(){if(unl<1&&score>=CAR_AT){unl=1;return 'car'}if(unl<2&&score>=PLANE_AT){unl=2;return 'plane'}
+  if(!bigB.length){bigB=['vape','soju','shot'];if(unl>=1)bigB.push('car');if(unl>=2)bigB.push('plane');for(let i=bigB.length-1;i>0;i--){const j=Math.random()*(i+1)|0,t=bigB[i];bigB[i]=bigB[j];bigB[j]=t}}return bigB.pop()}
+function itReset(){bigB=[];unl=0;IT.t=6;nrice=0;pq=0;pqT=0;P.rage=P.vape=P.slim=P.car=P.plane=P.safe=0}
 /* 점수 숫자 띄우기: 3D 자리(x,y,z)를 화면 자리로 바꿔서 글자를 올려 보낸다 */
 let popV=null;
 function pop(txt,x,y,z,col){if(!cam)return;popV=popV||new T.Vector3();popV.set(x,y,z).project(cam);const el=document.createElement('div');el.className='pop';el.textContent=txt;if(col)el.style.color=col;
