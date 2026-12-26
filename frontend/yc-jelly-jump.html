@@ -243,10 +243,11 @@ function draw(){
     else poo(ix,iy+u*.5,u*1.2)}
   for(const q of poops){const u=R(),s=q.k||Math.min(1,q.a*6);x.fillStyle='#7a4a1e';for(let i=0;i<3;i++){x.beginPath();x.ellipse(q.x,G-(q.y||0)-u*(.15+i*.22)*s,u*(.42-i*.12)*s,u*.16*s,0,0,7);x.fill()}}
   for(const o of obs){const oy=G-o.fly-o.h;
-    if(o.bird){const cx=o.x+o.w/2,cy=oy+o.h/2;x.fillStyle='#d9232e';x.beginPath();x.moveTo(cx-o.w*.36,cy+o.h*.35);x.lineTo(cx+o.w*.3,cy-o.h*.75);x.lineTo(cx+o.w*.36,cy+o.h*.35);x.fill();
-      x.fillStyle='#fff';x.beginPath();x.roundRect(cx-o.w*.42,cy+o.h*.25,o.w*.84,o.h*.3,o.h*.15);x.fill();x.beginPath();x.arc(cx+o.w*.3,cy-o.h*.75,o.h*.16,0,7);x.fill()}
-    else{const cx=o.x+o.w*.72,r=o.w*.22;x.save();x.lineCap='round';x.lineWidth=o.w*.34;x.beginPath();x.moveTo(cx,oy+o.h-o.w*.17);x.lineTo(cx,oy+r+o.w*.17);x.arc(cx-r,oy+r+o.w*.17,r,0,Math.PI,true);
-      x.strokeStyle='#fff';x.stroke();x.setLineDash([o.w*.24,o.w*.24]);x.lineCap='butt';x.strokeStyle='#e0232e';x.stroke();x.restore()}}
+    if(o.bird){x.fillStyle='#d6455a';x.beginPath();x.ellipse(o.x+o.w/2,oy+o.h/2,o.w/2,o.h/2.4,0,0,7);x.fill();
+      const f=Math.sin(t*18)*o.h*.6;x.beginPath();x.moveTo(o.x+o.w*.3,oy+o.h/2);x.lineTo(o.x+o.w*.6,oy+o.h/2-f-o.h*.3);x.lineTo(o.x+o.w*.75,oy+o.h/2);x.fill();
+      x.fillStyle='#fff';x.beginPath();x.arc(o.x+o.w*.25,oy+o.h*.42,o.h*.12,0,7);x.fill()}
+    else{x.fillStyle='#3d9a50';x.beginPath();x.roundRect(o.x,oy,o.w,o.h,o.w/2.2);x.fill();
+      x.fillStyle='#2c7a3c';x.fillRect(o.x+o.w*.45,oy+o.h*.15,o.w*.1,o.h*.75)}}
   hero();
   x.fillStyle='#1d2b3a';x.textAlign='left';x.font='bold 22px system-ui';x.fillText('SCORE '+Math.floor(score),16+SL,36+TP);
   x.textAlign='right';x.fillText('BEST '+Math.max(best,Math.floor(score)),W-16-SR,36+TP);
@@ -257,7 +258,7 @@ function draw(){
     x.font='bold 34px system-ui';x.fillText(st==='ready'?'윤철이 젤리 점프':'아야!',W/2,H*.32);
     x.font='18px system-ui';
     x.fillText('톡 치면 점프, 공중에서 한 번 더!',W/2,H*.32+72);
-    if(st==='ready')x.fillText('사탕·산타 모자는 피하고, 초록 병은 폭주!',W/2,H*.32+100);}
+    if(st==='ready')x.fillText('선인장·새는 피하고, 초록 병은 폭주!',W/2,H*.32+100);}
 }
 const $=i=>document.getElementById(i),pn=$('pn'),nm=$('nm');
 let db=null,pid='',myName='',lastScore=0;
@@ -314,6 +315,8 @@ function init3d(){
   const T=window.THREE;if(!T)return null;
   /* 배경 테마 (2026-12-26 "눈 오는 겨울 연말 분위기"). WIN=false 로 바꾸면 원래 사막으로 돌아간다(patch_winter.py 도 같이 빼야 하늘색이 맞는다). */
   const WIN=true;
+  /* 겨울 장애물(지팡이 사탕·산타 모자). 2026-12-26 만들었다가 같은 날 "장애물 원래대로" 요청으로 껐다. true 로 바꾸면 다시 나온다(patch_winter.py 의 OBS 도 같이). */
+  const WOBS=false;
   const rn=new T.WebGLRenderer({canvas:$('g'),antialias:true,alpha:true,powerPreference:'high-performance'});
   rn.shadowMap.enabled=true;rn.shadowMap.type=T.PCFSoftShadowMap;
   const sc=new T.Scene(),cam=new T.PerspectiveCamera(35,1,20,40000);
@@ -448,12 +451,12 @@ function init3d(){
   const kinds={
     /* 겨울(2026-12-26 "장애물도 겨울 물건으로" → 지팡이 사탕): 빨강·하양 줄무늬라 눈밭에서 잘 보인다. 종류 이름은 그대로 cactus(규칙은 안 바뀜).
        장애물마다 가로세로 비율이 달라서, 갈고리(hk)와 기둥(pl)은 그릴 때마다 비율을 맞춘다(안 그러면 갈고리가 찌그러진다). */
-    cactus(){if(WIN){const g=new T.Group(),pl=mesh(CYL,caneM,.22,0,0,.17,1,.17),hk=new T.Group();
+    cactus(){if(WOBS){const g=new T.Group(),pl=mesh(CYL,caneM,.22,0,0,.17,1,.17),hk=new T.Group();
         hk.add(mesh(TOR,caneM,0,0,0,1),mesh(SPH,caneM,-.22,0,0,.17));g.add(pl,hk);g.userData.pl=pl;g.userData.hk=hk;return g}
       const g=new T.Group(),m=L(0x3d9a50,{flatShading:true});
       g.add(mesh(CAP,m,0,0,0,1,.5,1),mesh(CAP,m,0,.08,.42,.42,.16,.42),mesh(CAP,m,0,-.06,-.42,.38,.13,.38),mesh(SPH,L(0xff7aa8),0,.5,0,.13,.05,.13));return g},
     /* 겨울: 날아오는 새 → 빨간 산타 모자(끝이 뒤로 살짝 넘어감). 종류 이름은 그대로 bird */
-    bird(){if(WIN){const g=new T.Group(),h=new T.Group(),red=P(0xd9232e,{shininess:40,specular:0x552222}),wht=L(0xffffff);
+    bird(){if(WOBS){const g=new T.Group(),h=new T.Group(),red=P(0xd9232e,{shininess:40,specular:0x552222}),wht=L(0xffffff);
         const brim=mesh(SPH,wht,0,-.3,0,.54,.15,.54),pom=mesh(SPH,wht,0,.5,0,.14);
         h.add(mesh(CONE,red,0,.1,0,.44,.76,.44),brim,pom);h.rotation.z=-.32;h.scale.set(.8,1.25,.9);g.add(h);g.userData.w=[pom,brim];return g}
       const g=new T.Group(),m=P(0xd6455a,{shininess:30}),wm=L(0xb5344a,{side:T.DoubleSide});
@@ -511,7 +514,7 @@ function init3d(){
     if(p.rage>0&&st==='play'){x.textAlign='center';x.fillStyle='#e02020';x.font='bold 28px system-ui';x.fillText('RAGE!',W/2,hy0);x.fillRect(W/2-80,hy0+12,160*p.rage/6,8)}
     if(st!=='play'){x.fillStyle='rgba(20,30,45,.55)';x.fillRect(0,0,W,H);if(st==='over')return;x.fillStyle='#fff';x.textAlign='center';
       x.font='bold 34px system-ui';x.fillText('윤철이 젤리 점프',W/2,H*.32);
-      x.font='18px system-ui';x.fillText('톡 치면 점프, 공중에서 한 번 더!',W/2,H*.32+72);x.fillText('사탕·산타 모자는 피하고, 초록 병은 폭주!',W/2,H*.32+100)}}
+      x.font='18px system-ui';x.fillText('톡 치면 점프, 공중에서 한 번 더!',W/2,H*.32+72);x.fillText('선인장·새는 피하고, 초록 병은 폭주!',W/2,H*.32+100)}}
   /* 미리 데우기 (2026-12-26 "가끔씩 조금씩 끊기네"): 새·밥그릇·로고·전자담배·똥은 처음 나오는 그 순간에 셰이더(그림 그리는 프로그램)를 새로 만들고
      모양 자료를 그래픽 칩에 올리느라 화면이 잠깐 멈췄다(시험: 게임 도중 셰이더 6개). 시작할 때 전부 한 번씩 그려서 미리 만들어 둔다.
      이 한 장은 화면에 나오지 않는다(같은 순간에 진짜 첫 장면을 바로 덮어 그린다). */
