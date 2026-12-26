@@ -122,6 +122,7 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
    - 2026-12-27 "이모티콘말고 상황에 따라 윤철이 표정이 직접 바뀌면", "위고비를 먹으면 배에 꽂고 소주를 먹으면 손에 소주병을 들고 마시면서 뛰고 전자담배를 먹으면 전자담배를 피우면서 연기를", "후드티 앞판 가슴에 pap로고":
      이모지를 없애고 얼굴 그림 넉 장(웃음·찡그림·화남·놀람, yc-run3d-faces.webp)을 얼굴 자리에 겹쳐 그려 표정을 바꾼다. 주사는 배에 꽂히고, 소주와 전자담배는 오른손에 들고 입으로 가져간다(전자담배는 연기를 내뿜는다).
      후드티 왼쪽 가슴에는 흰 PAP 로고를 작게 찍는다("Pap로고는 가슴쪽에 작게 배치해줘"). 몸 파일(yc-jelly-char.glb)은 그대로 두고 그리는 순간에 겹쳐 그린다.
+   - 2026-12-27 "밥을 먹으면 밥을 오물오물 씹어줘": 밥을 먹으면 1.6초 동안 입을 다문 채 씹는다. 그림이 아니라 얼굴 모양 자체를 움직인다(입술이 작게 돌고, 턱이 오르내리고, 두 볼이 번갈아 부푼다).
    길이 단위는 미터. 윤철이는 z=0 에 서 있고 세상이 +z(카메라 쪽)로 다가온다. */
 'use strict';
 const $=id=>document.getElementById(id),T=window.THREE;
@@ -129,7 +130,7 @@ const LX=2.3,RH=1.8,GRAV=26,JV=9.6,SPAWN=-150;
 let st='ready',score=0,nstar=0,bonus=0,nitem=0,dist=0,speed=0,best=0,sound=true,cb=0,dieT=0,lastZ=0,wt=0,tipT=0,runT=0,pts=0,shotCv=null,snapT=0,igOk=false,lastRows=[];
 try{best=+localStorage.getItem('run3d-best')||0}catch(e){}
 $('bs').textContent=best;
-const P={j2:false,tx:0,x:0,y:0,vy:0,air:false,face:0,rage:0,vape:0,soju:0,slim:0,car:0,plane:0,safe:0,ex:'',exT:0};
+const P={j2:false,tx:0,x:0,y:0,vy:0,air:false,face:0,rage:0,vape:0,soju:0,slim:0,car:0,plane:0,safe:0,ex:'',exT:0,chew:0};
 let obs=[],pick=[];
 const IT={t:6};   // 다음 큰 아이템이 나올 때까지 남은 시간(초)
 const XM=LX+.4;let keyL=0,keyR=0,nrice=0,pq=0,pqT=0;   // XM: 좌우로 갈 수 있는 끝, pq: 앞으로 흘릴 똥 개수
@@ -140,11 +141,11 @@ const smallBag=bag(['rice','pap','poo']);
 const CAR_AT=10000,PLANE_AT=30000;let bigB=[],unl=0;
 function bigBag(){if(unl<1&&score>=CAR_AT){unl=1;return 'car'}if(unl<2&&score>=PLANE_AT){unl=2;return 'plane'}
   if(!bigB.length){bigB=['vape','soju','shot'];if(unl>=1)bigB.push('car');if(unl>=2)bigB.push('plane');for(let i=bigB.length-1;i>0;i--){const j=Math.random()*(i+1)|0,t=bigB[i];bigB[i]=bigB[j];bigB[j]=t}}return bigB.pop()}
-function itReset(){bigB=[];unl=0;IT.t=6;nrice=0;pq=0;pqT=0;P.rage=P.vape=P.soju=P.slim=P.car=P.plane=P.safe=0;P.ex='';P.exT=0}
+function itReset(){bigB=[];unl=0;IT.t=6;nrice=0;pq=0;pqT=0;P.rage=P.vape=P.soju=P.slim=P.car=P.plane=P.safe=0;P.ex='';P.exT=0;P.chew=0}
 /* 점수 숫자 띄우기: 3D 자리(x,y,z)를 화면 자리로 바꿔서 글자를 올려 보낸다 */
 let popV=null;
 /* 표정: 이모지 대신 윤철이 얼굴이 직접 바뀐다. laugh 웃음 / yuck 찡그림 / angry 화남 / wow 놀람. t초 동안 짓고 원래대로 돌아간다 */
-function emo(n,t){P.ex=n;P.exT=t||1}
+function emo(n,t){P.ex=n;P.exT=t||1;P.chew=0}
 function pop(txt,x,y,z,col){if(!cam)return;popV=popV||new T.Vector3();popV.set(x,y,z).project(cam);const el=document.createElement('div');el.className='pop';el.textContent=txt;if(col)el.style.color=col;
   el.style.left=Math.max(22,Math.min(78,(popV.x*.5+.5)*100))+'%';el.style.top=Math.max(14,Math.min(78,(-popV.y*.5+.5)*100))+'%';$('pops').appendChild(el);setTimeout(()=>{el.remove()},1100)}
 
@@ -335,21 +336,26 @@ function init3(){
   /* ── 표정·가슴 로고·손에 든 물건 ──
      얼굴 그림 넉 장을 한 파일에 2×2로 담았다(위 왼쪽 웃음, 위 오른쪽 찡그림, 아래 왼쪽 화남, 아래 오른쪽 놀람).
      몸 그림 위에, 서 있는 자세 기준으로 앞에서 비춘 것처럼 얼굴 자리에만 겹쳐 그린다. 가슴 로고도 같은 방법(검은 로고를 뒤집어 흰색으로) */
-  const FXU={uFace:{value:null},uFC:{value:new T.Vector4(0,0,.5,.5)},uFW:{value:0},uLogo:{value:logoT}};
+  const FXU={uFace:{value:null},uFC:{value:new T.Vector4(0,0,.5,.5)},uFW:{value:0},uLogo:{value:logoT},uCh:{value:new T.Vector2(0,0)}};   // uCh: 씹는 세기(0~1)와 씹는 박자
   function heroFx(mat){mat.onBeforeCompile=s=>{Object.assign(s.uniforms,FXU);
-    s.vertexShader='varying vec3 vBP;varying float vBN;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBP=position;vBN=normal.z;');
+    s.vertexShader='uniform vec2 uCh;varying vec3 vBP;varying float vBN;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBP=position;vBN=normal.z;\n'+
+      /* 씹기: 머리 앞쪽의 입술·턱·볼 둘레 점들만 조금씩 민다 */
+      'if(uCh.x>0.&&uv.x>=.5&&uv.x<.992&&position.z>0.){float cs=sin(uCh.y),cc=cos(uCh.y);vec2 cd=position.xy-vec2(0.,1.459);'+
+      'float wm=exp(-(cd.x*cd.x/.003+cd.y*cd.y/.0012)),wj=exp(-(cd.x*cd.x/.008+(cd.y+.04)*(cd.y+.04)/.003));'+
+      'float wl=exp(-((cd.x-.07)*(cd.x-.07)+(cd.y-.005)*(cd.y-.005))/.0022),wr=exp(-((cd.x+.07)*(cd.x+.07)+(cd.y-.005)*(cd.y-.005))/.0022);'+
+      'transformed.x+=uCh.x*.011*wm*cc;transformed.y+=uCh.x*(.006*wm*cs-.016*wj*(.5+.5*cs));transformed+=normal*uCh.x*.024*(wl*(.55+.45*cs)+wr*(.55-.45*cs));}');
     s.fragmentShader='uniform sampler2D uFace;uniform sampler2D uLogo;uniform vec4 uFC;uniform float uFW;varying vec3 vBP;varying float vBN;\n'+s.fragmentShader.replace('#include <map_fragment>',
       '#include <map_fragment>\n{float nz=smoothstep(.12,.45,vBN);vec2 lq=(vBP.xy-vec2(.0675,1.2039))/vec2(.055,.03575);vec2 fq=(vBP.xy-vec2(-.135,1.33))/vec2(.27,.324);\n'+
       'vec4 lg=texture2D(uLogo,clamp(lq,0.,1.));vec4 fc=texture2D(uFace,uFC.xy+clamp(fq,0.,1.)*uFC.zw);\n'+
       'if(vUv.x<.5){if(lq.x>0.&&lq.x<1.&&lq.y>0.&&lq.y<1.&&vBP.z>0.)diffuseColor.rgb=mix(diffuseColor.rgb,(1.-lg.rgb)*.92*diffuse,lg.a*nz);}\n'+
       'else if(vUv.x<.992&&fq.x>0.&&fq.x<1.&&fq.y>0.&&fq.y<1.)diffuseColor.rgb=mix(diffuseColor.rgb,fc.rgb*diffuse,fc.a*uFW*nz);}')};mat.needsUpdate=true}
   photo('/yc-run3d-faces.webp',t=>{FXU.uFace.value=t;try{rn.initTexture(t)}catch(e){}});
-  const FC={laugh:[0,.5],yuck:[.5,.5],angry:[0,0],wow:[.5,0]};let fcur='',fw=0,sip=0;
+  const FC={laugh:[0,.5],yuck:[.5,.5],angry:[0,0],wow:[.5,0]};let fcur='',fw=0,sip=0,chw=0;
   function faceStep(dt,play,riding,flying){let want='';
-    if(P.exT>0){P.exT-=dt;want=P.ex}else if(play)want=sip>.6?'wow':P.rage>0?'angry':riding||flying?'laugh':'';
+    if(P.exT>0){P.exT-=dt;want=P.ex}else if(play)want=P.chew>0?'':sip>.6?'wow':P.rage>0?'angry':riding||flying?'laugh':'';
     if(!FXU.uFace.value||!FC[want])want='';
     if(want!==fcur){fw-=dt*12;if(fw<=0){fw=0;fcur=want;if(want)FXU.uFC.value.set(FC[want][0],FC[want][1],.5,.5)}}else if(fcur)fw=Math.min(1,fw+dt*12);
-    FXU.uFW.value=fw}
+    FXU.uFW.value=fw;chw+=((play&&P.chew>0?1:0)-chw)*Math.min(1,dt*10);FXU.uCh.value.set(chw,wt*27)}
   /* 손에 드는 물건: 아이템과 같은 3D 파일을 작게 한 벌 더 만든다. 물건의 +Y 쪽이 입(또는 배)에 닿는 끝 */
   const HELD={},YA=new T.Vector3(0,1,0);
   function held(k,z,len,rz){const g=new T.Group(),w=new T.Group();w.add(fit(z,len));if(rz)w.rotation.z=rz;g.add(w);g.visible=false;g.traverse(o=>{o.layers.enable(1)});sc.add(g);HELD[k]={g,len}}
@@ -391,7 +397,7 @@ function init3(){
   function got(q){const k=q.k,y=q.y+.6;
     nitem++;
     if(k==='pap'){bonus+=1000;pop('+1000',q.x,y,0);sfx('star');emo('laugh',1);return}
-    if(k==='rice'){bonus+=200;pop('+200',q.x,y,0,'#fff');sfx('star');emo('laugh',.9);if(++nrice%3===0)pq++;return}
+    if(k==='rice'){bonus+=200;pop('+200',q.x,y,0,'#fff');sfx('star');P.chew=1.6;P.exT=0;if(++nrice%3===0)pq++;return}
     if(k==='poo'){bonus-=300;pop('-300',q.x,y,0,'#ff5a4a');sfx('bad');emo('yuck',1.5);pq+=3;return}
     sfx('item');bonus+=500;
     if(k==='vape'){P.rage=6;P.vape=6;P.soju=0;pop('RAGE! 점수 2배',q.x,y,0,'#ff6a5a');emo('wow',.8)}
@@ -404,7 +410,7 @@ function init3(){
     mul+=((!play?1:flying?1.55:riding?1.45:P.slim>0?1.2:P.rage>0?1.12:1)-mul)*Math.min(1,dt*4);const v=play?speed*mul:0;
     if(play){runT+=dt;dist+=v*dt;pts+=speed*dt*(flying?5:riding?3:P.rage>0?2:P.slim>0?1.5:1);speed=15.5+runT*.28;lastZ+=v*dt;
       for(const k of MODES)if(P[k]>0){P[k]-=dt;if(P[k]<=0){P[k]=0;P.safe=Math.max(P.safe,1.1)}}   // 효과가 끝나면 잠깐은 부딪혀도 괜찮다
-      if(P.vape>0)P.vape-=dt;if(P.soju>0)P.soju-=dt;if(P.safe>0)P.safe-=dt;for(const k in IT)IT[k]-=dt;
+      if(P.vape>0)P.vape-=dt;if(P.soju>0)P.soju-=dt;if(P.chew>0)P.chew-=dt;if(P.safe>0)P.safe-=dt;for(const k in IT)IT[k]-=dt;
       while(lastZ>SPAWN){const gap=11.5+speed*.52;lastZ-=gap;row(lastZ,gap);special(lastZ+gap*.5)}
       if(keyL||keyR)P.tx=Math.max(-XM,Math.min(XM,P.tx+(keyR-keyL)*9*dt));P.x+=(P.tx-P.x)*Math.min(1,dt*18);
       if(pq>0){pqT-=dt;if(pqT<=0){poop();pq--;pqT=.22}}
