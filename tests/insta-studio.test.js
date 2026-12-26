@@ -2788,6 +2788,19 @@ console.log('\n[40] 자유롭게 — 그림자 조절 · 전체 옮기기 · 상
   t('고르는 칸의 기본값이 서버와 같다 (가운데 것)', /f\.options\[Math\.floor\(f\.options\.length \/ 2\)\]\.key/.test(UI) && /f\.options\[Math\.floor\(f\.options\.length \/ 2\)\]\.key/.test(R('api/_lib/pageTemplates.js')));
 }
 
+console.log('\n[41] 업로드가 거절되면 까닭을 알려 준다 · 번역 답이 비지 않게');
+{
+  /* 도메니코 2026-12-26: "영상에 텍스트 얹어서 내보내기가 안되네" · "1번째 파일 업로드에 실패했데".
+     저장소 로그: PUT 400 · EntityTooLarge(413) · 53,121,980바이트 — 한 파일 한도(50MB)를 0.7MB 넘은 영상이었다. 글 틀과는 상관이 없었다.
+     화면은 "업로드에 실패했어요" 만 보여 줘서 까닭을 알 수 없었다 — 저장소의 답을 읽어 크기와 함께 알려 준다. */
+  t('한도를 넘어 거절된 업로드(413 · EntityTooLarge)는 파일 크기와 함께 알린다', /if\(put\.status === 413 \|\| \/EntityTooLarge\|Payload too large\|exceeded the maximum\/i\.test\(why\)\)\{/.test(UI) && /Math\.round\(p\.file\.size \/ 1048576 \* 10\) \/ 10\) \+ 'MB라서 저장소가 받지 않았어요/.test(UI));
+  t('다른 실패는 종전대로 알린다 · 실패한 파일은 올린 것으로 치지 않는다', /throw new Error\(\(k\+1\) \+ '번째 파일 업로드에 실패했어요'\);\s*\}\s*p\.path = u\.path;/.test(UI));
+  /* 같은 날 운영 로그: 번역이 매번 "Claude 답이 비었거나 한글이 남았다" 로 예전 번역기에 넘어가고 있었다(출력 한도 300 · 1600). */
+  const ST8 = require(path.join(ROOT, 'api/_lib/studioTranslate.js'));
+  t('번역의 출력 한도를 넉넉히 준다 (제목 2000 · 본문 6000 이상)', ST8.buildRequest('제목', false).max_tokens >= 2000 && ST8.buildRequest('본문', true).max_tokens >= 6000);
+  t('답이 비면 왜 비었는지 로그에 남긴다 (stop_reason · 칸 종류)', /stop_reason=' \+ \(json && json\.stop_reason\) \+ ' · blocks=' \+ claudeBlockTypes\(json\)/.test(R('api/_lib/studioTranslate.js')) && typeof require(path.join(ROOT, 'api/_lib/claudeModel.js')).claudeBlockTypes === 'function');
+}
+
   console.log('\npassed: ' + pass + '   failed: ' + fail);
   if (fail) { console.log('❌ insta-studio tests FAILED'); process.exit(1); }
   console.log('✅ insta-studio tests passed');

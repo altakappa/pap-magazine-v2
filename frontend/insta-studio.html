@@ -2220,7 +2220,16 @@ async function uploadAll(){
     var put = await fetch(u.signedUrl, {
       method:'PUT', headers:{'Content-Type':u.contentType}, body: p.file
     });
-    if(!put.ok) throw new Error((k+1) + '번째 파일 업로드에 실패했어요');
+    if(!put.ok){
+      /* 왜 실패했는지 읽어서 알려 준다(2026-12-26). 도메니코의 50.7MB 영상이 저장소의 한 파일 한도(50MB)에 걸렸는데
+         화면에는 "업로드에 실패했어요" 만 떠서 까닭을 알 수 없었다. 저장소는 한도를 넘으면 413(EntityTooLarge)을 준다. */
+      var why = '';
+      try { why = await put.text(); } catch(_){}
+      if(put.status === 413 || /EntityTooLarge|Payload too large|exceeded the maximum/i.test(why)){
+        throw new Error((k+1) + '번째 파일이 ' + (Math.round(p.file.size / 1048576 * 10) / 10) + 'MB라서 저장소가 받지 않았어요 (한 파일 한도를 넘었어요). 영상을 조금 짧게 자르거나 화질을 낮춰서 다시 골라 주세요.');
+      }
+      throw new Error((k+1) + '번째 파일 업로드에 실패했어요');
+    }
     p.path = u.path;
   }
 }

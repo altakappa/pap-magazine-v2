@@ -16,13 +16,16 @@
  */
 'use strict';
 
-const { claudeModel, claudeText } = require('./claudeModel');
+const { claudeModel, claudeText, claudeBlockTypes } = require('./claudeModel');
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 /* 제목은 금방 끝난다. 본문(1200자까지)은 조금 더 기다린다. 넘기면 예전 번역기로 간다. */
 const TIMEOUT_MS = { headline: 10000, body: 22000 };
-const MAX_TOKENS = { headline: 300, body: 1600 };
+/* 출력 토큰 — 넉넉히 잡는다(쓴 만큼만 과금된다). 2026-12-26 운영 로그: 제목 300 · 본문 1600 일 때 Claude 답이 매번 비어
+   돌아와 전부 예전 번역기로 넘어가고 있었다. 사이트의 다른 호출은 2000 아래로 잡지 않는다 — 모델이 답하기 전에 쓰는 몫까지
+   이 한도에서 나간다. 비어 돌아오면 왜 비었는지(stop_reason · 칸 종류)를 로그에 남긴다. */
+const MAX_TOKENS = { headline: 2000, body: 6000 };
 
 const SYSTEM = [
   'You are the English-language editor of PAP MAGAZINE, a bilingual Korean/English magazine covering fashion, beauty, music and culture.',
@@ -97,9 +100,11 @@ async function translateStudio(text, opt) {
         signal: AbortSignal.timeout(TIMEOUT_MS[multi ? 'body' : 'headline']),
       });
       if (res.ok) {
-        const en = tidy(claudeText(await res.json()));
+        const json = await res.json();
+        const en = tidy(claudeText(json));
         if (en && !HANGUL.test(en)) return { en, engine: 'claude' };
-        console.warn('[studio-translate] Claude 답이 비었거나 한글이 남았다 — 예전 번역기로');
+        console.warn('[studio-translate] Claude 답이 비었거나 한글이 남았다 — 예전 번역기로 · len=' + en.length
+          + ' · stop_reason=' + (json && json.stop_reason) + ' · blocks=' + claudeBlockTypes(json));
       } else {
         const body = await res.text().catch(() => '');
         console.warn('[studio-translate] Claude ' + res.status + ' — 예전 번역기로: ' + body.slice(0, 160));
