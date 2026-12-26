@@ -29,6 +29,15 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
 .pill[hidden]{display:none}
 #tip{position:fixed;left:0;right:0;top:22%;z-index:3;text-align:center;font-weight:900;font-size:17px;color:#fff;text-shadow:0 2px 0 var(--ink),0 0 8px var(--ink);pointer-events:none;opacity:0;transition:opacity .4s}
 #tip.on{opacity:1}
+/* 아이템 효과 이름과 남은 시간 막대, 그리고 먹을 때 떠오르는 점수 숫자 */
+#fx{position:fixed;left:0;right:0;top:calc(46px + env(safe-area-inset-top,0px));z-index:3;display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none}
+#fx div{display:none;font-weight:900;font-size:20px;text-align:center;text-shadow:0 2px 0 var(--ink),0 0 8px var(--ink)}
+#fx div.on{display:block}
+#fx i{display:block;width:150px;height:7px;border-radius:4px;background:rgba(22,32,46,.5);margin:2px auto 0;overflow:hidden}
+#fx i b{display:block;height:100%;width:100%;background:currentColor;transform-origin:0 50%}
+#pops{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+.pop{position:absolute;transform:translate(-50%,-50%);font-weight:900;font-size:30px;color:#ffd84a;text-shadow:0 2px 0 var(--ink),0 -1px 0 var(--ink),1px 0 0 var(--ink),-1px 0 0 var(--ink),0 0 8px var(--ink);white-space:nowrap;animation:popup 1s ease-out forwards}
+@keyframes popup{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}12%{opacity:1;transform:translate(-50%,-70%) scale(1.2)}70%{opacity:1;transform:translate(-50%,-190%) scale(1)}100%{opacity:0;transform:translate(-50%,-250%) scale(1)}}
 /* 시작·끝 화면: 위쪽은 비워서 윤철이 얼굴이 보이게 하고, 아래쪽에 글과 순위표를 둔다 */
 #ov{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;color:#fff;text-align:center;
   padding:0 calc(14px + env(safe-area-inset-right,0px)) calc(54px + env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px));
@@ -70,12 +79,14 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
 <body>
 <canvas id="g"></canvas>
 <div id="hud"><span>SCORE <b id="sc">0</b></span><span>BEST <b id="bs">0</b></span></div>
-<div id="tip">좌우로 밀면 옆줄, 톡 치면 점프!</div>
+<div id="tip">좌우로 끌면 움직이고, 톡 치면 점프!</div>
+<div id="fx"><div id="fxrage" style="color:#ff6a5a">RAGE!<i><b></b></i></div><div id="fxcar" style="color:#7fb0ff">TURBO!<i><b></b></i></div><div id="fxplane" style="color:#cfa8ff">FLY!<i><b></b></i></div><div id="fxslim" style="color:#5fe6b8">SLIM!<i><b></b></i></div></div>
+<div id="pops"></div>
 <div id="ov">
   <div id="panel">
     <h2 id="ttl">윤철이 3D 달리기</h2>
     <div id="big" hidden></div>
-    <p id="txt">좌우로 밀어서 줄을 바꾸고, 톡 쳐서 뛰어넘어!<br>선물 상자와 눈사람은 피하고, 빨간 막대는 점프.</p>
+    <p id="txt">손가락으로 좌우로 끌어서 움직이고, 톡 쳐서 뛰어넘어!<br>밥, PAP 로고, 전자담배, 소주, 주사, 자동차, 비행기는 먹고 똥은 피해.</p>
     <div id="board"><div class="bt">🏆 다같이 순위</div><ol id="boardList"><li><span class="n">불러오는 중…</span></li></ol><div class="note" id="boardNote"></div></div>
     <div id="nickrow"><input id="nick" maxlength="31" placeholder="인스타 아이디 (순위표에 나와)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email"><button id="sv" type="button" hidden>저장</button></div>
     <div id="btns"><button id="go" type="button">시작</button><button id="ig" type="button" hidden>스토리 자랑</button><a id="pap" href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener" hidden>@pap_magazine</a></div>
@@ -89,18 +100,34 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
 <script>
 /* 윤철이 3D 달리기 (2026-12-26 도메니코 "전체 3d로" → "뒤에서 보는 진짜 3D 게임" → "새로운 주소로, 덮어쓰기 하지 않을래")
    - 카메라가 윤철이 뒤에서 따라간다. 길은 세 줄. 좌우로 밀면 옆줄로, 톡 치면(또는 위로 밀면) 점프.
-   - 낮은 빨간 막대는 뛰어넘고, 큰 선물 상자와 눈사람은 옆줄로 피한다. 별은 +50점. 달린 거리 1m = 1점.
+   - 낮은 빨간 막대는 뛰어넘고, 큰 선물 상자와 눈사람은 옆줄로 피한다. PAP 로고는 +100점. 달린 거리 1m = 1점. (2026-12-27 "별은 없애고 PAP로고로 대체, 갯수는 반정도, 하얀 동그라미 테두리는 없애고, 별 정도로 크게")
    - 캐릭터는 힉스필드로 만든 3D 파일(yc-jelly-char.glb). 못 받으면 단순한 인형으로 대신한다.
    - 순위표는 새 표(run_scores). 젤리 점프·뺨때리기 순위표와 따로다.
+   - 아이템 (2026-12-27 도메니코 "2d게임처럼, pap로고, 전자담배, 소주, 위고비, 자동차, 비행기를 반영", "아이템을 먹을때 숫자가 올라가게", "난이도를 조금만 올려줘"):
+     PAP 로고 +100점 / 전자담배·소주 RAGE 6초(장애물을 부순다, 하나에 +30) / 주사 SLIM 8초(날씬해지고 빨라지고 장애물을 그냥 지나간다)
+     / 자동차 TURBO 5초(500점부터) / 비행기 FLY 6초(1500점부터). 먹거나 부술 때마다 점수 숫자가 떠오른다.
+   - 2026-12-27 "아이템들은 2D게임에 있는것들을 전부 고르게 반영", "한칸씩 옆으로 가는거보다 자유롭게 움직일수있으면":
+     작은 아이템 셋(밥 +10, PAP 로고 +100, 똥 -30)이 같은 비율로 나오고, 큰 아이템 다섯(전자담배·소주·주사·자동차·비행기)이 차례를 섞어 똑같이 한 번씩 나온다(점수 조건 없음).
+     밥을 3개 먹거나 똥을 먹으면 2D 게임처럼 뒤에 똥을 흘린다. 조작은 손가락을 댄 채 좌우로 끌면 그만큼 따라 움직인다(키보드는 누르는 동안 움직인다).
    길이 단위는 미터. 윤철이는 z=0 에 서 있고 세상이 +z(카메라 쪽)로 다가온다. */
 'use strict';
 const $=id=>document.getElementById(id),T=window.THREE;
 const LX=2.3,RH=1.8,GRAV=26,JV=9.6,SPAWN=-150;
-let st='ready',score=0,nstar=0,dist=0,speed=0,best=0,sound=true,cb=0,dieT=0,lastZ=0,wt=0,tipT=0;
+let st='ready',score=0,nstar=0,bonus=0,nitem=0,dist=0,speed=0,best=0,sound=true,cb=0,dieT=0,lastZ=0,wt=0,tipT=0;
 try{best=+localStorage.getItem('run3d-best')||0}catch(e){}
 $('bs').textContent=best;
-const P={lane:0,x:0,y:0,vy:0,air:false,face:0};
+const P={tx:0,x:0,y:0,vy:0,air:false,face:0,rage:0,vape:0,slim:0,car:0,plane:0,safe:0};
 let obs=[],pick=[];
+const IT={t:6};   // 다음 큰 아이템이 나올 때까지 남은 시간(초)
+const XM=LX+.4;let keyL=0,keyR=0,nrice=0,pq=0,pqT=0;   // XM: 좌우로 갈 수 있는 끝, pq: 앞으로 흘릴 똥 개수
+/* 섞은 주머니에서 하나씩 꺼낸다. 다 꺼내면 다시 섞는다 → 모든 종류가 똑같은 횟수로 나온다 */
+function bag(list){let b=[];return ()=>{if(!b.length){b=list.slice();for(let i=b.length-1;i>0;i--){const j=Math.random()*(i+1)|0,t=b[i];b[i]=b[j];b[j]=t}}return b.pop()}}
+const smallBag=bag(['rice','pap','poo']),bigBag=bag(['vape','soju','shot','car','plane']);
+function itReset(){IT.t=6;nrice=0;pq=0;pqT=0;P.rage=P.vape=P.slim=P.car=P.plane=P.safe=0}
+/* 점수 숫자 띄우기: 3D 자리(x,y,z)를 화면 자리로 바꿔서 글자를 올려 보낸다 */
+let popV=null;
+function pop(txt,x,y,z,col){if(!cam)return;popV=popV||new T.Vector3();popV.set(x,y,z).project(cam);const el=document.createElement('div');el.className='pop';el.textContent=txt;if(col)el.style.color=col;
+  el.style.left=Math.max(22,Math.min(78,(popV.x*.5+.5)*100))+'%';el.style.top=Math.max(14,Math.min(78,(-popV.y*.5+.5)*100))+'%';$('pops').appendChild(el);setTimeout(()=>{el.remove()},1100)}
 
 /* ── 3D 무대 ── */
 let rn=null,sc,cam,hero,RL=null,draw3=null;
@@ -108,7 +135,7 @@ function init3(){
   if(!T)return false;
   if(T.ColorManagement)T.ColorManagement.legacyMode=false;   // 색을 사진처럼 정확하게 계산한다(진짜같은 그림용)
   rn=new T.WebGLRenderer({canvas:$('g'),antialias:true,powerPreference:'high-performance'});rn.outputEncoding=T.sRGBEncoding;
-  rn.shadowMap.enabled=true;rn.shadowMap.type=T.PCFSoftShadowMap;
+  rn.shadowMap.enabled=true;rn.shadowMap.type=T.PCFSoftShadowMap;rn.localClippingEnabled=true;   // 탈것에 앉았을 때 다리를 가리려고 쓴다
   sc=new T.Scene();sc.background=new T.Color(0xcfdcf2);sc.fog=new T.Fog(0xdfe7f6,45,150);
   cam=new T.PerspectiveCamera(60,1,.1,420);
   sc.add(new T.HemisphereLight(0xe9f0ff,0xb4c0d6,1.0));
@@ -163,14 +190,35 @@ function init3(){
   /* 장애물과 별. 미리 만들어 두고 돌려 쓴다 */
   const stripe=tex(64,64,c=>{c.fillStyle='#fff';c.fillRect(0,0,64,64);c.fillStyle='#e0232e';for(let i=-64;i<128;i+=32){c.beginPath();c.moveTo(i,0);c.lineTo(i+16,0);c.lineTo(i+80,64);c.lineTo(i+64,64);c.fill()}},3,1),stripeW=stripe.clone();stripeW.needsUpdate=true;stripeW.repeat.set(10,1);
   function bar(len,t){const g=new T.Group(),m=Ph(0xffffff,{map:t}),b=mesh(BOX,m,0,.62,0,len,.36,.14);g.add(b);for(let x=-len/2+.12;x<=len/2-.1;x+=Math.max(1.6,(len-.24)/Math.round((len-.24)/2.2)))g.add(mesh(BOX,dark,x,.31,0,.12,.62,.12),mesh(BOX,dark,x,.03,0,.16,.06,.7));return g}
-  const starS=new T.Shape();for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,r=i%2?.45:1;starS[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}
-  const STAR=new T.ExtrudeGeometry(starS,{depth:.34,bevelEnabled:true,bevelThickness:.06,bevelSize:.06,bevelSegments:1});STAR.translate(0,0,-.17);
-  const starM=Ph(0xffc400,{emissive:0x7a4a00,shininess:100,specular:0xffffff});
   const KIND={low:{w:2.0,h:.8,d:.5,mk:()=>bar(2.0,stripe)},wide:{w:TW,h:.8,d:.5,mk:()=>bar(TW-.2,stripeW)},
     gift:{w:1.7,h:1.9,d:1.7,mk:()=>gift(1.75,0xd9343a)},snowman:{w:1.5,h:2.5,d:1.3,mk:()=>snowman(2.5)}};
   const pool={low:[],wide:[],gift:[],snowman:[],star:[]},all=[],byKind={low:[],wide:[],gift:[],snowman:[]};
   for(const k in KIND)for(let i=0;i<(k==='wide'?4:8);i++){const m=KIND[k].mk();m.visible=false;sc.add(m);pool[k].push(m);all.push(m);byKind[k].push(m)}
-  for(let i=0;i<28;i++){const m=mesh(STAR,starM,0,0,0,.42);m.visible=false;sc.add(m);pool.star.push(m);all.push(m)}
+  /* 아이템: 단순한 모양으로 시작하고, 힉스필드 3D 파일을 받으면 바꾼다(못 받아도 게임은 그대로 된다) */
+  const wht=L(0xffffff),teal=L(0x18a999),grn=Ph(0x2f9e5b),silver=Ph(0xc9ced6),blk=L(0x1b1d22),carR=Ph(0xd9343a);
+  const logoC=document.createElement('canvas');logoC.width=512;logoC.height=333;const logoT=new T.CanvasTexture(logoC);logoT.encoding=T.sRGBEncoding;logoT.anisotropy=4;
+  function logoDraw(img){const c=logoC.getContext('2d');c.clearRect(0,0,512,333);
+    if(img)c.drawImage(img,0,0,512,333);else{c.fillStyle='#111';c.font='900 230px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('PAP',256,176)}logoT.needsUpdate=true}
+  logoDraw(null);{const im=new Image();im.onload=()=>{try{logoDraw(im)}catch(e){}};im.src='/yc-run3d-logo.webp'}
+  const logoG=new T.PlaneGeometry(1.35,.88),logoM=new T.MeshBasicMaterial({map:logoT,side:T.DoubleSide,transparent:true,alphaTest:.35});
+  function carShape(z){const g=new T.Group(),b=new T.Group();b.add(mesh(BOX,carR,0,.5,0,1.6,.5,3.3),mesh(BOX,carR,0,.8,-1.0,1.5,.16,1.1),mesh(BOX,blk,0,.82,.35,1.3,.2,1.2));
+    for(const x of [-.8,.8])for(const q of [-1.05,1.05]){const w=mesh(CYL,blk,x,.32,q,.32,.24,.32);w.rotation.z=Math.PI/2;b.add(w)}b.scale.setScalar(z);g.add(b);return g}
+  function planeShape(z){const g=new T.Group(),b=new T.Group(),f=mesh(CYL,carR,0,0,0,.45,3.4,.45);f.rotation.x=Math.PI/2;
+    b.add(f,mesh(BOX,carR,0,-.08,-.4,5.2,.1,1.0),mesh(BOX,carR,0,.1,1.5,1.9,.08,.6),mesh(BOX,carR,0,.45,1.55,.08,.8,.6),mesh(BOX,blk,0,0,-1.78,1.5,.12,.06));b.scale.setScalar(z);g.add(b);return g}
+  const brown=L(0x7a4a22);function pooShape(z){const g=new T.Group(),b=new T.Group();b.add(mesh(SPH,brown,0,-.22,0,.42,.2,.42),mesh(SPH,brown,0,.02,0,.3,.18,.3),mesh(SPH,brown,0,.24,0,.18,.16,.18),mesh(CONE,brown,0,.44,0,.08,.2,.08));b.scale.setScalar(z);if(z<1)b.position.y=.42*z*.52;g.add(b);return g}
+  const IK={
+    rice:{h:1.1,n:9,mk(){const g=new T.Group();g.add(mesh(SPH,L(0x2f5fd0),0,-.1,0,.42,.3,.42),mesh(SPH,wht,0,.06,0,.36,.3,.36));return g}},
+    poo:{h:1.05,n:9,mk(){return pooShape(1)}},
+    poop:{h:0,n:10,mk(){return pooShape(.55)}},
+    pap:{h:1.15,n:9,mk(){const g=new T.Group();g.add(new T.Mesh(logoG,logoM));return g}},
+    vape:{h:1.15,mk(){const g=new T.Group(),b=new T.Group();b.add(mesh(BOX,blk,0,0,0,.26,.8,.14),mesh(BOX,silver,0,.33,0,.27,.07,.15),mesh(BOX,blk,0,.5,0,.16,.2,.1));b.rotation.z=-.3;g.add(b);return g}},
+    soju:{h:1.2,mk(){const g=new T.Group();g.add(mesh(CYL,grn,0,-.12,0,.19,.62,.19),mesh(CYL,grn,0,.3,0,.08,.26,.08),mesh(CYL,silver,0,.46,0,.09,.07,.09),mesh(CYL,wht,0,-.12,0,.195,.26,.195));return g}},
+    shot:{h:1.15,mk(){const g=new T.Group(),b=new T.Group();b.add(mesh(CYL,wht,0,0,0,.13,.62,.13),mesh(CYL,teal,0,.42,0,.135,.24,.135),mesh(CYL,silver,0,-.36,0,.07,.1,.07));b.rotation.z=.7;g.add(b);return g}},
+    car:{h:.75,mk(){return carShape(.42)}},
+    plane:{h:1.5,mk(){return planeShape(.34)}}};
+  for(const k in IK){pool[k]=[];for(let i=0;i<(IK[k].n||3);i++){const m=IK[k].mk();m.visible=false;sc.add(m);pool[k].push(m);all.push(m)}}
+  const rideCar=carShape(1),ridePlane=planeShape(1);rideCar.visible=ridePlane.visible=false;sc.add(rideCar,ridePlane);all.push(rideCar,ridePlane);
+  const puffs=[];for(let i=0;i<6;i++){const m=new T.Sprite(new T.SpriteMaterial({map:fl,color:0xf4f6fb,transparent:true,depthWrite:false,fog:false}));m.visible=false;sc.add(m);puffs.push(m)}
   /* 진짜같은 장애물: 힉스필드 3D 파일(선물 상자·눈사람·막대). 받는 대로 단순한 모양과 바꾼다. 부딪히는 크기(KIND)는 그대로 */
   function mkStatic(ab){
     const dv=new DataView(ab);if(dv.getUint32(0,true)!==0x46546C67)throw new Error('glb');
@@ -193,18 +241,36 @@ function init3(){
       for(const g of byKind[k])put1(g,[0]);if(k==='low')for(const g of byKind.wide)put1(g,[-LX,0,LX]);
       try{rn.initTexture(s.mat.map)}catch(e){}})}).catch(e=>{try{console.warn('model off',k,e)}catch(_){}})}
   real('gift','/yc-run3d-gift.glb',1.9);real('snowman','/yc-run3d-snowman.glb',2.5);real('low','/yc-run3d-bar.glb',0,2.25);
+  /* 아이템 3D 파일. fit: 가운데에 놓고 정한 축(없으면 가장 긴 쪽)을 size 미터에 맞춘다 */
+  function model(url,cb){if(!window.fetch||!window.TextDecoder)return;fetch(url).then(r=>{if(!r.ok)throw new Error('http');return r.arrayBuffer()}).then(ab=>{const z=mkStatic(ab);return z.ok.then(()=>{try{rn.initTexture(z.mat.map)}catch(e){}cb(z)})}).catch(e=>{try{console.warn('model off',url,e)}catch(_){}})}
+  function fit(z,size,axis,ground){const b=z.bb,d=[b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z],f=size/(axis===undefined?Math.max(d[0],d[1],d[2]):d[axis]),m=new T.Mesh(z.geo,z.mat);m.castShadow=true;m.scale.setScalar(f);
+    m.position.set(-(b.min.x+d[0]/2)*f,ground?-b.min.y*f:-(b.min.y+d[1]/2)*f,-(b.min.z+d[2]/2)*f);return m}
+  const swap=(g,m)=>{for(const c of g.children.slice())g.remove(c);g.add(m)};
+  model('/yc-run3d-vape.glb',z=>{for(const g of pool.vape)swap(g,fit(z,1.05))});
+  model('/yc-run3d-soju.glb',z=>{for(const g of pool.soju)swap(g,fit(z,1.2))});
+  model('/yc-run3d-shot.glb',z=>{for(const g of pool.shot)swap(g,fit(z,1.05))});
+  model('/yc-run3d-car.glb',z=>{for(const g of pool.car)swap(g,fit(z,1.7));swap(rideCar,fit(z,4.0,2,true))});
+  model('/yc-run3d-rice.glb',z=>{for(const g of pool.rice)swap(g,fit(z,.95))});
+  model('/yc-run3d-poo.glb',z=>{for(const g of pool.poo)swap(g,fit(z,.95));for(const g of pool.poop)swap(g,fit(z,.5,undefined,true))});
+  model('/yc-run3d-plane.glb',z=>{for(const g of pool.plane)swap(g,fit(z,1.9));swap(ridePlane,fit(z,4.6,2,false))});
   const take=k=>{const m=pool[k].pop();if(m)m.visible=true;return m},give=(k,m)=>{m.visible=false;pool[k].push(m)};
   function put(k,x,z){const m=take(k);if(!m)return;m.position.set(x,0,z);const K=KIND[k];obs.push({k,x,z,w:K.w,h:K.h,d:K.d,m})}
-  function star(x,y,z){const m=take('star');if(!m)return;m.position.set(x,y,z);pick.push({x,y,z,m})}
+  function star(x,y,z){const k=smallBag(),m=take(k);if(!m)return;m.position.set(x,y,z);pick.push({k,x,y,z,m})}   // 예전의 별 자리에 밥·PAP 로고·똥을 같은 비율로 놓는다
+  const drops=[];function poop(){const m=take('poop');if(!m)return;m.position.set(P.x,0,.7);m.rotation.y=Math.random()*6;drops.push(m)}
+  /* 특별한 아이템은 장애물 줄과 줄 사이 한가운데에 하나씩 놓는다 */
+  function special(z){let k='';
+    if(IT.t>0)return;k=bigBag();IT.t=9+Math.random()*4;const m=take(k);if(!m)return;const x=((Math.random()*3|0)-1)*LX,y=IK[k].h;m.position.set(x,y,z);pick.push({k,x,y,z,m})}
   const PAT1=[[2,0,0],[0,2,0],[0,0,2],[1,0,0],[0,1,0],[0,0,1]],PAT2=[[2,2,0],[0,2,2],[2,0,2],[1,1,1],[2,1,0],[0,1,2],[1,2,0],[0,2,1],[1,0,1],[2,1,2]];
-  function row(z,gap){const hard=Math.random()<.2+.65*Math.min(1,dist/500),A=hard?PAT2:PAT1,pt=A[Math.random()*A.length|0];
+  function row(z,gap){const hard=Math.random()<.3+.6*Math.min(1,dist/400),A=hard?PAT2:PAT1,pt=A[Math.random()*A.length|0];
     if(pt[0]===1&&pt[1]===1&&pt[2]===1)put('wide',0,z);else for(let i=0;i<3;i++){if(pt[i]===1)put('low',(i-1)*LX,z);else if(pt[i]===2)put(Math.random()<.5?'gift':'snowman',(i-1)*LX,z)}
-    const ok=[0,1,2].filter(i=>pt[i]!==2),i=ok[Math.random()*ok.length|0];if(Math.random()<.75)star((i-1)*LX,pt[i]===1?2.5:1.1,z);
-    if(Math.random()<.55){const l=(Math.random()*3|0)-1;for(let q=1;q<=3;q++)star(l*LX,1.1,z+gap*q/4)}}
-  function clear(){for(const o of obs)give(o.k,o.m);for(const s of pick)give('star',s.m);obs=[];pick=[]}
+    const ok=[0,1,2].filter(i=>pt[i]!==2),i=ok[Math.random()*ok.length|0];if(Math.random()<.6)star((i-1)*LX,pt[i]===1?2.5:1.1,z);
+    if(Math.random()<.4){const l=(Math.random()*3|0)-1;for(let q=1;q<=3;q+=2)star(l*LX,1.1,z+gap*q/4)}}
+  const fling=[];
+  function clear(){for(const f of fling){f.o.m.rotation.set(0,0,0);give(f.o.k,f.o.m)}fling.length=0;for(const o of obs)give(o.k,o.m);for(const s of pick)give(s.k,s.m);for(const m of drops)give('poop',m);drops.length=0;obs=[];pick=[]}
 
   /* 윤철이: 힉스필드 3D 파일. 이 파일 전용 작은 읽기 코드(젤리 점프 시험판과 같은 것) */
   hero=new T.Group();sc.add(hero);
+  const clipP=new T.Plane(new T.Vector3(0,1,0),100);   // 이 높이 아래의 몸은 그리지 않는다(평소에는 아주 낮게 둬서 다 보인다)
   const dummy=new T.Group();dummy.add(mesh(CYL,L(0x16181d),0,.95,0,.36,1.0,.3),mesh(SPH,L(0xe8b790),0,1.62,0,.2),mesh(CYL,L(0x3a3f4a),-.14,.25,0,.11,.5,.11),mesh(CYL,L(0x3a3f4a),.14,.25,0,.11,.5,.11));hero.add(dummy);
   function mkReal(ab){
     const dv=new DataView(ab);if(dv.getUint32(0,true)!==0x46546C67)throw new Error('glb');
@@ -234,45 +300,78 @@ function init3(){
     if(fa&&fb){let hi=-1,lo=1e9;const va=new T.Vector3(),vb=new T.Vector3();
       for(let i=0;i<16;i++){act.time=dur*i/16;mx.update(0);inner.updateMatrixWorld(true);const d=Math.abs(va.setFromMatrixPosition(fa.matrixWorld).z-vb.setFromMatrixPosition(fb.matrixWorld).z);if(d>hi){hi=d;leap=i/16}if(d<lo){lo=d;pass=i/16}}}
     return {g,mx,act,dur,mat,ok,leap,pass,ph:0}}
-  if(window.fetch&&window.TextDecoder&&T.SkinnedMesh)try{fetch('/yc-jelly-char.glb?v=1').then(r=>{if(!r.ok)throw new Error('http');return r.arrayBuffer()}).then(b=>{const r=mkReal(b);return r.ok.then(()=>{RL=r;hero.remove(dummy);hero.add(r.g);try{rn.initTexture(r.mat.map);rn.compile(sc,cam)}catch(e){}})}).catch(e=>{try{console.warn('real off',e)}catch(_){}})}catch(e){}
+  if(window.fetch&&window.TextDecoder&&T.SkinnedMesh)try{fetch('/yc-jelly-char.glb?v=2').then(r=>{if(!r.ok)throw new Error('http');return r.arrayBuffer()}).then(b=>{const r=mkReal(b);return r.ok.then(()=>{RL=r;r.mat.clippingPlanes=[clipP];hero.remove(dummy);hero.add(r.g);try{rn.initTexture(r.mat.map);rn.compile(sc,cam)}catch(e){}})}).catch(e=>{try{console.warn('real off',e)}catch(_){}})}catch(e){}
 
   let vfB=60;
   function lay(){const w=innerWidth,h=innerHeight;rn.setPixelRatio(Math.min(devicePixelRatio||1,2));rn.setSize(w,h,false);cam.aspect=w/h;
     vfB=Math.max(50,Math.min(78,2*Math.atan(.44/cam.aspect)*180/Math.PI));cam.updateProjectionMatrix()}
   addEventListener('resize',lay);lay();
   const v1=new T.Vector3(),v2=new T.Vector3();
+  const FLYY=3.0,MODES=['rage','car','plane','slim'],MAXT={rage:6,car:5,plane:6,slim:8},fxEl={};for(const k of MODES)fxEl[k]=$('fx'+k);
+  let mul=1,sk=0,sy=0,camUp=0,rg=0;
+  function smash(o,i){obs.splice(i,1);fling.push({o,t:0,vx:(o.x-P.x)*3+(Math.random()-.5)*9,vy:9+Math.random()*4,r:(Math.random()-.5)*14});bonus+=30;pop('+30',o.x,o.h+.6,0,'#ff8a5a');sfx('smash')}
+  function got(q){const k=q.k,y=q.y+.6;
+    nitem++;
+    if(k==='pap'){bonus+=100;pop('+100',q.x,y,0);sfx('star');return}
+    if(k==='rice'){bonus+=10;pop('+10',q.x,y,0,'#fff');sfx('star');if(++nrice%3===0)pq++;return}
+    if(k==='poo'){bonus-=30;pop('-30',q.x,y,0,'#ff5a4a');sfx('bad');pq+=3;return}
+    sfx('item');bonus+=20;
+    if(k==='vape'){P.rage=6;P.vape=6;pop('RAGE! +20',q.x,y,0,'#ff6a5a')}
+    else if(k==='soju'){P.rage=6;pop('RAGE! +20',q.x,y,0,'#ff6a5a')}
+    else if(k==='shot'){P.slim=8;pop('SLIM! +20',q.x,y,0,'#5fe6b8')}
+    else if(k==='car'){P.car=5;pop('TURBO! +20',q.x,y,0,'#7fb0ff')}
+    else if(k==='plane'){P.plane=6;pop('FLY! +20',q.x,y,0,'#cfa8ff')}}
   function step(dt){
-    wt+=dt;const v=st==='play'?speed:0;
-    if(st==='play'){dist+=v*dt;speed=Math.min(31,14+dist*.017);lastZ+=v*dt;
-      while(lastZ>SPAWN){const gap=13+speed*.55;lastZ-=gap;row(lastZ,gap)}
-      P.x+=(P.lane*LX-P.x)*Math.min(1,dt*15);
-      if(P.air){P.vy-=GRAV*dt;P.y+=P.vy*dt;if(P.y<=0){P.y=0;P.air=false}}
+    wt+=dt;const play=st==='play',flying=play&&P.plane>0,riding=play&&!flying&&P.car>0;
+    mul+=((!play?1:flying?1.55:riding?1.45:P.slim>0?1.2:P.rage>0?1.12:1)-mul)*Math.min(1,dt*4);const v=play?speed*mul:0;
+    if(play){dist+=v*dt;speed=Math.min(34,15.5+dist*.019);lastZ+=v*dt;
+      for(const k of MODES)if(P[k]>0){P[k]-=dt;if(P[k]<=0){P[k]=0;P.safe=Math.max(P.safe,1.1)}}   // 효과가 끝나면 잠깐은 부딪혀도 괜찮다
+      if(P.vape>0)P.vape-=dt;if(P.safe>0)P.safe-=dt;for(const k in IT)IT[k]-=dt;
+      while(lastZ>SPAWN){const gap=11.5+speed*.52;lastZ-=gap;row(lastZ,gap);special(lastZ+gap*.5)}
+      if(keyL||keyR)P.tx=Math.max(-XM,Math.min(XM,P.tx+(keyR-keyL)*9*dt));P.x+=(P.tx-P.x)*Math.min(1,dt*18);
+      if(pq>0){pqT-=dt;if(pqT<=0){poop();pq--;pqT=.22}}
+      for(let i=drops.length-1;i>=0;i--){const m=drops[i];m.position.z+=v*dt;if(m.position.z>12){give('poop',m);drops.splice(i,1)}}
+      if(flying){P.air=false;P.vy=0;P.y+=(FLYY-P.y)*Math.min(1,dt*5)}
+      else{if(P.y>0&&!P.air){P.air=true;P.vy=0}if(P.air){P.vy-=GRAV*dt;P.y+=P.vy*dt;if(P.y<=0){P.y=0;P.air=false}}}
       for(let i=obs.length-1;i>=0;i--){const o=obs[i];o.z+=v*dt;o.m.position.z=o.z;
-        if(Math.abs(o.z)<o.d/2+.3&&Math.abs(P.x-o.x)<o.w/2+.28&&P.y<o.h-.12){die(o);break}
+        if(!flying&&Math.abs(o.z)<o.d/2+.3+v*dt*.5&&Math.abs(P.x-o.x)<o.w/2+.34&&P.y<o.h-.12){if(P.rage>0||riding){smash(o,i);continue}if(!(P.slim>0||P.safe>0)){die(o);break}}
         if(o.z>12){give(o.k,o.m);obs.splice(i,1)}}
-      for(let i=pick.length-1;i>=0;i--){const s=pick[i];s.z+=v*dt;s.m.position.z=s.z;s.m.rotation.y=wt*3+i;
-        if(Math.abs(s.z)<1&&Math.abs(P.x-s.x)<.95&&Math.abs(P.y+1-s.y)<1.35){nstar++;sfx('star');give('star',s.m);pick.splice(i,1);continue}
-        if(s.z>12){give('star',s.m);pick.splice(i,1)}}
-      score=Math.floor(dist)+nstar*50;
+      for(let i=pick.length-1;i>=0;i--){const q=pick[i];q.z+=v*dt;q.m.position.z=q.z;
+        q.m.rotation.y=q.k==='pap'?Math.sin(wt*2.5+i)*.7:wt*(q.k==='star'?3:1.8)+i;if(q.k!=='star')q.m.position.y=q.y+Math.sin(wt*4+i)*.08;
+        if(Math.abs(q.z)<1.1&&Math.abs(P.x-q.x)<.95&&(flying||riding||Math.abs(P.y+1-q.y)<1.35)){got(q);give(q.k,q.m);pick.splice(i,1);continue}
+        if(q.z>12){give(q.k,q.m);pick.splice(i,1)}}
+      score=Math.max(0,Math.floor(dist)+bonus);
       gmap.offset.y=(dist/gT)%2;rmap.offset.y=(dist/rT)%2;ltx.offset.y=(dist/6)%1;
       for(const o of dec){o.position.z+=v*dt;if(o.position.z>16)o.position.z-=170}
     }else{P.y+=(0-P.y)*Math.min(1,dt*9);if(st==='dying'){dieT+=dt;if(dieT>.95)over()}}
+    /* 부서진 장애물은 옆으로 날아간다 */
+    for(let i=fling.length-1;i>=0;i--){const f=fling[i],m=f.o.m;f.t+=dt;f.vy-=30*dt;m.position.x+=f.vx*dt;m.position.y+=f.vy*dt;m.position.z-=v*dt*.35;m.rotation.z+=f.r*dt;m.rotation.x+=f.r*.6*dt;
+      if(f.t>.9){m.rotation.set(0,0,0);give(f.o.k,m);fling.splice(i,1)}}
     for(let i=0;i<SN;i++){sp[i*3+1]-=dt*(1.6+(i%5)*.4);sp[i*3+2]+=v*dt*.5;if(sp[i*3+1]<0)sp[i*3+1]+=14;if(sp[i*3+2]>8)sp[i*3+2]-=50}sg.attributes.position.needsUpdate=true;
     for(const o of trees){const q=o.userData.spr;if(q.visible)q.rotation.y=Math.atan2(cam.position.x-o.position.x,cam.position.z-o.position.z)}
-    /* 윤철이 자세 */
-    const back=st==='play'?1:0;P.face+=(back-P.face)*Math.min(1,dt*7);
-    hero.position.set(P.x,P.y,0);hero.rotation.set(0,Math.PI*P.face,st==='play'?(P.lane*LX-P.x)*.14:0);
-    if(RL){if(st==='play'&&!P.air)RL.ph=(RL.ph+dt/RL.dur*Math.min(1.7,.95+speed*.02))%1;
+    /* 윤철이 자세. 주사를 맞으면 날씬해지고, 탈것을 타면 몸을 낮춰 앉는다 */
+    const back=play?1:0,dx=Math.max(-2.2,Math.min(2.2,P.tx-P.x));P.face+=(back-P.face)*Math.min(1,dt*7);
+    sk+=((play&&P.slim>0?1:0)-sk)*Math.min(1,dt*6);sy+=((flying?-1:riding?-.12:0)-sy)*Math.min(1,dt*10);rg+=((play&&P.rage>0?1:0)-rg)*Math.min(1,dt*6);
+    hero.position.set(P.x,P.y+sy,0);hero.rotation.set(0,Math.PI*P.face,play?dx*.14:0);hero.scale.set(1-.28*sk,1,1-.2*sk);
+    clipP.constant=flying?-(P.y-.2):riding?-1.08:100;
+    rideCar.visible=riding;if(riding){rideCar.position.set(P.x,0,.2);rideCar.rotation.set(0,-dx*.07,0)}
+    ridePlane.visible=flying;if(flying){ridePlane.position.set(P.x,P.y-.4,-.25);ridePlane.rotation.set(0,0,-dx*.2+Math.sin(wt*2)*.03)}
+    {const on=play&&(P.vape>0||P.rage>0),pc=P.vape>0?0xc4c9d4:0xff7a3a;for(let i=0;i<6;i++){const m=puffs[i];m.visible=on;if(on){const f=(wt*1.1+i/6)%1;m.position.set(P.x+Math.sin(wt*3+i)*.25,P.y+sy+1.7+f*1.3,.1+f*1.2);m.scale.setScalar(.25+f*.8);m.material.color.setHex(pc);m.material.opacity=.8*(1-f)}}}
+    if(RL){RL.mat.color.setRGB(1,1-.36*rg,1-.4*rg);
+      if(play&&!P.air&&!riding&&!flying)RL.ph=(RL.ph+dt/RL.dur*Math.min(1.9,(.95+speed*.02)*(P.slim>0?1.25:1)))%1;
       else if(st==='ready')RL.ph=(RL.ph+dt/RL.dur*.5)%1;
-      else{const tg=st==='play'?RL.leap:RL.pass,dd=((tg-RL.ph)%1+1.5)%1-.5;RL.ph=((RL.ph+dd*Math.min(1,dt*14))%1+1)%1}
+      else{const tg=play&&!riding&&!flying?RL.leap:RL.pass,dd=((tg-RL.ph)%1+1.5)%1-.5;RL.ph=((RL.ph+dd*Math.min(1,dt*14))%1+1)%1}
       RL.act.time=RL.ph*RL.dur;RL.mx.update(0)}
-    /* 카메라: 달릴 때는 뒤에서, 시작·끝 화면에서는 앞에서 얼굴을 본다 */
-    cb+=((st==='play'?1:0)-cb)*Math.min(1,dt*3.2);const e=cb*cb*(3-2*cb);
-    v1.set(P.x+.25+(P.x*.62-P.x-.25)*e,1.5+(3.6-1.5)*e,2.15+(6.8-2.15)*e);v2.set(P.x+(P.x*.78-P.x)*e,1.02+(1.25-1.02)*e,.3+(-9-.3)*e);
-    cam.position.copy(v1);cam.lookAt(v2);const f=44+(vfB-44)*e;if(Math.abs(cam.fov-f)>.01){cam.fov=f;cam.updateProjectionMatrix()}
+    /* 효과 이름과 남은 시간 막대 */
+    for(const k of MODES){const on=play&&P[k]>0&&!(k==='car'&&flying),e=fxEl[k];if(on!==e._on){e._on=on;e.classList.toggle('on',on)}if(on)e.lastChild.firstChild.style.transform='scaleX('+Math.max(0,P[k]/MAXT[k]).toFixed(3)+')'}
+    {const pr=flying?1.3:riding||(play&&P.rage>0)?1.18:1;if(bgm.playbackRate!==pr)try{bgm.playbackRate=pr}catch(e){}}
+    /* 카메라: 달릴 때는 뒤에서, 시작·끝 화면에서는 앞에서 얼굴을 본다. 비행기를 타면 같이 올라간다 */
+    cb+=((play?1:0)-cb)*Math.min(1,dt*3.2);const e=cb*cb*(3-2*cb);camUp+=((flying?1:0)-camUp)*Math.min(1,dt*3);
+    v1.set(P.x+.25+(P.x*.62-P.x-.25)*e,1.5+(3.6-1.5)*e+camUp*2.3,2.15+(6.8-2.15)*e);v2.set(P.x+(P.x*.78-P.x)*e,1.02+(1.25-1.02)*e+camUp*2.2,.3+(-9-.3)*e);
+    cam.position.copy(v1);cam.lookAt(v2);const f=44+(vfB-44)*e+(mul-1)*13*e;if(Math.abs(cam.fov-f)>.01){cam.fov=f;cam.updateProjectionMatrix()}
     rn.render(sc,cam)}
   draw3={step,clear,lay,passed(hit){/* 부딪힌 것은 윤철이 뒤에 세워 두고(앞에서 볼 때 얼굴을 가리지 않게), 이미 지나간 것은 치운다 */
-    for(let i=obs.length-1;i>=0;i--){const o=obs[i];if(o===hit){o.z=-1.5;o.m.position.z=o.z}else if(o.z>-3){give(o.k,o.m);obs.splice(i,1)}}for(let i=pick.length-1;i>=0;i--)if(pick[i].z>-1){give('star',pick[i].m);pick.splice(i,1)}},warm(){for(const m of all)m.visible=true;let i=0;for(const m of all)m.position.set((i%5-2)*2,0,-10-(i++/5|0)*3);try{rn.compile(sc,cam);rn.render(sc,cam)}catch(e){}for(const m of all)m.visible=false}};
+    for(let i=obs.length-1;i>=0;i--){const o=obs[i];if(o===hit){o.z=-1.5;o.m.position.z=o.z}else if(o.z>-3){give(o.k,o.m);obs.splice(i,1)}}for(let i=pick.length-1;i>=0;i--)if(pick[i].z>-1){give(pick[i].k,pick[i].m);pick.splice(i,1)}},warm(){for(const m of all)m.visible=true;let i=0;for(const m of all)m.position.set((i%5-2)*2,0,-10-(i++/5|0)*3);try{rn.compile(sc,cam);rn.render(sc,cam)}catch(e){}for(const m of all)m.visible=false}};
   draw3.warm();return true}
 let ok3=false;try{ok3=init3()}catch(e){ok3=false;try{console.warn('3D off',e)}catch(_){}}
 
@@ -281,21 +380,21 @@ let actx=null;const bgm=new Audio('/yc-jelly-jump.mp3');bgm.loop=true;bgm.preloa
 function beep(f0,f1,d,type,vol){if(!sound)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state!=='running')actx.resume().catch(()=>{});
   const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d);
   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
-function sfx(k){if(k==='jump')beep(320,640,.16,'square',.12);else if(k==='star')beep(880,1760,.14,'triangle',.22);else if(k==='move')beep(520,420,.06,'triangle',.1);else beep(220,60,.45,'sawtooth',.3)}
+function sfx(k){if(k==='jump')beep(320,640,.16,'square',.12);else if(k==='star')beep(880,1760,.14,'triangle',.22);else if(k==='move')beep(520,420,.06,'triangle',.1);else if(k==='item')beep(660,1320,.22,'square',.13);else if(k==='smash')beep(190,90,.16,'square',.18);else if(k==='bad')beep(300,110,.3,'sawtooth',.2);else beep(220,60,.45,'sawtooth',.3)}
 function musicOn(){if(!sound)return;const pr=bgm.play();if(pr&&pr.catch)pr.catch(()=>{})}
 
 /* ── 조작 ── */
-function lane(d){if(st!=='play')return;const n=Math.max(-1,Math.min(1,P.lane+d));if(n!==P.lane){P.lane=n;sfx('move')}}
-function jump(){if(st!=='play'||P.air)return;P.air=true;P.vy=JV;sfx('jump')}
-{const el=$('g');let on=false,moved=false,x0=0,y0=0;
-  el.addEventListener('pointerdown',e=>{if(st!=='play')return;on=true;moved=false;x0=e.clientX;y0=e.clientY;try{el.setPointerCapture(e.pointerId)}catch(_){}});
-  el.addEventListener('pointermove',e=>{if(!on||moved)return;   // 한 번 밀면 한 칸만(손을 뗄 때까지 더 안 움직인다)
-    const dx=e.clientX-x0,dy=e.clientY-y0,th=Math.max(20,Math.min(innerWidth,innerHeight)*.055);
-    if(Math.abs(dx)>th&&Math.abs(dx)>=Math.abs(dy)){lane(dx>0?1:-1);x0=e.clientX;y0=e.clientY;moved=true}
-    else if(dy<-th&&Math.abs(dy)>Math.abs(dx)){jump();x0=e.clientX;y0=e.clientY;moved=true}});
-  const up=()=>{if(on&&!moved)jump();on=false};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',()=>{on=false})}
-addEventListener('keydown',e=>{if(e.target===nickEl)return;const k=e.key;if(k==='ArrowLeft'||k==='a'||k==='A')lane(-1);else if(k==='ArrowRight'||k==='d'||k==='D')lane(1);
+function jump(){if(st!=='play'||P.air||P.plane>0||P.car>0)return;P.air=true;P.vy=JV;sfx('jump')}
+{const el=$('g');let on=false,jumped=false,far=0,x0=0,y0=0,tx0=0,t0=0;
+  el.addEventListener('pointerdown',e=>{if(st!=='play')return;on=true;jumped=false;far=0;x0=e.clientX;y0=e.clientY;tx0=P.tx;t0=performance.now();try{el.setPointerCapture(e.pointerId)}catch(_){}});
+  el.addEventListener('pointermove',e=>{if(!on)return;   // 손가락을 댄 채 끌면 그만큼 좌우로 따라 움직인다. 화면 폭의 절반쯤 끌면 길 끝에서 끝까지 간다
+    const dx=e.clientX-x0,dy=e.clientY-y0,th=Math.max(18,Math.min(innerWidth,innerHeight)*.05);far=Math.max(far,Math.abs(dx),Math.abs(dy));
+    P.tx=Math.max(-XM,Math.min(XM,tx0+dx*2*XM/(Math.min(innerWidth,560)*.55)));
+    if(!jumped&&dy<-th*1.8&&Math.abs(dy)>Math.abs(dx)*1.4){jump();jumped=true}});
+  const up=()=>{if(on&&!jumped&&far<12&&performance.now()-t0<400)jump();on=false};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',()=>{on=false})}
+addEventListener('keydown',e=>{if(e.target===nickEl)return;const k=e.key;if(k==='ArrowLeft'||k==='a'||k==='A')keyL=1;else if(k==='ArrowRight'||k==='d'||k==='D')keyR=1;
   else if(k===' '||k==='ArrowUp'||k==='w'||k==='W'){e.preventDefault();if(st==='play')jump()}});
+addEventListener('keyup',e=>{const k=e.key;if(k==='ArrowLeft'||k==='a'||k==='A')keyL=0;else if(k==='ArrowRight'||k==='d'||k==='D')keyR=0});
 
 /* ── 다같이 순위표 (새 표 run_scores). 방식은 뺨때리기와 같다: 한 기기 = 한 줄, 서버가 더 낮은 점수로는 덮어쓰지 않는다 ── */
 const SB='https://gsvknzfeooslpatubyjn.supabase.co/rest/v1/run_scores',KEY='sb_publishable_BFH-2_en84jSqMl_XSTw3w_h7eOGHbH';
@@ -342,11 +441,11 @@ setInterval(()=>{if(st!=='play')loadBoard()},15000);
 
 /* ── 판 흐름 ── */
 function hud(){$('sc').textContent=score;$('bs').textContent=Math.max(best,score)}
-function start(){if(!ok3)return;draw3.clear();score=0;nstar=0;dist=0;speed=14;lastZ=-34;dieT=0;P.lane=0;P.x=0;P.y=0;P.vy=0;P.air=false;st='play';
+function start(){if(!ok3)return;draw3.clear();itReset();$('pops').textContent='';score=0;nstar=0;bonus=0;nitem=0;dist=0;speed=15.5;lastZ=-34;dieT=0;P.tx=0;P.x=0;P.y=0;P.vy=0;P.air=false;st='play';
   $('ov').hidden=true;igOff();$('sv').hidden=true;$('pap').hidden=true;$('tip').classList.add('on');tipT=3.2;hud();musicOn()}
 function die(hit){st='dying';dieT=0;draw3.passed(hit);sfx('hit');bgm.pause();if(navigator.vibrate)try{navigator.vibrate(80)}catch(e){}}
 function over(){st='over';if(score>best){best=score;try{localStorage.setItem('run3d-best',best)}catch(e){}}hud();
-  $('ttl').textContent='끝!';$('big').hidden=false;$('big').textContent=score+'점';$('txt').textContent='달린 거리 '+Math.floor(dist)+'m, 별 '+nstar+'개';
+  $('ttl').textContent='끝!';$('big').hidden=false;$('big').textContent=score+'점';$('txt').textContent='달린 거리 '+Math.floor(dist)+'m, 아이템 '+nitem+'개';
   $('go').textContent='다시 하기';$('pap').hidden=false;$('ov').hidden=false;submitScore()}
 $('go').addEventListener('click',start);
 if(window.YCFull)YCFull.attach($('fs'),document.body);
