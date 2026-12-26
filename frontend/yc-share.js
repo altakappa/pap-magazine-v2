@@ -62,9 +62,31 @@ function drawSlap(c,o,face){
   c.save();c.translate(835,930);c.rotate(.2);txt(c,'찰싹!',0,0,120,'#ffe44d','#2a1320',20);c.restore();
   words(c,o,'#2a1320','#ffffff');
 }
+/* 3D 달리기 카드 (2026-12-27 도메니코 "스토리자랑은 끝 화면이랑 비슷하게"): 게임이 찍어 준 3D 장면(o.shot)을 바탕에 깔고,
+   끝 화면처럼 끝! · 점수 · 달린 거리 · 순위표를 쓴다. 장면 사진이 없으면 단순한 바탕에 얼굴 그림을 쓴다. */
+function cover(c,im,fy){var iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,k=Math.max(W/iw,H/ih),sw=W/k,sh=H/k;c.drawImage(im,(iw-sw)/2,(ih-sh)*fy,sw,sh,0,0,W,H)}
+function drawRun(c,o,face){var ink='#16202e',g;
+  if(o.shot&&o.shot.width){cover(c,o.shot,.5)}
+  else{g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#cfdcf2');g.addColorStop(1,'#8fa4c7');c.fillStyle=g;c.fillRect(0,0,W,H);if(face){var fw=520,fh=fw*face.naturalHeight/face.naturalWidth;c.drawImage(face,540-fw/2,860-fh,fw,fh)}}
+  g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'rgba(22,32,46,.25)');g.addColorStop(.12,'rgba(22,32,46,0)');g.addColorStop(.38,'rgba(22,32,46,0)');g.addColorStop(.52,'rgba(22,32,46,.74)');g.addColorStop(1,'rgba(22,32,46,.92)');c.fillStyle=g;c.fillRect(0,0,W,H);
+  txt(c,'PAP MAGAZINE · '+o.title,W/2,866,fit(c,'PAP MAGAZINE · '+o.title,44,940,800),'#fff',ink,10,800);   // 얼굴을 가리지 않게 제목은 얼굴 아래에 작게 쓴다
+  txt(c,'끝!',W/2,968,88,'#fff',ink,14);
+  var s=num(o.score)+'점';txt(c,s,W/2,1132,fit(c,s,200,940),'#ffd84a',ink,22);
+  var y=1164;if(o.sub){txt(c,o.sub,W/2,1198,fit(c,o.sub,46,940,800),'#fff',null,0,800);y=1224}
+  var b=(o.board||[]).slice(0,3),md=['🥇','🥈','🥉'];
+  if(b.length){var rh=70,ph=64+b.length*rh+22;c.fillStyle='rgba(244,247,252,.96)';rr(c,90,y,900,ph,34);c.fill();
+    txt(c,'🏆 다같이 순위',W/2,y+50,40,ink,null,0,900);
+    b.forEach(function(v,i){var ry=y+64+i*rh;if(v.me){c.fillStyle='#ffe44d';rr(c,110,ry+4,860,rh-8,18);c.fill()}
+      c.font='800 40px '+FONT;c.textBaseline='middle';c.fillStyle=ink;c.textAlign='left';c.fillText((md[v.r-1]||v.r+'.')+' '+String(v.n).slice(0,22),134,ry+rh/2+2,560);
+      c.textAlign='right';c.fillText(num(v.s)+'점',946,ry+rh/2+2);c.textBaseline='alphabetic'});
+    y+=ph}
+  else if(o.rank>0){pill(c,'전체 '+o.rank+'위',W/2,y+56,54,'#e0522f','#fff');y+=118}
+  txt(c,'너는 몇 점? 도전해봐!',W/2,y+74,56,'#fff',ink,14);
+  pill(c,'pap-magazine.com/yc-games.html',W/2,y+144,38,ink,'#fff',40);
+}
 function render(o){return loadImg(o.face).then(function(face){
   var cv=document.createElement('canvas');cv.width=W;cv.height=H;var c=cv.getContext('2d');
-  (o.game==='slap'?drawSlap:drawJelly)(c,o,face);
+  (o.game==='slap'?drawSlap:o.game==='run3d'?drawRun:drawJelly)(c,o,face);
   return new Promise(function(res){cv.toBlob(function(b){res(b)},'image/jpeg',.9)})})}
 /* 점수를 저장한 직후에 부른다. 그림을 미리 만들어 둔다. */
 function prepare(o){var my=++seq;ready=null;
