@@ -24,6 +24,8 @@ h1{margin:6px 0 2px;font-size:30px;font-weight:900;text-align:center;letter-spac
 .card:active{transform:translateY(3px);box-shadow:0 3px 0 var(--ink)}
 .art{height:150px;position:relative;overflow:hidden;border-bottom:4px solid var(--ink)}
 .art.slap{background:#777 url(/yc-slap-face.jpg) 52% 26%/cover no-repeat}
+/* 3D 달리기 카드 (2026-12-26): 게임 시작 화면을 찍은 그림 */
+.art.run3d{background:#cfdcf2 url(/yc-run3d-card.jpg) 50% 18%/cover no-repeat}
 /* 젤리 점프 카드: 게임이 3D 가 돼서(2026-12-25) 카드 그림도 입체 느낌으로. 그림 파일 없이 CSS 로만 그린다 */
 .art.jelly{background:linear-gradient(#6fc0ff 0%,#bfe4ff 45%,#ffe9c4 64%,#f3cf94 64%,#e9bd7c 100%)}
 .art.jelly .sun{position:absolute;right:22%;top:12px;width:30px;height:30px;border-radius:50%;background:#ffe98f}
@@ -63,6 +65,16 @@ h1{margin:6px 0 2px;font-size:30px;font-weight:900;text-align:center;letter-spac
     <button id="installBtn" type="button">앱으로 설치하기</button>
   </div>
 
+  <a class="card" href="/yc-run3d.html">
+    <div class="art run3d"><span class="b3d">NEW 3D</span></div>
+    <div class="body">
+      <p class="t">윤철이 3D 달리기</p>
+      <p class="d">새 게임! 뒤에서 따라가는 진짜 3D. 좌우로 밀어서 피하고, 톡 쳐서 뛰어넘자.</p>
+      <div class="top" id="topRun">순위 불러오는 중…</div>
+      <span class="go">시작 ▶</span>
+    </div>
+  </a>
+
   <a class="card" href="/yc-slap.html">
     <div class="art slap"><span class="big">👋</span></div>
     <div class="body">
@@ -86,7 +98,7 @@ h1{margin:6px 0 2px;font-size:30px;font-weight:900;text-align:center;letter-spac
   <p class="foot">PAP MAGAZINE</p>
 </div>
 <script>
-// 각 게임 순위표의 1~3등을 보여준다 (두 게임 모두 같은 순위표 서버).
+// 각 게임 순위표의 1~3등을 보여준다 (세 게임 모두 같은 순위표 서버).
 const SBH='https://gsvknzfeooslpatubyjn.supabase.co/rest/v1/',KEY='sb_publishable_BFH-2_en84jSqMl_XSTw3w_h7eOGHbH';
 const HD={apikey:KEY,Authorization:'Bearer '+KEY};
 // 인스타그램 아이디로 저장한 기록은 @아이디로 보여 준다 (예전 기록은 이름 그대로)
@@ -103,7 +115,7 @@ async function top3(table,el){
       const g=igId(v.ig);s.textContent=medal[i]+' '+(g?'@'+g:String(v.name||'익명').slice(0,12))+'  '+(Number(v.score)||0)+'점';box.appendChild(s)});
   }catch(e){box.textContent='순위를 불러오지 못했어.'}
 }
-top3('slap_scores','topSlap');top3('scores','topJelly');
+top3('run_scores','topRun');top3('slap_scores','topSlap');top3('scores','topJelly');
 
 // 홈 화면에 앱으로 추가하는 방법 (이미 앱으로 열었으면 안 보인다)
 const standalone=window.matchMedia('(display-mode: standalone)').matches||window.matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
