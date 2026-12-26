@@ -94,7 +94,7 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
   <div id="panel">
     <h2 id="ttl">윤철이 3D 달리기</h2>
     <div id="big" hidden></div>
-    <p id="txt">손가락으로 좌우로 끌어서 움직이고, 톡 쳐서 뛰어넘어! 공중에서 한 번 더 치면 더블 점프.<br>밥, PAP 로고, 전자담배, 소주, 주사는 먹고 똥은 피해. 3000점부터 자동차, 10000점부터 비행기!</p>
+    <p id="txt">손가락으로 좌우로 끌어서 움직이고, 톡 쳐서 뛰어넘어! 공중에서 한 번 더 치면 더블 점프.<br>밥, PAP 로고, 전자담배, 소주, 주사는 먹고 똥은 피해. 10000점부터 자동차, 30000점부터 비행기!</p>
     <div id="board"><div class="bt">🏆 다같이 순위</div><ol id="boardList"><li><span class="n">불러오는 중…</span></li></ol><div class="note" id="boardNote"></div></div>
     <div id="nickrow"><input id="nick" maxlength="31" placeholder="인스타 아이디 (순위표에 나와)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email"><button id="sv" type="button" hidden>저장</button></div>
     <div id="btns"><button id="go" type="button">시작</button><button id="ig" type="button" hidden>스토리 자랑</button><a id="pap" href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener" hidden>@pap_magazine</a></div>
@@ -115,7 +115,7 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
      PAP 로고 +100점 / 전자담배·소주 RAGE 6초(장애물을 부순다, 하나에 +30) / 주사 SLIM 8초(날씬해지고 빨라지고 장애물을 그냥 지나간다)
      / 자동차 TURBO 5초(500점부터) / 비행기 FLY 6초(1500점부터). 먹거나 부술 때마다 점수 숫자가 떠오른다.
    - 2026-12-27 "아이템들은 2D게임에 있는것들을 전부 고르게 반영", "한칸씩 옆으로 가는거보다 자유롭게 움직일수있으면":
-     작은 아이템 셋(밥 +10, PAP 로고 +100, 똥 -30)이 같은 비율로 나오고, 큰 아이템(전자담배·소주·주사)이 차례를 섞어 똑같이 한 번씩 나온다. 자동차는 3000점, 비행기는 10000점을 넘겨야 그 섞음에 들어온다.
+     작은 아이템 셋(밥 +10, PAP 로고 +100, 똥 -30)이 같은 비율로 나오고, 큰 아이템(전자담배·소주·주사)이 차례를 섞어 똑같이 한 번씩 나온다. 자동차는 10000점, 비행기는 30000점을 넘겨야 그 섞음에 들어온다. 점수는 밥 +200, PAP 로고 +1000, 똥 -300, 큰 아이템 +500, 장애물 부수기 +300 (예전 1·2위 기록 4~5만 점을 두세 분 달리면 넘볼 수 있게 올림).
      밥을 3개 먹거나 똥을 먹으면 2D 게임처럼 뒤에 똥을 흘린다. 조작은 손가락을 댄 채 좌우로 끌면 그만큼 따라 움직인다(키보드는 누르는 동안 움직인다).
    - 2026-12-27 "2D게임보다 흥미도가 떨어지는것 같아" → 분석 뒤 "전부다 적용해줘":
      ① 속도 상한을 없앴다(초당 0.28씩 계속 빨라진다) ② 안개를 당겨서 장애물이 가까이서 나타난다(빠를수록 더 가까이)
@@ -137,7 +137,7 @@ const XM=LX+.4;let keyL=0,keyR=0,nrice=0,pq=0,pqT=0;   // XM: 좌우로 갈 수 
 function bag(list){let b=[];return ()=>{if(!b.length){b=list.slice();for(let i=b.length-1;i>0;i--){const j=Math.random()*(i+1)|0,t=b[i];b[i]=b[j];b[j]=t}}return b.pop()}}
 const smallBag=bag(['rice','pap','poo']);
 /* 자동차와 비행기는 2D 게임처럼 점수를 넘겨야 나온다(2026-12-27 "일정 점수를 넘겨야 나오는 아이템으로"). 넘긴 순간 바로 한 번 나오고, 그 뒤로는 다른 큰 아이템과 섞여 나온다 */
-const CAR_AT=3000,PLANE_AT=10000;let bigB=[],unl=0;
+const CAR_AT=10000,PLANE_AT=30000;let bigB=[],unl=0;
 function bigBag(){if(unl<1&&score>=CAR_AT){unl=1;return 'car'}if(unl<2&&score>=PLANE_AT){unl=2;return 'plane'}
   if(!bigB.length){bigB=['vape','soju','shot'];if(unl>=1)bigB.push('car');if(unl>=2)bigB.push('plane');for(let i=bigB.length-1;i>0;i--){const j=Math.random()*(i+1)|0,t=bigB[i];bigB[i]=bigB[j];bigB[j]=t}}return bigB.pop()}
 function itReset(){bigB=[];unl=0;IT.t=6;nrice=0;pq=0;pqT=0;P.rage=P.vape=P.slim=P.car=P.plane=P.safe=0}
@@ -331,13 +331,13 @@ function init3(){
   const v1=new T.Vector3(),v2=new T.Vector3();
   const FLYY=3.0,MODES=['rage','car','plane','slim'],MAXT={rage:6,car:5,plane:6,slim:8},fxEl={};for(const k of MODES)fxEl[k]=$('fx'+k);
   let mul=1,sk=0,sy=0,camUp=0,rg=0;
-  function smash(o,i){emo('😤');obs.splice(i,1);fling.push({o,t:0,vx:(o.x-P.x)*3+(Math.random()-.5)*9,vy:9+Math.random()*4,r:(Math.random()-.5)*14});bonus+=30;pop('+30',o.x,o.h+.6,0,'#ff8a5a');sfx('smash')}
+  function smash(o,i){emo('😤');obs.splice(i,1);fling.push({o,t:0,vx:(o.x-P.x)*3+(Math.random()-.5)*9,vy:9+Math.random()*4,r:(Math.random()-.5)*14});bonus+=300;pop('+300',o.x,o.h+.6,0,'#ff8a5a');sfx('smash')}
   function got(q){const k=q.k,y=q.y+.6;
     nitem++;
-    if(k==='pap'){bonus+=100;pop('+100',q.x,y,0);sfx('star');emo('😆');return}
-    if(k==='rice'){bonus+=10;pop('+10',q.x,y,0,'#fff');sfx('star');emo('😋');if(++nrice%3===0)pq++;return}
-    if(k==='poo'){bonus-=30;pop('-30',q.x,y,0,'#ff5a4a');sfx('bad');emo('🤢');pq+=3;return}
-    sfx('item');bonus+=20;
+    if(k==='pap'){bonus+=1000;pop('+1000',q.x,y,0);sfx('star');emo('😆');return}
+    if(k==='rice'){bonus+=200;pop('+200',q.x,y,0,'#fff');sfx('star');emo('😋');if(++nrice%3===0)pq++;return}
+    if(k==='poo'){bonus-=300;pop('-300',q.x,y,0,'#ff5a4a');sfx('bad');emo('🤢');pq+=3;return}
+    sfx('item');bonus+=500;
     if(k==='vape'){P.rage=6;P.vape=6;pop('RAGE! 점수 2배',q.x,y,0,'#ff6a5a');emo('😡')}
     else if(k==='soju'){P.rage=6;pop('RAGE! 점수 2배',q.x,y,0,'#ff6a5a');emo('🥴')}
     else if(k==='shot'){P.slim=8;pop('SLIM! 점수 1.5배',q.x,y,0,'#5fe6b8');emo('😳')}

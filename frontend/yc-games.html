@@ -106,9 +106,10 @@ function igId(v){v=String(v||'').trim().replace(/^@+/,'').toLowerCase();return /
 async function top3(table,el){
   const box=document.getElementById(el);
   try{
-    const r=await fetch(SBH+table+'?select=name,score,ig&order=score.desc&limit=3',{headers:HD});
+    const r=await fetch(SBH+table+'?select=name,score,ig&order=score.desc&limit=15',{headers:HD});
     if(!r.ok)throw 0;
-    const rows=await r.json();box.textContent='';
+    const all=await r.json(),seen=new Set(),rows=[];box.textContent='';   // 같은 인스타 아이디가 여러 줄이면(기기를 바꿔 가며 한 경우) 가장 높은 점수 한 줄만 보여 준다
+    all.forEach((v,i)=>{const k=igId(v.ig)||'i:'+i;if(rows.length<3&&!seen.has(k)){seen.add(k);rows.push(v)}});
     if(!rows.length){box.textContent='아직 기록이 없어. 1등 해봐!';return}
     const medal=['🥇','🥈','🥉'];
     rows.forEach((v,i)=>{const s=document.createElement('div');
