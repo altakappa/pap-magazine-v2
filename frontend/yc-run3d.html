@@ -123,6 +123,7 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
      이모지를 없애고 얼굴 그림 넉 장(웃음·찡그림·화남·놀람, yc-run3d-faces.webp)을 얼굴 자리에 겹쳐 그려 표정을 바꾼다. 주사는 배에 꽂히고, 소주와 전자담배는 오른손에 들고 입으로 가져간다(전자담배는 연기를 내뿜는다).
      후드티 왼쪽 가슴에는 흰 PAP 로고를 작게 찍는다("Pap로고는 가슴쪽에 작게 배치해줘"). 몸 파일(yc-jelly-char.glb)은 그대로 두고 그리는 순간에 겹쳐 그린다.
    - 2026-12-27 "밥을 먹으면 밥을 오물오물 씹어줘": 밥을 먹으면 1.6초 동안 입을 다문 채 씹는다. 그림이 아니라 얼굴 모양 자체를 움직인다(입술이 작게 돌고, 턱이 오르내리고, 두 볼이 번갈아 부푼다).
+   - 2026-12-27 "아이템들 높낮이도 다양하게 해줘": 아이템 높이가 네 가지다. 1.1m(그냥 달리면 먹는다), 2.6m(살짝 뛰면), 3.5m(높이 뛰면), 4.5m(더블 점프를 해야). 낮을수록 자주 나온다.
    길이 단위는 미터. 윤철이는 z=0 에 서 있고 세상이 +z(카메라 쪽)로 다가온다. */
 'use strict';
 const $=id=>document.getElementById(id),T=window.THREE;
@@ -275,16 +276,18 @@ function init3(){
   model('/yc-run3d-plane.glb',z=>{for(const g of pool.plane)swap(g,fit(z,1.9));swap(ridePlane,fit(z,4.6,2,false))});
   const take=k=>{const m=pool[k].pop();if(m)m.visible=true;return m},give=(k,m)=>{m.visible=false;pool[k].push(m)};
   function put(k,x,z){const m=take(k);if(!m)return;m.position.set(x,0,z);const K=KIND[k];obs.push({k,x,z,w:K.w,h:K.h,d:K.d,m})}
+  /* 아이템 높이 네 가지. ih(최소 단계): 낮은 것이 자주 나오게 고른다(42%, 32%, 18%, 8%) */
+  const HY=[1.1,2.6,3.5,4.5];function ih(min){const r=Math.random(),t=r<.42?0:r<.74?1:r<.92?2:3;return HY[Math.max(min||0,t)]}
   function star(x,y,z){const k=smallBag(),m=take(k);if(!m)return;m.position.set(x,y,z);pick.push({k,x,y,z,m})}   // 예전의 별 자리에 밥·PAP 로고·똥을 같은 비율로 놓는다
   const drops=[];function poop(){const m=take('poop');if(!m)return;m.position.set(P.x,0,.7);m.rotation.y=Math.random()*6;drops.push(m)}
   /* 특별한 아이템은 장애물 줄과 줄 사이 한가운데에 하나씩 놓는다 */
   function special(z){let k='';
-    if(IT.t>0)return;k=bigBag();IT.t=9+Math.random()*4;const m=take(k);if(!m)return;const x=((Math.random()*3|0)-1)*LX,y=IK[k].h;m.position.set(x,y,z);pick.push({k,x,y,z,m})}
+    if(IT.t>0)return;k=bigBag();IT.t=9+Math.random()*4;const m=take(k);if(!m)return;const x=((Math.random()*3|0)-1)*LX,r=Math.random(),y=r<.5?IK[k].h:r<.8?HY[1]:HY[2];   /* 큰 아이템도 절반은 뛰어야 먹는다 */m.position.set(x,y,z);pick.push({k,x,y,z,m})}
   const PAT1=[[2,0,0],[0,2,0],[0,0,2],[1,0,0],[0,1,0],[0,0,1]],PAT2=[[2,2,0],[0,2,2],[2,0,2],[1,1,1],[2,1,0],[0,1,2],[1,2,0],[0,2,1],[1,0,1],[2,1,2]];
   function row(z,gap){const hard=Math.random()<.3+.6*Math.min(1,dist/400),A=hard?PAT2:PAT1,pt=A[Math.random()*A.length|0];
     if(pt[0]===1&&pt[1]===1&&pt[2]===1)put('wide',0,z);else for(let i=0;i<3;i++){if(pt[i]===1)put('low',(i-1)*LX,z);else if(pt[i]===2)put(Math.random()<.5?'gift':'snowman',(i-1)*LX,z)}
-    const ok=[0,1,2].filter(i=>pt[i]!==2),i=ok[Math.random()*ok.length|0];if(Math.random()<.6)star((i-1)*LX,pt[i]===1?2.5:1.1,z);
-    if(Math.random()<.4){const l=(Math.random()*3|0)-1;for(let q=1;q<=3;q+=2)star(l*LX,1.1,z+gap*q/4)}}
+    const ok=[0,1,2].filter(i=>pt[i]!==2),i=ok[Math.random()*ok.length|0];if(Math.random()<.6)star((i-1)*LX,ih(pt[i]===1?1:0),z);
+    if(Math.random()<.4){const l=(Math.random()*3|0)-1;for(let q=1;q<=3;q+=2)star(l*LX,ih(0),z+gap*q/4)}}
   const fling=[];
   function clear(){for(const f of fling){f.o.m.rotation.set(0,0,0);give(f.o.k,f.o.m)}fling.length=0;for(const o of obs)give(o.k,o.m);for(const s of pick)give(s.k,s.m);for(const m of drops)give('poop',m);drops.length=0;obs=[];pick=[]}
 
@@ -345,7 +348,7 @@ function init3(){
       'float wl=exp(-((cd.x-.07)*(cd.x-.07)+(cd.y-.005)*(cd.y-.005))/.0022),wr=exp(-((cd.x+.07)*(cd.x+.07)+(cd.y-.005)*(cd.y-.005))/.0022);'+
       'transformed.x+=uCh.x*.011*wm*cc;transformed.y+=uCh.x*(.006*wm*cs-.016*wj*(.5+.5*cs));transformed+=normal*uCh.x*.024*(wl*(.55+.45*cs)+wr*(.55-.45*cs));}');
     s.fragmentShader='uniform sampler2D uFace;uniform sampler2D uLogo;uniform vec4 uFC;uniform float uFW;varying vec3 vBP;varying float vBN;\n'+s.fragmentShader.replace('#include <map_fragment>',
-      '#include <map_fragment>\n{float nz=smoothstep(.12,.45,vBN);vec2 lq=(vBP.xy-vec2(.0675,1.2039))/vec2(.055,.03575);vec2 fq=(vBP.xy-vec2(-.135,1.33))/vec2(.27,.324);\n'+
+      '#include <map_fragment>\n{float nz=smoothstep(.12,.45,vBN);vec2 lq=(vBP.xy-vec2(.0875,1.2039))/vec2(.055,.03575);vec2 fq=(vBP.xy-vec2(-.135,1.33))/vec2(.27,.324);\n'+
       'vec4 lg=texture2D(uLogo,clamp(lq,0.,1.));vec4 fc=texture2D(uFace,uFC.xy+clamp(fq,0.,1.)*uFC.zw);\n'+
       'if(vUv.x<.5){if(lq.x>0.&&lq.x<1.&&lq.y>0.&&lq.y<1.&&vBP.z>0.)diffuseColor.rgb=mix(diffuseColor.rgb,(1.-lg.rgb)*.92*diffuse,lg.a*nz);}\n'+
       'else if(vUv.x<.992&&fq.x>0.&&fq.x<1.&&fq.y>0.&&fq.y<1.)diffuseColor.rgb=mix(diffuseColor.rgb,fc.rgb*diffuse,fc.a*uFW*nz);}')};mat.needsUpdate=true}
