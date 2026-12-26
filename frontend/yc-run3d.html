@@ -79,14 +79,14 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
 <body>
 <canvas id="g"></canvas>
 <div id="hud"><span>SCORE <b id="sc">0</b></span><span>BEST <b id="bs">0</b></span></div>
-<div id="tip">좌우로 끌면 움직이고, 톡 치면 점프!</div>
+<div id="tip">좌우로 끌면 움직이고, 톡 치면 점프! 공중에서 한 번 더!</div>
 <div id="fx"><div id="fxrage" style="color:#ff6a5a">RAGE!<i><b></b></i></div><div id="fxcar" style="color:#7fb0ff">TURBO!<i><b></b></i></div><div id="fxplane" style="color:#cfa8ff">FLY!<i><b></b></i></div><div id="fxslim" style="color:#5fe6b8">SLIM!<i><b></b></i></div></div>
 <div id="pops"></div>
 <div id="ov">
   <div id="panel">
     <h2 id="ttl">윤철이 3D 달리기</h2>
     <div id="big" hidden></div>
-    <p id="txt">손가락으로 좌우로 끌어서 움직이고, 톡 쳐서 뛰어넘어!<br>밥, PAP 로고, 전자담배, 소주, 주사, 자동차, 비행기는 먹고 똥은 피해.</p>
+    <p id="txt">손가락으로 좌우로 끌어서 움직이고, 톡 쳐서 뛰어넘어! 공중에서 한 번 더 치면 더블 점프.<br>밥, PAP 로고, 전자담배, 소주, 주사, 자동차, 비행기는 먹고 똥은 피해.</p>
     <div id="board"><div class="bt">🏆 다같이 순위</div><ol id="boardList"><li><span class="n">불러오는 중…</span></li></ol><div class="note" id="boardNote"></div></div>
     <div id="nickrow"><input id="nick" maxlength="31" placeholder="인스타 아이디 (순위표에 나와)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email"><button id="sv" type="button" hidden>저장</button></div>
     <div id="btns"><button id="go" type="button">시작</button><button id="ig" type="button" hidden>스토리 자랑</button><a id="pap" href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener" hidden>@pap_magazine</a></div>
@@ -116,7 +116,7 @@ const LX=2.3,RH=1.8,GRAV=26,JV=9.6,SPAWN=-150;
 let st='ready',score=0,nstar=0,bonus=0,nitem=0,dist=0,speed=0,best=0,sound=true,cb=0,dieT=0,lastZ=0,wt=0,tipT=0;
 try{best=+localStorage.getItem('run3d-best')||0}catch(e){}
 $('bs').textContent=best;
-const P={tx:0,x:0,y:0,vy:0,air:false,face:0,rage:0,vape:0,slim:0,car:0,plane:0,safe:0};
+const P={j2:false,tx:0,x:0,y:0,vy:0,air:false,face:0,rage:0,vape:0,slim:0,car:0,plane:0,safe:0};
 let obs=[],pick=[];
 const IT={t:6};   // 다음 큰 아이템이 나올 때까지 남은 시간(초)
 const XM=LX+.4;let keyL=0,keyR=0,nrice=0,pq=0,pqT=0;   // XM: 좌우로 갈 수 있는 끝, pq: 앞으로 흘릴 똥 개수
@@ -380,11 +380,12 @@ let actx=null;const bgm=new Audio('/yc-jelly-jump.mp3');bgm.loop=true;bgm.preloa
 function beep(f0,f1,d,type,vol){if(!sound)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state!=='running')actx.resume().catch(()=>{});
   const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d);
   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
-function sfx(k){if(k==='jump')beep(320,640,.16,'square',.12);else if(k==='star')beep(880,1760,.14,'triangle',.22);else if(k==='move')beep(520,420,.06,'triangle',.1);else if(k==='item')beep(660,1320,.22,'square',.13);else if(k==='smash')beep(190,90,.16,'square',.18);else if(k==='bad')beep(300,110,.3,'sawtooth',.2);else beep(220,60,.45,'sawtooth',.3)}
+function sfx(k){if(k==='jump')beep(320,640,.16,'square',.12);else if(k==='jump2')beep(480,960,.16,'square',.12);else if(k==='star')beep(880,1760,.14,'triangle',.22);else if(k==='move')beep(520,420,.06,'triangle',.1);else if(k==='item')beep(660,1320,.22,'square',.13);else if(k==='smash')beep(190,90,.16,'square',.18);else if(k==='bad')beep(300,110,.3,'sawtooth',.2);else beep(220,60,.45,'sawtooth',.3)}
 function musicOn(){if(!sound)return;const pr=bgm.play();if(pr&&pr.catch)pr.catch(()=>{})}
 
 /* ── 조작 ── */
-function jump(){if(st!=='play'||P.air||P.plane>0||P.car>0)return;P.air=true;P.vy=JV;sfx('jump')}
+function jump(){if(st!=='play'||P.plane>0||P.car>0)return;   // 공중에서 한 번 더 뛸 수 있다(더블 점프, 2026-12-27 "더블점프도 가능하게")
+  if(!P.air){P.air=true;P.j2=false;P.vy=JV;sfx('jump')}else if(!P.j2){P.j2=true;P.vy=JV*.92;sfx('jump2')}}
 {const el=$('g');let on=false,jumped=false,far=0,x0=0,y0=0,tx0=0,t0=0;
   el.addEventListener('pointerdown',e=>{if(st!=='play')return;on=true;jumped=false;far=0;x0=e.clientX;y0=e.clientY;tx0=P.tx;t0=performance.now();try{el.setPointerCapture(e.pointerId)}catch(_){}});
   el.addEventListener('pointermove',e=>{if(!on)return;   // 손가락을 댄 채 끌면 그만큼 좌우로 따라 움직인다. 화면 폭의 절반쯤 끌면 길 끝에서 끝까지 간다
@@ -441,7 +442,7 @@ setInterval(()=>{if(st!=='play')loadBoard()},15000);
 
 /* ── 판 흐름 ── */
 function hud(){$('sc').textContent=score;$('bs').textContent=Math.max(best,score)}
-function start(){if(!ok3)return;draw3.clear();itReset();$('pops').textContent='';score=0;nstar=0;bonus=0;nitem=0;dist=0;speed=15.5;lastZ=-34;dieT=0;P.tx=0;P.x=0;P.y=0;P.vy=0;P.air=false;st='play';
+function start(){if(!ok3)return;draw3.clear();itReset();$('pops').textContent='';score=0;nstar=0;bonus=0;nitem=0;dist=0;speed=15.5;lastZ=-34;dieT=0;P.j2=false;P.tx=0;P.x=0;P.y=0;P.vy=0;P.air=false;st='play';
   $('ov').hidden=true;igOff();$('sv').hidden=true;$('pap').hidden=true;$('tip').classList.add('on');tipT=3.2;hud();musicOn()}
 function die(hit){st='dying';dieT=0;draw3.passed(hit);sfx('hit');bgm.pause();if(navigator.vibrate)try{navigator.vibrate(80)}catch(e){}}
 function over(){st='over';if(score>best){best=score;try{localStorage.setItem('run3d-best',best)}catch(e){}}hud();
