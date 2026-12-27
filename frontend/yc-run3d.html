@@ -144,7 +144,8 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
      ③ 아슬아슬: 장애물을 0.45m 안쪽으로 스치거나 간신히 뛰어넘으면 보너스. 그 순간 화면이 아주 잠깐 느려진다.
      ④ 추월: 순위표에서 내 바로 위 사람까지 몇 점 남았는지 아래에 보여 주고, 넘으면 알려 준다.
      ⑤ 손맛: 부술 때와 부딪힐 때 화면이 흔들리고, 부딪히는 순간 느려지고, 착지할 때 몸이 눌린다.
-   - 2026-12-27 "점수가 후드티의 로고를 가리지 않게": 끝 화면에서는 카메라가 스스로 자리를 잡는다. 머리 꼭대기는 위쪽 SCORE 글자 높이에, 가슴 로고는 "끝!" 글자 바로 위에 오도록 조금 물러나고 조금 내려간다.
+   - 2026-12-27 "점수가 후드티의 로고를 가리지 않게": 끝 화면에서는 카메라가 스스로 자리를 잡는다. 가슴 로고가 노란 점수 글자 바로 위에 오도록 윤철이를 화면에서 위로만 올린다(크기는 그대로. 2026-12-28 "윤철이 크기는 이렇게가 좋아").
+     자리가 모자라면 순위표를 먼저 줄이고(밀어서 다 볼 수 있다), 그래도 모자랄 때만 윤철이를 작게 한다.
      화면 크기와 순위표 길이가 달라도 맞는다. 가로로 눕힌 화면처럼 자리가 너무 좁으면 하지 않는다.
    길이 단위는 미터. 윤철이는 z=0 에 서 있고 세상이 +z(카메라 쪽)로 다가온다. */
 'use strict';
@@ -164,7 +165,7 @@ function comboUp(){combo++;comboT=2.6;if(combo>cmax)cmax=combo;
   if(combo%10===0){fever=6;banner('FEVER! 점수 2배','#ffd84a');sfx('fever');$('fv').classList.add('on')}}
 function comboOff(){combo=0;comboT=0;$('cb').classList.remove('on')}
 function near(){nnear++;const g=gain(200);bonus+=g;pop('아슬아슬! +'+g,P.x,P.y+2.3,0,'#7fe9ff');sfx('near');if(combo)comboT=2.6;ts=.35;tsT=.09}
-function funReset(){combo=0;comboT=0;cmax=0;fever=0;nnear=0;ts=1;tsT=0;shk=0;sq=0;$('fv').classList.remove('on');$('cb').classList.remove('on');$('bn').classList.remove('on');
+function funReset(){combo=0;comboT=0;cmax=0;fever=0;nnear=0;ts=1;tsT=0;shk=0;sq=0;$('fv').classList.remove('on');$('cb').classList.remove('on');$('bn').classList.remove('on');$('boardList').style.maxHeight='';
   rvL=lastRows.filter(v=>!v.me&&v.s>0).map(v=>({n:v.n,s:v.s}));if(myBest>0)rvL.push({n:'',s:myBest});rvL.sort((a,b)=>a.s-b.s);rvI=0}
 function rival(){const e=$('rv');if(st!=='play'||!rvL.length){e.classList.remove('on');return}
   while(rvI<rvL.length&&score>rvL[rvI].s){const r=rvL[rvI++];banner(r.n?r.n+' 추월!':'내 최고 기록 돌파!','#7fe9ff');sfx('pass');emo('laugh',1.4)}
@@ -496,12 +497,13 @@ function init3(){
     cb+=((play?1:0)-cb)*Math.min(1,dt*3.2);const e=cb*cb*(3-2*cb);camUp+=((flying?P.y/3:0)-camUp)*Math.min(1,dt*3);
     v1.set(P.x+.25+(P.x*.62-P.x-.25)*e,1.5+(3.6-1.5)*e+camUp*2.3,2.15+(6.8-2.15)*e);v2.set(P.x+(P.x*.78-P.x)*e,1.02+(1.25-1.02)*e+camUp*2.2,.3+(-9-.3)*e);v1.y-=oy*(1-e);v2.y-=oy*(1-e);v1.z+=oz*(1-e);
     cam.position.copy(v1);cam.lookAt(v2);if(shk>.003){cam.position.x+=(Math.random()-.5)*shk;cam.position.y+=(Math.random()-.5)*shk;shk*=Math.pow(.02,dt)}const f=44+(vfB-44)*e+(mul-1)*13*e+(fever>0?4*e:0);if(Math.abs(cam.fov-f)>.01){cam.fov=f;cam.updateProjectionMatrix()}
-    /* 끝 화면: 머리 꼭대기와 가슴 로고가 화면 어디에 찍히는지 재서, 로고가 "끝!" 글자 바로 위에 오도록 카메라를 조금씩 옮긴다 */
-    if(st==='over'&&rig&&rig.C){ovT-=dt;if(ovT<=0||!ovR){ovT=.3;ovR=[$('sc').getBoundingClientRect().top+10,$('ttl').getBoundingClientRect().top-14]}
+    /* 끝 화면: 머리 꼭대기와 가슴 로고가 화면 어디에 찍히는지 재서, 로고가 노란 점수 글자 바로 위에 오도록 카메라를 아래로 조금씩 옮긴다(윤철이는 화면에서 위로 올라간다) */
+    if(st==='over'&&rig&&rig.C){ovT-=dt;if(ovT<=0||!ovR){ovT=.3;ovR=[$('sc').getBoundingClientRect().top-4,$('big').getBoundingClientRect().top-5]}
       const H=innerHeight,want=ovR[1]-ovR[0];
       if(want>H*.18){cam.updateMatrixWorld();SM.multiplyMatrices(rig.H.b.matrixWorld,rig.H.inv);const y1=(1-a1.set(0,1.66,0).applyMatrix4(SM).project(cam).y)*.5*H;
         SM.multiplyMatrices(rig.C.b.matrixWorld,rig.C.inv);const y2=(1-a2.set(.115,1.195,.145).applyMatrix4(SM).project(cam).y)*.5*H,k=Math.min(1,dt*6),d=cam.position.z;
-        oz=Math.max(0,Math.min(5,oz+d*((y2-y1)/want-1)*k));oy=Math.max(-1,Math.min(1.5,oy+(y2-ovR[1])*(.81*d/H)*k))}
+        {const need=(y2-y1)*d/(d-oz)-want,ol=$('boardList');if(need>2&&ol.clientHeight>100){ol.style.maxHeight=Math.max(96,ol.clientHeight-need-2)+'px';ovT=0}}   /* 자리가 모자라면 윤철이를 줄이기 전에 순위표를 먼저 줄인다 */
+        oz=Math.max(0,Math.min(5,oz+d*((y2-y1)/want-1)*k));oy=Math.max(0,Math.min(1.5,oy+(y2-ovR[1])*(.81*d/H)*k))}
     }else{const k=Math.pow(.01,dt);oz*=k;oy*=k;ovR=null}
     /* 안개: 달릴 때는 당겨서 장애물이 가까이서 나타나게 한다(빠를수록 더 가까이). 시작·끝 화면에서는 멀리까지 보인다 */
     {const ff=play?Math.max(42,78-speed*.8):150;sc.fog.far+=(ff-sc.fog.far)*Math.min(1,dt*1.5);sc.fog.near=Math.min(45,sc.fog.far*.42)}
