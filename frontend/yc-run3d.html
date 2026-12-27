@@ -40,6 +40,19 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
 #pip{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(46px + env(safe-area-inset-top,0px));width:104px;height:104px;z-index:3;border:3px solid #fff;border-radius:16px;box-shadow:0 2px 8px rgba(22,32,46,.45);pointer-events:none;display:none;box-sizing:border-box}
 #pip.on{display:block}
 @media (max-height:480px){#pip{width:78px;height:78px;top:calc(36px + env(safe-area-inset-top,0px))}}
+/* 재미 장치: 콤보 숫자(오른쪽 위), 큰 알림 글자(가운데), 다음 목표(아래), 피버 테두리 */
+#cb{position:fixed;right:calc(14px + env(safe-area-inset-right,0px));top:calc(44px + env(safe-area-inset-top,0px));z-index:3;pointer-events:none;text-align:right;font-weight:900;font-size:26px;line-height:1;color:#ffd84a;text-shadow:0 2px 0 var(--ink),0 0 8px var(--ink);opacity:0;transition:opacity .2s}
+#cb.on{opacity:1}#cb small{display:block;font-size:12px;color:#fff;margin-top:2px}
+#cb.hit b{display:inline-block;animation:cbhit .25s ease-out}
+@keyframes cbhit{0%{transform:scale(1.8)}100%{transform:scale(1)}}
+#bn{position:fixed;left:0;right:0;top:30%;z-index:4;pointer-events:none;text-align:center;font-weight:900;font-size:32px;padding:0 10px;color:#fff;text-shadow:0 3px 0 var(--ink),0 0 12px var(--ink);opacity:0}
+#bn.on{animation:bn 1.3s ease-out forwards}
+@keyframes bn{0%{opacity:0;transform:scale(.4)}14%{opacity:1;transform:scale(1.25)}24%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:scale(1.05)}}
+#rv{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(52px + env(safe-area-inset-bottom,0px));z-index:3;pointer-events:none;font-weight:900;font-size:13px;color:#fff;background:rgba(22,32,46,.62);border-radius:999px;padding:5px 12px;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;display:none}
+#rv.on{display:block}
+#fv{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;box-shadow:inset 0 0 70px 20px #ffd84a}
+#fv.on{animation:fv .45s ease-in-out infinite alternate}
+@keyframes fv{from{opacity:.4}to{opacity:1}}
 .pop{position:absolute;transform:translate(-50%,-50%);font-weight:900;font-size:30px;color:#ffd84a;text-shadow:0 2px 0 var(--ink),0 -1px 0 var(--ink),1px 0 0 var(--ink),-1px 0 0 var(--ink),0 0 8px var(--ink);white-space:nowrap;animation:popup 1s ease-out forwards}
 @keyframes popup{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}12%{opacity:1;transform:translate(-50%,-70%) scale(1.2)}70%{opacity:1;transform:translate(-50%,-190%) scale(1)}100%{opacity:0;transform:translate(-50%,-250%) scale(1)}}
 /* 시작·끝 화면: 위쪽은 비워서 윤철이 얼굴이 보이게 하고, 아래쪽에 글과 순위표를 둔다 */
@@ -86,12 +99,13 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
 <div id="tip">좌우로 끌면 움직이고, 톡 치면 점프! 공중에서 한 번 더!</div>
 <div id="fx"><div id="fxrage" style="color:#ff6a5a">RAGE! ×2<i><b></b></i></div><div id="fxcar" style="color:#7fb0ff">TURBO! ×3<i><b></b></i></div><div id="fxplane" style="color:#cfa8ff">FLY! ×5<i><b></b></i></div><div id="fxslim" style="color:#5fe6b8">SLIM! ×1.5<i><b></b></i></div></div>
 <div id="pops"></div>
+<div id="fv"></div><div id="cb"><b id="cbn"></b><small>콤보</small></div><div id="bn"></div><div id="rv"></div>
 <div id="pip"></div>
 <div id="ov">
   <div id="panel">
     <h2 id="ttl">윤철이 3D 달리기</h2>
     <div id="big" hidden></div>
-    <p id="txt">손가락으로 좌우로 끌어서 움직이고, 톡 쳐서 뛰어넘어! 공중에서 한 번 더 치면 더블 점프.<br>밥, PAP 로고, 전자담배, 소주, 주사는 먹고 똥은 피해. 10000점부터 자동차, 30000점부터 비행기!</p>
+    <p id="txt">손가락으로 좌우로 끌어서 움직이고, 톡 쳐서 뛰어넘어! 공중에서 한 번 더 치면 더블 점프.<br>밥, PAP 로고, 전자담배, 소주, 주사는 먹고 똥은 피해. 10000점부터 자동차, 30000점부터 비행기!<br>연달아 먹으면 콤보, 10콤보면 FEVER! 장애물을 아슬아슬하게 피하면 보너스.</p>
     <div id="board"><div class="bt">🏆 다같이 순위</div><ol id="boardList"><li><span class="n">불러오는 중…</span></li></ol><div class="note" id="boardNote"></div></div>
     <div id="nickrow"><input id="nick" maxlength="31" placeholder="인스타 아이디 (순위표에 나와)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email"><button id="sv" type="button" hidden>저장</button></div>
     <div id="btns"><button id="go" type="button">시작</button><button id="ig" type="button" hidden>스토리 자랑</button><a id="pap" href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener" hidden>@pap_magazine</a></div>
@@ -124,6 +138,12 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
      후드티 왼쪽 가슴에는 흰 PAP 로고를 작게 찍는다("Pap로고는 가슴쪽에 작게 배치해줘"). 몸 파일(yc-jelly-char.glb)은 그대로 두고 그리는 순간에 겹쳐 그린다.
    - 2026-12-27 "밥을 먹으면 밥을 오물오물 씹어줘": 밥을 먹으면 1.6초 동안 입을 다문 채 씹는다. 그림이 아니라 얼굴 모양 자체를 움직인다(입술이 작게 돌고, 턱이 오르내리고, 두 볼이 번갈아 부푼다).
    - 2026-12-27 "아이템들 높낮이도 다양하게 해줘": 아이템 높이가 네 가지다. 1.1m(그냥 달리면 먹는다), 2.6m(살짝 뛰면), 3.5m(높이 뛰면), 4.5m(더블 점프를 해야). 낮을수록 자주 나온다.
+   - 2026-12-27 "어떤 게임이랑 비교해도 가장 재미있을 정도로" → 재미 장치 1차:
+     ① 콤보: 밥·로고·큰 아이템을 2.6초 안에 이어 먹으면 콤보가 쌓이고 점수가 10%씩 커진다(최대 3배). 똥을 먹거나 늦으면 끊긴다. 먹는 소리도 콤보만큼 높아진다.
+     ② 피버: 10콤보마다 6초 동안 점수 2배, 아이템이 윤철이 쪽으로 끌려온다.
+     ③ 아슬아슬: 장애물을 0.45m 안쪽으로 스치거나 간신히 뛰어넘으면 보너스. 그 순간 화면이 아주 잠깐 느려진다.
+     ④ 추월: 순위표에서 내 바로 위 사람까지 몇 점 남았는지 아래에 보여 주고, 넘으면 알려 준다.
+     ⑤ 손맛: 부술 때와 부딪힐 때 화면이 흔들리고, 부딪히는 순간 느려지고, 착지할 때 몸이 눌린다.
    길이 단위는 미터. 윤철이는 z=0 에 서 있고 세상이 +z(카메라 쪽)로 다가온다. */
 'use strict';
 const $=id=>document.getElementById(id),T=window.THREE;
@@ -133,6 +153,20 @@ try{best=+localStorage.getItem('run3d-best')||0}catch(e){}
 $('bs').textContent=best;
 const P={j2:false,tx:0,x:0,y:0,vy:0,air:false,face:0,rage:0,vape:0,soju:0,slim:0,car:0,plane:0,safe:0,ex:'',exT:0,chew:0};
 let obs=[],pick=[];
+/* 재미 장치. combo: 이어 먹은 개수, comboT: 콤보가 끊기기까지 남은 시간, fever: 피버 남은 시간, ts: 시간 빠르기(1이 보통), shk: 화면 흔들림, sq: 착지 눌림, rvL: 넘어야 할 사람들(점수 낮은 순) */
+let combo=0,comboT=0,cmax=0,fever=0,nnear=0,ts=1,tsT=0,shk=0,sq=0,rvL=[],rvI=0;
+function banner(t,col){const e=$('bn');e.textContent=t;e.style.color=col||'#fff';e.classList.remove('on');void e.offsetWidth;e.classList.add('on')}
+function gain(n){return Math.round(n*(1+Math.min(Math.max(combo-1,0),20)*.1)*(fever>0?2:1))}
+function comboUp(){combo++;comboT=2.6;if(combo>cmax)cmax=combo;
+  if(combo>=2){const e=$('cb');$('cbn').textContent='×'+combo;e.classList.add('on');e.classList.remove('hit');void e.offsetWidth;e.classList.add('hit')}
+  if(combo%10===0){fever=6;banner('FEVER! 점수 2배','#ffd84a');sfx('fever');$('fv').classList.add('on')}}
+function comboOff(){combo=0;comboT=0;$('cb').classList.remove('on')}
+function near(){nnear++;const g=gain(200);bonus+=g;pop('아슬아슬! +'+g,P.x,P.y+2.3,0,'#7fe9ff');sfx('near');if(combo)comboT=2.6;ts=.35;tsT=.09}
+function funReset(){combo=0;comboT=0;cmax=0;fever=0;nnear=0;ts=1;tsT=0;shk=0;sq=0;$('fv').classList.remove('on');$('cb').classList.remove('on');$('bn').classList.remove('on');
+  rvL=lastRows.filter(v=>!v.me&&v.s>0).map(v=>({n:v.n,s:v.s}));if(myBest>0)rvL.push({n:'',s:myBest});rvL.sort((a,b)=>a.s-b.s);rvI=0}
+function rival(){const e=$('rv');if(st!=='play'||!rvL.length){e.classList.remove('on');return}
+  while(rvI<rvL.length&&score>rvL[rvI].s){const r=rvL[rvI++];banner(r.n?r.n+' 추월!':'내 최고 기록 돌파!','#7fe9ff');sfx('pass');emo('laugh',1.4)}
+  e.textContent=rvI<rvL.length?'🎯 '+(rvL[rvI].n||'내 최고 기록')+' 까지 '+(rvL[rvI].s-score+1)+'점':'👑 지금 1등!';e.classList.add('on')}
 const IT={t:6};   // 다음 큰 아이템이 나올 때까지 남은 시간(초)
 const XM=LX+.4;let keyL=0,keyR=0,nrice=0,pq=0,pqT=0;   // XM: 좌우로 갈 수 있는 끝, pq: 앞으로 흘릴 똥 개수
 /* 섞은 주머니에서 하나씩 꺼낸다. 다 꺼내면 다시 섞는다 → 모든 종류가 똑같은 횟수로 나온다 */
@@ -396,13 +430,13 @@ function init3(){
     {const pen=HELD.shot;if(pen){const on=play&&P.slim>0;pen.g.visible=on;if(on){penT=Math.min(1,penT+dt*4.5);SM.multiplyMatrices(rig.S.b.matrixWorld,rig.S.inv);
       a1.set(-.17,.99,.185).applyMatrix4(SM);a2.set(-.78,.12,.62).transformDirection(RL.sm.matrixWorld);   // 배의 한 점(허리뼈를 따라간다)과 주사가 튀어나오는 쪽(오른쪽 앞)
       pen.g.quaternion.setFromUnitVectors(YA,a3.copy(a2).negate());pen.g.position.copy(a1).addScaledVector(a2,pen.len*.36+(1-penT)*(1-penT)*.7)}else penT=0}}}
-  function smash(o,i){emo('angry',.7);obs.splice(i,1);fling.push({o,t:0,vx:(o.x-P.x)*3+(Math.random()-.5)*9,vy:9+Math.random()*4,r:(Math.random()-.5)*14});bonus+=300;pop('+300',o.x,o.h+.6,0,'#ff8a5a');sfx('smash')}
+  function smash(o,i){emo('angry',.7);obs.splice(i,1);fling.push({o,t:0,vx:(o.x-P.x)*3+(Math.random()-.5)*9,vy:9+Math.random()*4,r:(Math.random()-.5)*14});{const g=gain(300);bonus+=g;pop('+'+g,o.x,o.h+.6,0,'#ff8a5a')}sfx('smash');shk=.14;if(combo)comboT=2.6}
   function got(q){const k=q.k,y=q.y+.6;
     nitem++;
-    if(k==='pap'){bonus+=1000;pop('+1000',q.x,y,0);sfx('star');emo('laugh',1);return}
-    if(k==='rice'){bonus+=200;pop('+200',q.x,y,0,'#fff');sfx('star');P.chew=1.6;P.exT=0;if(++nrice%3===0)pq++;return}
-    if(k==='poo'){bonus-=300;pop('-300',q.x,y,0,'#ff5a4a');sfx('bad');emo('yuck',1.5);pq+=3;return}
-    sfx('item');bonus+=500;
+    if(k==='pap'){comboUp();{const g=gain(1000);bonus+=g;pop('+'+g,q.x,y,0)}sfx('star');emo('laugh',1);return}
+    if(k==='rice'){comboUp();{const g=gain(200);bonus+=g;pop('+'+g,q.x,y,0,'#fff')}sfx('star');P.chew=1.6;P.exT=0;if(++nrice%3===0)pq++;return}
+    if(k==='poo'){comboOff();bonus-=300;pop('-300',q.x,y,0,'#ff5a4a');sfx('bad');emo('yuck',1.5);pq+=3;return}
+    sfx('item');comboUp();bonus+=gain(500);
     if(k==='vape'){P.rage=6;P.vape=6;P.soju=0;pop('RAGE! 점수 2배',q.x,y,0,'#ff6a5a');emo('wow',.8)}
     else if(k==='soju'){P.rage=6;P.soju=6;P.vape=0;pop('RAGE! 점수 2배',q.x,y,0,'#ff6a5a');emo('laugh',.9)}
     else if(k==='shot'){P.slim=8;pop('SLIM! 점수 1.5배',q.x,y,0,'#5fe6b8');emo('wow',1.6)}
@@ -411,19 +445,22 @@ function init3(){
   function step(dt){
     wt+=dt;const play=st==='play',flying=play&&P.plane>0,riding=play&&!flying&&P.car>0;
     mul+=((!play?1:flying?1.55:riding?1.45:P.slim>0?1.2:P.rage>0?1.12:1)-mul)*Math.min(1,dt*4);const v=play?speed*mul:0;
-    if(play){runT+=dt;dist+=v*dt;pts+=speed*dt*(flying?5:riding?3:P.rage>0?2:P.slim>0?1.5:1);speed=15.5+runT*.28;lastZ+=v*dt;
+    if(play){runT+=dt;dist+=v*dt;pts+=speed*dt*(flying?5:riding?3:P.rage>0?2:P.slim>0?1.5:1)*(fever>0?2:1);speed=15.5+runT*.28;lastZ+=v*dt;
       for(const k of MODES)if(P[k]>0){P[k]-=dt;if(P[k]<=0){P[k]=0;P.safe=Math.max(P.safe,1.1)}}   // 효과가 끝나면 잠깐은 부딪혀도 괜찮다
-      if(P.vape>0)P.vape-=dt;if(P.soju>0)P.soju-=dt;if(P.chew>0)P.chew-=dt;if(P.safe>0)P.safe-=dt;for(const k in IT)IT[k]-=dt;
+      if(P.vape>0)P.vape-=dt;if(P.soju>0)P.soju-=dt;if(P.chew>0)P.chew-=dt;if(comboT>0){comboT-=dt;if(comboT<=0)comboOff()}if(fever>0){fever-=dt;if(fever<=0){fever=0;$('fv').classList.remove('on')}}if(P.safe>0)P.safe-=dt;for(const k in IT)IT[k]-=dt;
       while(lastZ>SPAWN){const gap=11.5+speed*.52;lastZ-=gap;row(lastZ,gap);special(lastZ+gap*.5)}
       if(keyL||keyR)P.tx=Math.max(-XM,Math.min(XM,P.tx+(keyR-keyL)*9*dt));P.x+=(P.tx-P.x)*Math.min(1,dt*18);
       if(pq>0){pqT-=dt;if(pqT<=0){poop();pq--;pqT=.22}}
       for(let i=drops.length-1;i>=0;i--){const m=drops[i];m.position.z+=v*dt;if(m.position.z>12){give('poop',m);drops.splice(i,1)}}
       if(flying){P.air=false;P.vy-=10*dt;P.y+=P.vy*dt;if(P.y<1.6){P.y+=(1.62-P.y)*Math.min(1,dt*7);if(P.vy<0)P.vy=0}if(P.y>4.6){P.y=4.6;if(P.vy>0)P.vy=0}}   // 비행기: 톡 치면 올라가고 가만두면 내려온다(1.6~4.6m)
-      else{if(P.y>0&&!P.air){P.air=true;P.vy=0}if(P.air){P.vy-=GRAV*dt;P.y+=P.vy*dt;if(P.y<=0){P.y=0;P.air=false}}}
+      else{if(P.y>0&&!P.air){P.air=true;P.vy=0}if(P.air){P.vy-=GRAV*dt;P.y+=P.vy*dt;if(P.y<=0){P.y=0;P.air=false;sq=1}}}
       for(let i=obs.length-1;i>=0;i--){const o=obs[i];o.z+=v*dt;o.m.position.z=o.z;
         if(!flying&&Math.abs(o.z)<o.d/2+.3+v*dt*.5&&Math.abs(P.x-o.x)<o.w/2+.34&&P.y<o.h-.12){if(P.rage>0||riding){smash(o,i);continue}if(!(P.slim>0||P.safe>0)){die(o);break}}
+        /* 아슬아슬: 장애물이 내 옆을 지나는 순간, 옆으로 0.45m 안쪽이거나 0.5m 안쪽으로 간신히 넘었으면 보너스(무적일 때는 없다) */
+        if(!o.nm&&o.z>=0){o.nm=1;if(!flying&&!riding&&!(P.rage>0||P.slim>0||P.safe>0)){const gx=Math.abs(P.x-o.x)-(o.w/2+.34),gy=P.y-(o.h-.12);if((gx>0&&gx<.45&&P.y<o.h)||(gx<=0&&gy>=0&&gy<.5))near()}}
         if(o.z>12){give(o.k,o.m);obs.splice(i,1)}}
       for(let i=pick.length-1;i>=0;i--){const q=pick[i];q.z+=v*dt;q.m.position.z=q.z;
+        if(fever>0&&q.k!=='poo'&&q.z>-16&&q.z<1){const a=Math.min(1,dt*7);q.x+=(P.x-q.x)*a;q.y+=(P.y+1-q.y)*a;q.m.position.x=q.x}   /* 피버: 아이템이 끌려온다(똥은 빼고) */
         q.m.rotation.y=q.k==='pap'?Math.sin(wt*2.5+i)*.7:wt*(q.k==='star'?3:1.8)+i;if(q.k!=='star')q.m.position.y=q.y+Math.sin(wt*4+i)*.08;
         if(Math.abs(q.z)<1.1+v*dt*.5&&Math.abs(P.x-q.x)<.95&&(riding||Math.abs(P.y+(flying?.6:1)-q.y)<(flying?1.25:1.35))){got(q);give(q.k,q.m);pick.splice(i,1);continue}
         if(q.z>12){give(q.k,q.m);pick.splice(i,1)}}
@@ -439,7 +476,7 @@ function init3(){
     /* 윤철이 자세. 주사를 맞으면 날씬해지고, 탈것을 타면 몸을 낮춰 앉는다 */
     const back=play?1:0,dx=Math.max(-2.2,Math.min(2.2,P.tx-P.x));P.face+=(back-P.face)*Math.min(1,dt*7);
     sk+=((play&&P.slim>0?1:0)-sk)*Math.min(1,dt*6);sy+=((flying?-1:riding?-.12:0)-sy)*Math.min(1,dt*10);rg+=((play&&P.rage>0?1:0)-rg)*Math.min(1,dt*6);
-    hero.position.set(P.x,P.y+sy,0);hero.rotation.set(0,Math.PI*P.face,play?dx*.14:0);hero.scale.set(1-.28*sk,1,1-.2*sk);
+    hero.position.set(P.x,P.y+sy,0);hero.rotation.set(0,Math.PI*P.face,play?dx*.14:0);sq*=Math.pow(.001,dt);hero.scale.set((1-.28*sk)*(1+.1*sq),1-.14*sq,(1-.2*sk)*(1+.1*sq));   /* 착지하면 잠깐 눌렸다 펴진다 */
     clipP.constant=flying?-(P.y-.2):riding?-1.08:100;
     rideCar.visible=riding;if(riding){rideCar.position.set(P.x,0,.2);rideCar.rotation.set(0,-dx*.07,0)}
     ridePlane.visible=flying;if(flying){ridePlane.position.set(P.x,P.y-.4,-.25);ridePlane.rotation.set(Math.max(-.3,Math.min(.3,P.vy*.05)),0,-dx*.2+Math.sin(wt*2)*.03)}
@@ -456,7 +493,7 @@ function init3(){
     /* 카메라: 달릴 때는 뒤에서, 시작·끝 화면에서는 앞에서 얼굴을 본다. 비행기를 타면 같이 올라간다 */
     cb+=((play?1:0)-cb)*Math.min(1,dt*3.2);const e=cb*cb*(3-2*cb);camUp+=((flying?P.y/3:0)-camUp)*Math.min(1,dt*3);
     v1.set(P.x+.25+(P.x*.62-P.x-.25)*e,1.5+(3.6-1.5)*e+camUp*2.3,2.15+(6.8-2.15)*e);v2.set(P.x+(P.x*.78-P.x)*e,1.02+(1.25-1.02)*e+camUp*2.2,.3+(-9-.3)*e);
-    cam.position.copy(v1);cam.lookAt(v2);const f=44+(vfB-44)*e+(mul-1)*13*e;if(Math.abs(cam.fov-f)>.01){cam.fov=f;cam.updateProjectionMatrix()}
+    cam.position.copy(v1);cam.lookAt(v2);if(shk>.003){cam.position.x+=(Math.random()-.5)*shk;cam.position.y+=(Math.random()-.5)*shk;shk*=Math.pow(.02,dt)}const f=44+(vfB-44)*e+(mul-1)*13*e+(fever>0?4*e:0);if(Math.abs(cam.fov-f)>.01){cam.fov=f;cam.updateProjectionMatrix()}
     /* 안개: 달릴 때는 당겨서 장애물이 가까이서 나타나게 한다(빠를수록 더 가까이). 시작·끝 화면에서는 멀리까지 보인다 */
     {const ff=play?Math.max(42,78-speed*.8):150;sc.fog.far+=(ff-sc.fog.far)*Math.min(1,dt*1.5);sc.fog.near=Math.min(45,sc.fog.far*.42)}
     rn.render(sc,cam);
@@ -479,7 +516,7 @@ let actx=null;const bgm=new Audio('/yc-jelly-jump.mp3');bgm.loop=true;bgm.preloa
 function beep(f0,f1,d,type,vol){if(!sound)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state!=='running')actx.resume().catch(()=>{});
   const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d);
   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
-function sfx(k){if(k==='jump')beep(320,640,.16,'square',.12);else if(k==='jump2')beep(480,960,.16,'square',.12);else if(k==='star')beep(880,1760,.14,'triangle',.22);else if(k==='move')beep(520,420,.06,'triangle',.1);else if(k==='item')beep(660,1320,.22,'square',.13);else if(k==='smash')beep(190,90,.16,'square',.18);else if(k==='bad')beep(300,110,.3,'sawtooth',.2);else beep(220,60,.45,'sawtooth',.3)}
+function sfx(k){if(k==='jump')beep(320,640,.16,'square',.12);else if(k==='jump2')beep(480,960,.16,'square',.12);else if(k==='star'){const f=880*Math.pow(2,Math.min(combo,12)/12);beep(f,f*2,.14,'triangle',.22)}else if(k==='move')beep(520,420,.06,'triangle',.1);else if(k==='item')beep(660,1320,.22,'square',.13);else if(k==='smash')beep(190,90,.16,'square',.18);else if(k==='bad')beep(300,110,.3,'sawtooth',.2);else if(k==='near')beep(1400,2600,.09,'triangle',.2);else if(k==='fever'||k==='pass'){[660,880,1320].forEach((f,i)=>setTimeout(()=>beep(f,f*1.02,.12,'square',.14),i*90))}else beep(220,60,.45,'sawtooth',.3)}
 function musicOn(){if(!sound)return;const pr=bgm.play();if(pr&&pr.catch)pr.catch(()=>{})}
 
 /* ── 조작 ── */
@@ -545,13 +582,13 @@ $('ig').addEventListener('click',()=>{YCShare.go(document.body).then(r=>{if(r===
 setInterval(()=>{if(st!=='play')loadBoard()},15000);
 
 /* ── 판 흐름 ── */
-function hud(){$('sc').textContent=score;$('bs').textContent=Math.max(best,score)}
-function start(){if(!ok3)return;draw3.clear();itReset();$('pops').textContent='';score=0;nstar=0;bonus=0;nitem=0;dist=0;runT=0;pts=0;shotCv=null;snapT=0;speed=15.5;lastZ=-34;dieT=0;P.j2=false;P.tx=0;P.x=0;P.y=0;P.vy=0;P.air=false;st='play';
+function hud(){$('sc').textContent=score;$('bs').textContent=Math.max(best,score);rival()}
+function start(){if(!ok3)return;draw3.clear();itReset();funReset();$('pops').textContent='';score=0;nstar=0;bonus=0;nitem=0;dist=0;runT=0;pts=0;shotCv=null;snapT=0;speed=15.5;lastZ=-34;dieT=0;P.j2=false;P.tx=0;P.x=0;P.y=0;P.vy=0;P.air=false;st='play';
   $('ov').hidden=true;igOff();$('sv').hidden=true;$('pap').hidden=true;$('tip').classList.add('on');tipT=3.2;hud();musicOn()}
-function die(hit){st='dying';dieT=0;P.ex='yuck';P.exT=1e9;draw3.passed(hit);sfx('hit');bgm.pause();if(navigator.vibrate)try{navigator.vibrate(80)}catch(e){}}
+function die(hit){st='dying';dieT=0;ts=.3;tsT=.35;shk=.45;fever=0;$('fv').classList.remove('on');$('cb').classList.remove('on');P.ex='yuck';P.exT=1e9;draw3.passed(hit);sfx('hit');bgm.pause();if(navigator.vibrate)try{navigator.vibrate(80)}catch(e){}}
 function over(){st='over';snapT=.9;P.ex=score>best&&score>0?'laugh':'yuck';P.exT=1e9;   /* 끝 화면 표정: 새 기록이면 웃고, 아니면 찡그린다 */
   if(score>best){best=score;try{localStorage.setItem('run3d-best',best)}catch(e){}}hud();
-  $('ttl').textContent='끝!';$('big').hidden=false;$('big').textContent=score+'점';$('txt').textContent='달린 거리 '+Math.floor(dist)+'m, 아이템 '+nitem+'개';
+  $('ttl').textContent='끝!';$('big').hidden=false;$('big').textContent=score+'점';$('txt').textContent='달린 거리 '+Math.floor(dist)+'m, 아이템 '+nitem+'개'+(cmax>=2?', 최고 콤보 '+cmax:'')+(nnear?', 아슬아슬 '+nnear+'번':'');
   $('go').textContent='다시 하기';$('pap').hidden=false;$('ov').hidden=false;submitScore()}
 $('go').addEventListener('click',start);
 if(window.YCFull)YCFull.attach($('fs'),document.body);
@@ -560,7 +597,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)bgm.pause()
 if(!ok3){$('txt').textContent='이 기기에서는 3D 화면을 켤 수 없어. 다른 브라우저나 기기에서 열어줘.';$('go').disabled=true}
 let lastT=performance.now(),hs=-1;
 function loop(now){const dt=Math.min(.05,Math.max(0,(now-lastT)/1000));lastT=now;
-  if(ok3)draw3.step(dt);
+  if(tsT>0){tsT-=dt;if(tsT<=0)ts=1}   /* 느린 화면은 실제 시간으로 잰다 */
+  if(ok3)draw3.step(dt*ts);
   if(st==='play'&&score!==hs){hs=score;hud()}
   if(tipT>0){tipT-=dt;if(tipT<=0)$('tip').classList.remove('on')}
   requestAnimationFrame(loop)}
