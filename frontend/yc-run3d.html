@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
-<title>윤철이 3D 달리기</title>
+<title>윤철이 달리기</title>
 <link rel="manifest" href="/yc-games.webmanifest">
 <meta name="theme-color" content="#cfdcf2">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -103,7 +103,7 @@ html,body{margin:0;height:100%;background:#cfdcf2;color:var(--ink);overflow:hidd
 <div id="pip"></div>
 <div id="ov">
   <div id="panel">
-    <h2 id="ttl">윤철이 3D 달리기</h2>
+    <h2 id="ttl">윤철이 달리기</h2>
     <div id="big" hidden></div>
     <p id="txt">끌어서 이동, 톡 쳐서 점프, 공중에서 한 번 더!<br>밥·PAP 로고·아이템은 먹고, 똥은 피해!<br>이어 먹으면 콤보, 10콤보면 FEVER!<br>아슬아슬하게 피하면 보너스<br>10000점부터 자동차, 30000점부터 비행기</p>
     <div id="board"><div class="bt">🏆 다같이 순위</div><ol id="boardList"><li><span class="n">불러오는 중…</span></li></ol><div class="note" id="boardNote"></div></div>
@@ -587,7 +587,7 @@ nickEl.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();nic
 function igOff(){igOk=false;$('ig').hidden=true;const o=document.getElementById('ycs');if(o)o.remove()}
 function igShow(){const top=Math.max(score,myBest);if(!window.YCShare||st!=='over'||top<=0)return;igOk=true;$('ig').hidden=false;
   const mine=lastRows.find(v=>v.me),bd=lastRows.slice(0,3);if(mine&&mine.r>3)bd[2]=mine;   // 자랑 카드에는 위 3줄(내가 3등 밖이면 셋째 줄에 나)을 넣는다
-  YCShare.prepare({game:'run3d',title:'윤철이 3D 달리기',score:top,name:igId(myNick)?'@'+myNick:'',rank:myRank,face:'/yc-jelly-face.webp',
+  YCShare.prepare({game:'run3d',title:'윤철이 달리기',score:top,name:igId(myNick)?'@'+myNick:'',rank:myRank,face:'/yc-jelly-face.webp',
     shot:shotCv,sub:top===score?'달린 거리 '+Math.floor(dist)+'m, 아이템 '+nitem+'개':'',board:bd})}
 $('ig').addEventListener('click',()=>{YCShare.go(document.body).then(r=>{if(r==='wait')note('그림 만드는 중. 한 번 더 눌러줘.');else if(r==='shared')note('자랑 완료!')})});
 setInterval(()=>{if(st!=='play')loadBoard()},15000);
