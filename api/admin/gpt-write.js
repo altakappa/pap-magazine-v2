@@ -21,10 +21,35 @@ const { askChatGpt } = require('../_lib/writer');
 
 const MAX_IN = 200000;   // 글자. 보도자료 한 건과 지시문에는 넉넉하다
 
+/**
+ * 보낸 키가 이 프로젝트의 Supabase 서비스 키인지 Supabase 에 직접 물어본다 (2026-12-29).
+ *
+ * 첫 시험에서 401 이 났다. 맥 미니 .env.local 의 서비스 키는 새 모양(sb_secret_...)이고
+ * 서버 환경변수 SUPABASE_SERVICE_KEY 는 다른 글자열이라 글자 비교로는 맞지 않는다. 둘 다 같은 프로젝트의
+ * 진짜 서비스 키다. 그래서 글자가 다르면 그 키로 "관리자만 볼 수 있는 목록"(auth admin)을 한 번 열어 본다.
+ * 서비스 키만 200 이 나온다(익명 키와 엉터리 키는 401). 답의 내용은 읽지 않는다.
+ */
+async function isServiceKey(token) {
+  const base = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  if (!base || typeof token !== 'string' || token.length < 20 || token.length > 4000 || /\s/.test(token)) return false;
+  try {
+    const r = await fetch(base + '/auth/v1/admin/users?page=1&per_page=1', {
+      headers: { apikey: token, Authorization: 'Bearer ' + token },
+      signal: AbortSignal.timeout(8000),
+    });
+    return r.status === 200;
+  } catch (_) {
+    return false;
+  }
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).json({ error: 'POST only' }); }
   const secret = process.env.SUPABASE_SERVICE_KEY || '';
-  if (!secret || !bearerOk(req.headers.authorization || '', secret)) return res.status(401).json({ error: 'unauthorized' });
+  const auth = String(req.headers.authorization || '');
+  const sameString = !!secret && bearerOk(auth, secret);
+  const presented = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!sameString && !(await isServiceKey(presented))) return res.status(401).json({ error: 'unauthorized' });
 
   const b = (req.body && typeof req.body === 'object') ? req.body : {};
   const system = typeof b.system === 'string' ? b.system : '';

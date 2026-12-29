@@ -35,18 +35,36 @@ function fail(msg) { console.log('gpt-write: 실패 · ' + msg); process.exit(2)
     max_tokens: Number(arg('max-tokens')) || 6000,
   };
   const base = process.env.GPT_WRITE_BASE || 'https://www.pap-magazine.com';
-  let r, j;
+  const url = base + '/api/admin/gpt-write';
+  let status = 0, j = {};
   try {
-    r = await fetch(base + '/api/admin/gpt-write', {
+    const r = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(115000),
     });
+    status = r.status;
     j = await r.json().catch(() => ({}));
-  } catch (e) { fail('연결 실패: ' + String((e && e.message) || e).slice(0, 160)); }
-  if (!r.ok || j.writer !== 'openai' || typeof j.text !== 'string' || !j.text.trim()) {
-    fail('HTTP ' + r.status + ' ' + String(j.error || '') + ' ' + String(j.detail || '').slice(0, 200));
+  } catch (e) {
+    /* 맥 미니의 원격 셸은 바깥으로 나갈 때 프록시를 거친다. node 의 fetch 는 그 프록시를 타지 않아
+       "fetch failed" 로 죽는다(2026-12-29 첫 시험). curl 은 프록시를 탄다. 그래서 연결이 안 되면 curl 로 다시 보낸다.
+       키는 명령줄에 싣지 않는다(프로세스 목록에 보인다). curl 설정을 표준 입력(-K -)으로 넘긴다. */
+    const { spawnSync } = require('child_process');
+    const tmp = outFile + '.req.json';
+    fs.writeFileSync(tmp, JSON.stringify(body));
+    const c = spawnSync('curl', ['-sS', '-m', '115', '-X', 'POST', '-H', 'Content-Type: application/json', '-K', '-',
+      '--data-binary', '@' + tmp, '-w', '\n%{http_code}', url],
+      { input: 'header = "Authorization: Bearer ' + key + '"\n', encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    try { fs.renameSync(tmp, tmp + '.sent'); } catch (_) { /* 지우지는 않는다 */ }
+    if (c.status !== 0) fail('연결 실패: fetch 도 curl 도 안 됨 (curl ' + c.status + ') ' + String(c.stderr || '').slice(0, 160));
+    const out = String(c.stdout || '');
+    const cut = out.lastIndexOf('\n');
+    status = Number(out.slice(cut + 1)) || 0;
+    try { j = JSON.parse(out.slice(0, cut)); } catch (_) { j = {}; }
+  }
+  if (status !== 200 || j.writer !== 'openai' || typeof j.text !== 'string' || !j.text.trim()) {
+    fail('HTTP ' + status + ' ' + String(j.error || '') + ' ' + String(j.detail || '').slice(0, 200));
   }
   fs.writeFileSync(outFile, j.text);
   console.log('gpt-write: ok · writer=openai · model=' + j.model + ' · ' + j.ms + 'ms · stop=' + j.stop + ' · ' + j.text.length + '자 → ' + outFile);

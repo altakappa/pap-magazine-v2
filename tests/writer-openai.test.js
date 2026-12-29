@@ -175,7 +175,36 @@ const req = (extra) => ({ method: 'POST', headers: { 'x-api-key': 'k' }, body: J
   t('키가 없으면 askChatGpt 는 던진다', died);
   unmute();
   const gw = R('api/admin/gpt-write.js');
-  t('gpt-write 는 서비스 키 Bearer 로만 열린다', /bearerOk\(req\.headers\.authorization \|\| '', secret\)/.test(gw) && /process\.env\.SUPABASE_SERVICE_KEY/.test(gw) && /status\(401\)/.test(gw));
+  t('gpt-write 는 서비스 키 Bearer 로만 열린다', /bearerOk\(auth, secret\)/.test(gw) && /process\.env\.SUPABASE_SERVICE_KEY/.test(gw) && /status\(401\)/.test(gw)
+    && /if \(!sameString && !\(await isServiceKey\(presented\)\)\) return res\.status\(401\)/.test(gw));
+  /* 문을 실제로 두드려 본다: 키 없음, 엉터리 키, 글자가 같은 키, 글자는 다르지만 Supabase 가 서비스 키라고 확인해 준 키 */
+  {
+    const handler = require('../api/admin/gpt-write');
+    const savedEnv = { s: process.env.SUPABASE_SERVICE_KEY, u: process.env.SUPABASE_URL, k: process.env.OPENAI_API_KEY };
+    process.env.SUPABASE_SERVICE_KEY = 'server-key-AAAAAAAAAAAAAAAAAAAA'; process.env.SUPABASE_URL = 'https://proj.supabase.co'; process.env.OPENAI_API_KEY = 'test-key';
+    const realFetch = global.fetch; const seen = [];
+    global.fetch = async (url, init) => {
+      seen.push(String(url));
+      if (String(url).includes('/auth/v1/admin/users')) return new Response('{}', { status: init.headers.apikey === 'sb_secret_GOODGOODGOODGOODGOOD' ? 200 : 401 });
+      if (String(url) === O_URL) return J({ model: 'gpt-6.2-sol', choices: [{ message: { content: 'WRITTEN' }, finish_reason: 'stop' }], usage: { completion_tokens: 3 } });
+      return new Response('nope', { status: 500 });
+    };
+    const call = async (authz) => {
+      const res = { code: 0, body: null, setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+      await handler({ method: 'POST', headers: authz ? { authorization: authz } : {}, body: { system: 'S', user: 'U' } }, res);
+      return res;
+    };
+    mute(); console.log = () => {};
+    const r0 = await call(''); const r1 = await call('Bearer sb_secret_BADBADBADBADBADBADBAD');
+    const r2 = await call('Bearer server-key-AAAAAAAAAAAAAAAAAAAA'); const r3 = await call('Bearer sb_secret_GOODGOODGOODGOODGOOD');
+    console.log = quiet.log; unmute();
+    global.fetch = realFetch;
+    for (const [k, v] of [['SUPABASE_SERVICE_KEY', savedEnv.s], ['SUPABASE_URL', savedEnv.u], ['OPENAI_API_KEY', savedEnv.k]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    t('키가 없거나 엉터리면 401, ChatGPT 를 부르지 않는다', r0.code === 401 && r1.code === 401);
+    t('서버 키와 글자가 같으면 연다', r2.code === 200 && r2.body.text === 'WRITTEN' && r2.body.writer === 'openai');
+    t('글자가 달라도 Supabase 가 서비스 키라고 확인하면 연다 (맥 미니의 sb_secret 키)', r3.code === 200 && r3.body.text === 'WRITTEN');
+    t('엉터리 키로는 OpenAI 호출이 한 번도 없었다', seen.filter((u) => u === O_URL).length === 2);
+  }
   t('gpt-write 는 Claude 로 돌리지 않는다 (실패는 502)', !/writerFetch|api\.anthropic\.com|ANTHROPIC_API_KEY/.test(gw) && /status\(502\)/.test(gw) && /writer: 'openai'/.test(gw));
   const gs = R('scripts/gpt-write.js');
   t('gpt-write 스크립트는 키를 찍지 않는다', !/console\.(log|error|warn)\([^)]*\bkey\b/.test(gs) && /SUPABASE_SERVICE_ROLE_KEY/.test(gs) && /process\.exit\(2\)/.test(gs));
