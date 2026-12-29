@@ -151,7 +151,7 @@ function t(n, c, d) { if (c) { pass++; console.log('  ✓', n); } else { fail++;
     t('설정(site_settings.business_page)을 읽는다', /business_page/.test(src));
     t('코드 폴백(DEFAULT_LINKS)도 읽는다', /DEFAULT_LINKS/.test(src));
     t('mediakit.js 가 폴백을 내보낸다', /module\.exports\.DEFAULT_LINKS/.test(R('api/mediakit.js')));
-    t('공개 정적 PDF 도 본다 (AI 검색이 읽는 파일)', /media-kit\/PAP-Magazine-Media-Kit-2026-KO\.pdf/.test(src));
+    t('공개 정적 PDF 도 본다 (AI 검색이 읽는 파일)', /media-kit\/PAP-Magazine-Media-Kit-2027-KO\.pdf/.test(src));
     /* 설정과 폴백이 같은 값이면 한 번만 열어 본다 — 같은 URL 을 두 번 때릴 이유가 없다 */
     t('같은 URL 은 한 번만 연다', /seen\.has\(t\.url\)/.test(src));
   }

@@ -49,9 +49,10 @@ const HOME_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.pap-magazine.c
    남겼다. 주석은 재발을 막지 못했다. 그래서 이번엔 매일 점검(api/cron/mediakit-link-watch.js)
    을 붙였다 — 링크가 죽으면 사람이 알게 된다. */
 /* 사이트가 실제로 내보내는 파일. 봇 응답·사람 리다이렉트가 같은 것을 가리킨다. */
+/* 2026-12-29: 2027년 판으로 바꿨다. 2026 주소는 vercel.json 의 301 로 여기에 온다(옛 파일은 레포에 그대로 둠). */
 const PUBLIC_PDF = {
-  ko: '/media-kit/PAP-Magazine-Media-Kit-2026-KO.pdf',
-  en: '/media-kit/PAP-Magazine-Media-Kit-2026-EN.pdf',
+  ko: '/media-kit/PAP-Magazine-Media-Kit-2027-KO.pdf',
+  en: '/media-kit/PAP-Magazine-Media-Kit-2027-EN.pdf',
 };
 
 const DEFAULT_LINKS = {

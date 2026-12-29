@@ -928,6 +928,16 @@
   },
   "redirects": [
     {
+      "source": "/media-kit/PAP-Magazine-Media-Kit-2026-KO.pdf",
+      "destination": "/media-kit/PAP-Magazine-Media-Kit-2027-KO.pdf",
+      "statusCode": 301
+    },
+    {
+      "source": "/media-kit/PAP-Magazine-Media-Kit-2026-EN.pdf",
+      "destination": "/media-kit/PAP-Magazine-Media-Kit-2027-EN.pdf",
+      "statusCode": 301
+    },
+    {
       "source": "/insta-studio",
       "destination": "/pap-edit",
       "statusCode": 302

@@ -34,8 +34,8 @@ let pass = 0, fail = 0;
 function t(n, ok, x) { if (ok) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x ? '  — ' + x : '')); } }
 
 console.log('\n=== 공개 미디어킷 PDF ===');
-const KO = '/media-kit/PAP-Magazine-Media-Kit-2026-KO.pdf';
-const EN = '/media-kit/PAP-Magazine-Media-Kit-2026-EN.pdf';
+const KO = '/media-kit/PAP-Magazine-Media-Kit-2027-KO.pdf';
+const EN = '/media-kit/PAP-Magazine-Media-Kit-2027-EN.pdf';
 
 for (const p of [KO, EN]) {
   const abs = path.join(ROOT, 'frontend', p);
@@ -45,7 +45,7 @@ for (const p of [KO, EN]) {
   const buf = fs.readFileSync(abs);
   t(p + ' 는 PDF 헤더(%PDF-)로 시작한다', buf.slice(0, 5).toString() === '%PDF-');
   t(p + ' 는 5MB 이하 (' + (buf.length / 1048576).toFixed(2) + 'MB)', buf.length <= 5 * 1048576);
-  t(p + ' 는 /Title 메타데이터를 가진다', /PAP Magazine Media Kit 2026/.test(buf.toString('latin1')));
+  t(p + ' 는 /Title 메타데이터를 가진다', /PAP Magazine Media Kit 2027/.test(buf.toString('latin1')));
 }
 
 const biz = R('frontend/business.html');
@@ -79,20 +79,21 @@ const mk = R('api/mediakit.js');
 /* 2026-11-16 — 봇 응답이 경로를 PUBLIC_PDF 상수에서 가져온다. 경로가 한 곳에만 있으니
    문자열을 박아 두는 대신 상수와 봇 분기가 그것을 쓰는지를 본다. */
 t('봇용 /mediakit 응답에 KO PDF 링크 (언어 무관)',
-  /PUBLIC_PDF = \{[\s\S]*?Media-Kit-2026-KO\.pdf/.test(mk) && mk.includes("HOME_URL + PUBLIC_PDF.ko"));
-t('봇용 /mediakit 응답에 EN PDF 링크', mk.includes('Media-Kit-2026-EN'));
+  /PUBLIC_PDF = \{[\s\S]*?Media-Kit-2027-KO\.pdf/.test(mk) && mk.includes("HOME_URL + PUBLIC_PDF.ko"));
+t('봇용 /mediakit 응답에 EN PDF 링크', mk.includes('Media-Kit-2027-EN'));
 
 /* 2026-11-16 — 공개본이 둘이 됐으니 매일 점검도 둘을 다 봐야 한다 */
 const watch = R('api/cron/mediakit-link-watch.js');
 t('링크 점검이 KO·EN 공개 PDF 를 모두 본다',
-  watch.includes('Media-Kit-2026-KO.pdf') && watch.includes('Media-Kit-2026-EN.pdf'));
+  watch.includes('Media-Kit-2027-KO.pdf') && watch.includes('Media-Kit-2027-EN.pdf'));
 
 /* 2026-12-22: 한 번 공개한 미디어킷 주소는 죽이지 않는다.
    챗GPT 검색이 2026 PDF 를 28일 동안 6번 근거로 들었다(ai_sov_probes). 2027판으로 바꾸면서 파일 이름이
    바뀌면 그 인용과, 남의 글·검색엔진에 남은 옛 주소가 404 가 된다. 그래서 아래 주소는
    "파일이 그대로 있거나, 실제로 있는 새 PDF 로 가는 301 이 vercel.json 에 있거나" 둘 중 하나여야 한다.
    새 판을 낼 때 이 목록에 새 주소를 더한다(옛 주소는 지우지 않는다). */
-const EVER_PUBLIC = ['/media-kit/PAP-Magazine-Media-Kit-2026-KO.pdf', '/media-kit/PAP-Magazine-Media-Kit-2026-EN.pdf'];
+const EVER_PUBLIC = ['/media-kit/PAP-Magazine-Media-Kit-2026-KO.pdf', '/media-kit/PAP-Magazine-Media-Kit-2026-EN.pdf',
+  '/media-kit/PAP-Magazine-Media-Kit-2027-KO.pdf', '/media-kit/PAP-Magazine-Media-Kit-2027-EN.pdf'];   // 2026-12-29: 2027판 공개. 2026 주소는 vercel.json 의 301 로 2027판에 간다
 {
   const vjAll = JSON.parse(R('vercel.json'));
   const there = (u) => fs.existsSync(path.join(__dirname, '..', 'frontend', u));
