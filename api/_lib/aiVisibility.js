@@ -268,6 +268,27 @@ function answerHead(text) {
   return h || null;
 }
 
+/* 검색이 막혔다고 답이 스스로 밝힌 경우 (2026-12-29, 도메니코 결정 "2만 하자").
+   왜: 클로드는 검색 도구가 도중에 막히면(서버 한도) 결과 블록은 남긴 채 "검색을 못 써서 아는 것으로
+   답한다"고 적고 본체 지식으로 답한다. 이런 답이 12/17~12/27 클로드 검색 답 24개 중 7개였고, 7개 모두
+   PAP 0번이었다. 검색 블록이 있어 searched=true 로 잡히니 검색 답으로 세어졌다.
+   "검색을 안 한 답은 검색 답이 아니다"라는 기존 규칙을 이 경우에도 똑같이 적용한다.
+   잰 것: 저장된 클로드 검색 답 24개에 돌려 7개를 잡았고, 나머지 17개에서 잘못 잡은 것은 0개였다.
+   ⚠️ 이 변경은 점수를 올리는 쪽이다(분모에서 PAP 0 인 답이 빠진다). 12/24 회차 기준 4.8% → 5.5%.
+   그래서 이 날 뒤의 점수는 그 전 점수와 그대로 비교하면 안 된다(growth_events 에 자 변경으로 적음).
+   답의 앞 800자만 본다. 본문 깊은 곳에서 검색 도구 이야기가 나오는 답을 잘못 잡지 않기 위해서다. */
+const SEARCH_BLOCKED_RE = [
+  /(?:웹\s*)?검색\s*(?:도구|기능)[^.\n]{0,40}(?:제한|제약|오류|사용할 수 없|쓸 수 없|이용할 수 없|작동하지 않)/,
+  /검색\s*결과를\s*(?:가져오지|불러오지|받아오지)\s*못/,
+  /(?:search (?:tool|function|capability)|web search)[^.\n]{0,60}(?:unavailable|not available|isn'?t available|usage limit|rate limit|server limit|temporarily|returned? (?:an )?errors?|failed)/i,
+  /(?:wasn'?t|was not|weren'?t|unable|couldn'?t|could not)(?: able)? to (?:retrieve|run|perform|complete|access|get)[^.\n]{0,40}search/i,
+];
+const SEARCH_BLOCKED_SCAN = 800;
+function searchBlocked(text) {
+  const h = typeof text === 'string' ? text.slice(0, SEARCH_BLOCKED_SCAN) : '';
+  return !!h && SEARCH_BLOCKED_RE.some((re) => re.test(h));
+}
+
 /* 나중에 더한 칸. 이 칸이 없는 DB 에서는 그 칸만 빼고 다시 넣는다(runSovProbe 의 insert). */
 const OPTIONAL_COLS = ['sources', 'answer_head'];
 
@@ -469,6 +490,7 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
      예산보다 짧으면 다른 이유다 — 이 두 줄이 그걸 가른다. */
   const slowest = { ok: 0, fail: 0, n: 0 };
   let searchRetries = 0;   // 검색이 안 돌아 다시 물은 횟수 (2026-12-22)
+  let searchBlockedRows = 0;   // 다시 물어도 검색이 막혔다고 밝힌 답 (2026-12-29)
   function markSearch(mode, ms, good) {
     if (mode !== 'search') return;
     slowest.n++;              // 0초 실패도 센다 — 즉사와 '검색 안 함' 은 다른 사건이다
@@ -498,7 +520,8 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
            검색을 건너뛴 답은 금방 오므로, 남은 시간이 한 콜 문턱을 넘으면 다시 물을 수 있다.
            판정 규칙은 그대로다. 두 번째에도 검색이 안 돌면 종전처럼 판정 불가(present=null)로 남긴다.
            타임아웃은 다시 묻지 않는다(남은 예산이 없다). */
-        if (mode === 'search' && !ans.searched && canStart(deadline, kind)) {
+        /* 2026-12-29: 검색이 막혔다고 답이 스스로 밝힌 경우도 같은 규칙으로 한 번만 다시 묻는다. */
+        if (mode === 'search' && (!ans.searched || searchBlocked(ans.text)) && canStart(deadline, kind)) {
           searchRetries++;
           budget = budgetFor(deadline, kind);
           startedAt = Date.now();
@@ -511,6 +534,18 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
            그걸 답변 레이어 칸에 넣으면 두 레이어를 나눈 의미가 사라지고,
            더 나쁘게는 'GPTBot 차단이 학습 레이어를 깎았나' 라는 질문에
            오염된 답을 준다. 판정 불가로 남긴다 — 빼지는 않는다. */
+        if (mode === 'search' && searched && searchBlocked(text)) {
+          /* 다시 물어도 막혔다. 판정 불가로 남긴다(빼지는 않는다).
+             클로드 칸은 앞부분을 남긴다. 규칙이 멀쩡한 답을 잘못 잡았는지 사람이 볼 수 있어야 한다. */
+          searchBlockedRows++;
+          rows.push({
+            ...base, present: null, described: null, desc_ok: null,
+            rivals: [], citations: [], sources: null,
+            answer_head: engine === 'claude' ? answerHead(text) : null,
+            error: '웹검색 미실행 — 검색이 막혔다고 답이 밝힘, 답변 레이어로 세지 않음',
+          });
+          continue;
+        }
         if (mode === 'search' && !searched) {
           rows.push({
             ...base, present: null, described: null, desc_ok: null,
@@ -596,11 +631,13 @@ async function runSovProbe({ timeoutMs = 240000, probes = PROBES, engines = ENGI
     engines: usable,
     skipped,
     searchRetries,
+    searchBlockedRows,
     slowestSearchMs: slowest,
     note: 'SoV ' + present + '/' + done.length
       + (failed ? ' · 실패 ' + failed + (reasonMd ? ' [' + reasonMd + ']' : '') : '')
       + (skipped.length ? ' · 시간부족 ' + skipped.length : '')
       + (searchRetries ? ' · 검색 재시도 ' + searchRetries : '')
+      + (searchBlockedRows ? ' · 검색 막힘 ' + searchBlockedRows : '')
       + (slowest.n
         ? ' · 검색 최장 성공 ' + sec(slowest.ok) + '/실패 ' + sec(slowest.fail) : ''),
   };
@@ -788,5 +825,6 @@ module.exports = {
   TARGET_PROBES, PROBE_SETS,
   runSovProbe, buildSovReport, renderSovMd,
   analyze, extractCitations, normalizeSources, answerHead, ANSWER_HEAD_MAX, papPatterns, sentences, reasonOf,
+  searchBlocked,
   PROBES, ENGINES, MODES, RIVALS, DESC_GOOD, DESC_BAD, engineReady,
 };
