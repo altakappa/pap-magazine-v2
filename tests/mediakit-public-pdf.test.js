@@ -63,8 +63,28 @@ t('사이트맵 정적 목록에 EN PDF', sm.includes("path: '" + EN + "'"));
 t('EN PDF 파일이 레포에 있다 (배포된다)', fs.existsSync(path.join(ROOT, 'frontend', EN)));
 
 const v = JSON.parse(R('vercel.json'));
-const h = (v.headers || []).find((x) => x.source === '/media-kit/(.*).pdf');
-t('vercel.json 에 /media-kit/(.*).pdf 헤더 규칙', !!h);
+/* 2026-12-29: 저장 이름. 도메니코가 주소는 그대로 두고, 내려받을 때 파일 이름만 예전 이름
+   (PAP_미디어키트_2027_KR.pdf, PAP_MediaKit_2027_EN.pdf)으로 나오게 골랐다. 그래서 2027판 두 파일은
+   자기 규칙을 따로 갖고, 나머지 PDF 규칙은 그 둘을 건너뛴다(같은 헤더를 두 규칙이 겹쳐 쓰지 않게). */
+const GEN_SRC = '/media-kit/((?!PAP-Magazine-Media-Kit-2027-).*).pdf';
+const h = (v.headers || []).find((x) => x.source === GEN_SRC);
+t('vercel.json 에 /media-kit/ 나머지 PDF 헤더 규칙', !!h);
+t('예전의 겹치는 규칙(/media-kit/(.*).pdf)은 없다', !(v.headers || []).some((x) => x.source === '/media-kit/(.*).pdf'));
+{
+  const SAVE = {};
+  SAVE[KO] = "inline; filename=\"PAP_MediaKit_2027_KR.pdf\"; filename*=UTF-8''" + encodeURIComponent('PAP_미디어키트_2027_KR.pdf'.normalize('NFC'));
+  SAVE[EN] = 'inline; filename="PAP_MediaKit_2027_EN.pdf"';
+  for (const p of [KO, EN]) {
+    const r = (v.headers || []).find((x) => x.source === p);
+    t(p + ' 전용 헤더 규칙이 있다', !!r);
+    if (!r) continue;
+    const g = (k) => (r.headers.find((y) => y.key === k) || {}).value || '';
+    t('  ' + p + ' Content-Type application/pdf', g('Content-Type') === 'application/pdf');
+    t('  ' + p + ' 브라우저에서 바로 열리고(inline) 저장 이름이 예전 이름', g('Content-Disposition') === SAVE[p], g('Content-Disposition'));
+    t('  ' + p + ' 헤더 값은 ASCII 뿐이다', /^[\x20-\x7e]+$/.test(g('Content-Disposition')));
+    t('  ' + p + ' Cache-Control public', /public/.test(g('Cache-Control')));
+  }
+}
 if (h) {
   const get = (k) => (h.headers.find((y) => y.key === k) || {}).value || '';
   t('  Content-Type application/pdf', get('Content-Type') === 'application/pdf');

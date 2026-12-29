@@ -2076,7 +2076,41 @@
       ]
     },
     {
-      "source": "/media-kit/(.*).pdf",
+      "source": "/media-kit/PAP-Magazine-Media-Kit-2027-KO.pdf",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/pdf"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "inline; filename=\"PAP_MediaKit_2027_KR.pdf\"; filename*=UTF-8''PAP_%EB%AF%B8%EB%94%94%EC%96%B4%ED%82%A4%ED%8A%B8_2027_KR.pdf"
+        }
+      ]
+    },
+    {
+      "source": "/media-kit/PAP-Magazine-Media-Kit-2027-EN.pdf",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/pdf"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "inline; filename=\"PAP_MediaKit_2027_EN.pdf\""
+        }
+      ]
+    },
+    {
+      "source": "/media-kit/((?!PAP-Magazine-Media-Kit-2027-).*).pdf",
       "headers": [
         {
           "key": "Cache-Control",
