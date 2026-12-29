@@ -68,6 +68,14 @@ if (subject.indexOf(SKIP) !== -1) {
 console.log('[배포 관문] npm test 를 돌린다. 깨지면 이 배포는 나가지 않는다.');
 const testEnv = Object.assign({}, process.env);
 delete testEnv.ANTHROPIC_API_KEY;
+/* 2026-12-29: OpenAI 키도 뗀다. 글쓰기가 ChatGPT 로 가면서(api/_lib/writer.js) 같은 일이
+   또 났다. 맥에는 OPENAI_API_KEY 가 없어 글쓰기 테스트가 Claude 길로 돌고, Vercel 빌드에는
+   키가 있어 같은 테스트가 OpenAI 길로 돌았다(027fa58a 배포가 관문에서 죽음).
+   공급자 스위치도 같이 떼서 테스트가 늘 같은 환경에서 돈다. 필요한 테스트는 스스로 넣는다. */
+delete testEnv.OPENAI_API_KEY;
+delete testEnv.WRITER_PROVIDER;
+delete testEnv.OPENAI_WRITER_MODEL;
+delete testEnv.OPENAI_WRITER_EFFORT;
 const r = spawnSync('npm', ['test'], { stdio: 'inherit', env: testEnv });
 
 if (r.error) {

@@ -132,6 +132,11 @@ const req = (extra) => ({ method: 'POST', headers: { 'x-api-key': 'k' }, body: J
     t(p + ' 는 건드리지 않았다 (Claude 그대로)', !/writerFetch/.test(R(p)));
   }
 
+  /* 배포 관문은 테스트에서 OpenAI 키를 뗀다 (2026-12-29: 키가 있는 빌드에서만 글쓰기 테스트가 OpenAI 길로 돌아 배포가 죽었다) */
+  const gate = R('scripts/vercel-build.js');
+  t('배포 관문이 테스트 환경에서 OPENAI_API_KEY 와 공급자 스위치를 뗀다',
+    /delete testEnv\.OPENAI_API_KEY;/.test(gate) && /delete testEnv\.WRITER_PROVIDER;/.test(gate));
+
   const pkg = R('package.json');
   t('npm test 에 이 테스트가 묶여 있다', pkg.includes('node tests/writer-openai.test.js'));
 
