@@ -17,7 +17,8 @@
  */
 
 const { claudeModel, toolCallParams, toolInput } = require('../_lib/claudeModel');
-const { writerFetch } = require('../_lib/writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
+/* 2026-12-29: 네이버 초안은 Claude 가 쓴다 (도메니코 "네이버는 클로드가 써도 돼").
+   다른 글쓰기는 ChatGPT 로 갔지만(api/_lib/writer.js) 여기는 그 길을 타지 않고 Claude 를 바로 부른다. */
 const { HTML_TAG_RE, dropKnownTags } = require('../_lib/stripHtml');
 const { reportAiFailure } = require('../_lib/aiCreditWatch');   // AI 장애 알림 (2026-07-30)
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -131,7 +132,7 @@ function salvageDraft(text) {
 /* 초안 1건을 모델에서 받아온다. 실패 시 throw (호출자가 문구를 붙인다). */
 async function requestDraft(prompt, maxTokens, label) {
   const model = claudeModel(process.env.ANTHROPIC_MODEL);
-  const apiRes = await writerFetch('https://api.anthropic.com/v1/messages', {
+  const apiRes = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

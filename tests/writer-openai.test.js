@@ -7,7 +7,7 @@
  *  · 키가 없거나 WRITER_PROVIDER=anthropic 이면 예전처럼 Claude 한 번만 부른다
  *  · OpenAI 가 실패하거나 빈 답이면 같은 요청을 Claude 로 다시 보낸다 (글이 안 나오는 일은 없다)
  *  · 사진 칸, 도구(구조화 출력) 칸을 OpenAI 모양으로 바꾼다
- *  · 글쓰기 호출부 13곳이 writerFetch 를 쓴다. 번역·심사·분류는 건드리지 않는다
+ *  · 글쓰기 호출부 12곳이 writerFetch 를 쓴다. 번역·심사·분류, 그리고 네이버 초안은 Claude 그대로다
  *
  * Run with `node tests/writer-openai.test.js` (wired into `npm test`).
  */
@@ -143,15 +143,16 @@ const req = (extra) => ({ method: 'POST', headers: { 'x-api-key': 'k' }, body: J
   /* 11. 호출부 */
   const WRITERS = ['api/_lib/editorialAi.js', 'api/_lib/instagramImport.js', 'api/_lib/socialHook.js', 'api/_lib/digestCopy.js',
     'api/_lib/socialRepurpose.js', 'api/_lib/threadsAutopost.js', 'api/_lib/faqBackfill.js', 'api/_lib/editorialFaqBackfill.js',
-    'api/_lib/creatorTheme.js', 'api/admin/naver-blog-draft.js', 'api/admin/article-title-backfill.js',
+    'api/_lib/creatorTheme.js', 'api/admin/article-title-backfill.js',
     'api/admin/article-body-backfill.js', 'api/cron/weekly-news.js'];
   for (const p of WRITERS) {
     const s = R(p);
     t(p + ' 는 writerFetch 로 글을 쓴다', /writerFetch(With\(fetchImpl\))?\((apiUrl|'https:\/\/api\.anthropic\.com\/v1\/messages')/.test(s)
       && !/await fetch\((apiUrl|'https:\/\/api\.anthropic\.com\/v1\/messages')/.test(s));
   }
-  /* 글쓰기가 아닌 일은 그대로 Claude: 번역, 투고 심사, 홍보성 판정 */
-  for (const p of ['api/_lib/seoTranslateBackfill.js', 'api/admin/submissions/[id]/triage.js', 'api/_lib/articlePromoAi.js']) {
+  /* 글쓰기가 아닌 일은 그대로 Claude: 번역, 투고 심사, 홍보성 판정.
+     네이버 블로그 초안도 Claude 다 (2026-12-29 도메니코 "네이버는 클로드가 써도 돼"). */
+  for (const p of ['api/_lib/seoTranslateBackfill.js', 'api/admin/submissions/[id]/triage.js', 'api/_lib/articlePromoAi.js', 'api/admin/naver-blog-draft.js']) {
     t(p + ' 는 건드리지 않았다 (Claude 그대로)', !/writerFetch/.test(R(p)));
   }
 
@@ -159,6 +160,27 @@ const req = (extra) => ({ method: 'POST', headers: { 'x-api-key': 'k' }, body: J
   const gate = R('scripts/vercel-build.js');
   t('배포 관문이 테스트 환경에서 OPENAI_API_KEY 와 공급자 스위치를 뗀다',
     /delete testEnv\.OPENAI_API_KEY;/.test(gate) && /delete testEnv\.WRITER_PROVIDER;/.test(gate));
+
+  /* 12. 보도자료 기사는 ChatGPT 가 쓴다 (2026-12-29 도메니코 "웹사이트 보도자료 기사는 챗지피티가 써줘").
+        예약 작업이 글쓰기만 /api/admin/gpt-write 로 넘긴다. 이 길은 Claude 로 돌리지 않는다. */
+  process.env.OPENAI_API_KEY = 'test-key'; W._resetForTest(); mute();
+  f = mkFetch(() => J({ model: 'gpt-6.2-sol', choices: [{ message: { content: '{"title":"A"}' }, finish_reason: 'stop' }], usage: { completion_tokens: 7 } }));
+  let out = await W.askChatGpt({ system: 'S', user: 'U', maxTokens: 8000 }, { fetchImpl: f });
+  t('askChatGpt 는 OpenAI 만 부르고 글자를 돌려준다', f.calls.length === 1 && f.calls[0].url === O_URL && out.text === '{"title":"A"}' && out.model === 'gpt-6.2-sol');
+  f = mkFetch(() => J({ error: { message: 'down' } }, 500));
+  let died = false; try { await W.askChatGpt({ user: 'U' }, { fetchImpl: f }); } catch (_) { died = true; }
+  t('askChatGpt 는 실패하면 던진다. Claude 를 부르지 않는다', died && f.calls.every((c) => c.url === O_URL));
+  delete process.env.OPENAI_API_KEY;
+  died = false; try { await W.askChatGpt({ user: 'U' }, { fetchImpl: f }); } catch (_) { died = true; }
+  t('키가 없으면 askChatGpt 는 던진다', died);
+  unmute();
+  const gw = R('api/admin/gpt-write.js');
+  t('gpt-write 는 서비스 키 Bearer 로만 열린다', /bearerOk\(req\.headers\.authorization \|\| '', secret\)/.test(gw) && /process\.env\.SUPABASE_SERVICE_KEY/.test(gw) && /status\(401\)/.test(gw));
+  t('gpt-write 는 Claude 로 돌리지 않는다 (실패는 502)', !/writerFetch|api\.anthropic\.com|ANTHROPIC_API_KEY/.test(gw) && /status\(502\)/.test(gw) && /writer: 'openai'/.test(gw));
+  const gs = R('scripts/gpt-write.js');
+  t('gpt-write 스크립트는 키를 찍지 않는다', !/console\.(log|error|warn)\([^)]*\bkey\b/.test(gs) && /SUPABASE_SERVICE_ROLE_KEY/.test(gs) && /process\.exit\(2\)/.test(gs));
+  const cm = R('CLAUDE.md');
+  t('저장소 CLAUDE.md 에 보도자료 글쓰기 규칙이 있다', cm.includes('## 보도자료 기사 글은 ChatGPT 가 쓴다') && cm.includes('node scripts/gpt-write.js --system') && cm.includes('ChatGPT 실패, Claude 가 씀'));
 
   const pkg = R('package.json');
   t('npm test 에 이 테스트가 묶여 있다', pkg.includes('node tests/writer-openai.test.js'));

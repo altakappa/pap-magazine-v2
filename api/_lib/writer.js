@@ -3,7 +3,8 @@
  *
  * 도메니코: "기사나, 서브미션 인스타캡션, 글을 쓰는 모든 부분에 대해서 api연결을 통해
  * chatgpt에서 이루어지게 해줘". 범위는 웹사이트가 스스로 쓰는 글만(화보 소개 글·인스타 캡션,
- * 인스타 게시물 → 기사, 소셜 문구, FAQ, 뉴스레터, 네이버 초안, 제목·본문 보강),
+ * 인스타 게시물 → 기사, 소셜 문구, FAQ, 뉴스레터, 제목·본문 보강. 네이버 초안은 같은 날 저녁
+ * "네이버는 클로드가 써도 돼" 로 다시 Claude 가 됐다),
  * 모델은 gpt-6.2-sol 로 골랐다. 번역·심사·분류·감시는 그대로 Claude 다.
  *
  * 방식: 글쓰기 호출부는 지금까지 Claude Messages API 모양으로 요청을 만들고 그 모양의
@@ -243,6 +244,22 @@ async function writerFetch(url, init, fetchImpl) {
   }
 }
 
+/**
+ * ChatGPT 에게만 묻는다. Claude 로 돌리지 않는다. 실패하면 던진다.
+ * 예약 작업이 "이 글은 ChatGPT 가 써야 한다" 고 할 때 쓴다 (api/admin/gpt-write.js).
+ * @param {{system?:string, user:string, maxTokens?:number}} p
+ * @param {{signal?:AbortSignal, fetchImpl?:Function}} [o]
+ * @returns {Promise<{text:string, model:string, stop:string, usage:object}>}
+ */
+async function askChatGpt(p, o) {
+  if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY 없음');
+  const f = (o && o.fetchImpl) || fetch;
+  const aBody = { max_tokens: Number(p.maxTokens) || 6000, system: p.system || '', messages: [{ role: 'user', content: String(p.user || '') }] };
+  const j = await _askOpenAi(f, toOpenAiBody(aBody), o && o.signal, '');
+  const text = j.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+  return { text, model: j.model, stop: j.stop_reason, usage: j.usage };
+}
+
 /** fetch 를 주입받는 호출부용 (creatorTheme). */
 function writerFetchWith(fetchImpl) {
   return (url, init) => writerFetch(url, init, fetchImpl);
@@ -251,6 +268,6 @@ function writerFetchWith(fetchImpl) {
 function _resetForTest() { _effortRejected = false; }
 
 module.exports = {
-  writerFetch, writerFetchWith, writerProvider, writerModel,
+  writerFetch, writerFetchWith, askChatGpt, writerProvider, writerModel,
   toOpenAiBody, toClaudeJson, DEFAULT_WRITER_MODEL, _resetForTest,
 };
