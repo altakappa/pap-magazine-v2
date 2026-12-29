@@ -151,8 +151,8 @@ module.exports = async function handler(req, res) {
       + '<p><a href="' + HOME_URL + '/business">Advertise with PAP Magazine</a></p>'
       /* 2026-10-15 — 봇에게도 읽을 거리를 준다: 공개 정적 PDF 링크 (frontend/media-kit/).
        * 2026-11-16 영문판도 공개(11/15 신규본). 언어와 무관하게 두 개를 다 건다. */
-      + '<p><a href="' + HOME_URL + PUBLIC_PDF.ko + '">PAP Magazine Media Kit 2026 (PDF, Korean)</a></p>'
-      + '<p><a href="' + HOME_URL + PUBLIC_PDF.en + '">PAP Magazine Media Kit 2026 (PDF, English)</a></p>'
+      + '<p><a href="' + HOME_URL + PUBLIC_PDF.ko + '">PAP Magazine Media Kit 2027 (PDF, Korean)</a></p>'
+      + '<p><a href="' + HOME_URL + PUBLIC_PDF.en + '">PAP Magazine Media Kit 2027 (PDF, English)</a></p>'
       + '</body></html>');
   }
   const ua = uaEarly;
