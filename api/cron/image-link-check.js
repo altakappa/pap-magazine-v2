@@ -17,10 +17,19 @@ const { supabaseAdmin } = require('../_lib/supabase');
 const { requireAdmin } = require('../_lib/auth');
 const { withCronGuard } = require('../_lib/cronGuard');
 const { sendTextToTelegramSafe } = require('../_lib/telegram');
+const { pacedCheck, countReasons } = require('../_lib/pacedCheck');
 
 const CONCURRENCY = 20;
 const FETCH_TIMEOUT_MS = 8000;
 const TIME_BUDGET_MS = 90000;
+/* 초당 40건 (2026-12-29). 동시 20 만으로는 속도가 안 묶인다: 저장소 답이 빨라지자 초당 100건을 넘겼고,
+   통과는 초당 약 55건에서 멈췄다. 그 아래로 잡는다. 2,536건이면 약 64초라 90초 예산에 들어간다.
+   애매한 실패(429·timeout·5xx·연결 오류)는 3초 쉬고 초당 15건으로 한 번 더 본다. 함수 상한 120초. */
+const RATE_PER_SEC = 40;
+const RETRY = { retryConcurrency: 5, retryRatePerSec: 15, retryPauseMs: 3000 };
+const RETRY_BUDGET_MS = 100000;
+/* 이 비율을 넘게 판정을 못 했으면 '그림이 깨졌다' 가 아니라 '점검이 안 됐다' 고 적는다. */
+const BLIND_RATIO = 0.1;
 /* 신원을 밝힌다. 익명 요청은 Wix 등에서 핫링크 차단(403)에 걸린다 —
    브라우저인 척하지는 않는다. 우리 이미지를 우리가 점검하는 것뿐이다. */
 const UA = 'PAPMagazineImageCheck/1.0 (+https://www.pap-magazine.com)';
@@ -104,21 +113,15 @@ module.exports = withCronGuard('image-link-check', async function handler(req, r
   }
 
   const urls = Array.from(usage.keys());
-  const broken = [];
-  let checked = 0;
-  let cursor = 0;
-  let timedOut = false;
-
-  async function worker() {
-    while (cursor < urls.length) {
-      if (Date.now() - started > TIME_BUDGET_MS) { timedOut = true; return; }
-      const url = urls[cursor++];
-      const reason = await probe(url);
-      checked++;
-      if (reason) broken.push({ url, reason, where: usage.get(url) });
-    }
-  }
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  const { failures, checked, unchecked, recovered } = await pacedCheck(urls, probe, Object.assign({
+    isDefinite: isDefiniteFailure,
+    concurrency: CONCURRENCY,
+    ratePerSec: RATE_PER_SEC,
+    deadline: started + TIME_BUDGET_MS,
+    retryDeadline: started + RETRY_BUDGET_MS,
+  }, RETRY));
+  const timedOut = unchecked > 0;
+  const broken = Array.from(failures, ([url, reason]) => ({ url, reason, where: usage.get(url) }));
 
   /* ★ 확정 실패만 기록한다 (2026-08-09).
    * 이 표에 오른 URL 은 이관 크론이 **영구히 건너뛴다.** 그런데 여태 timeout 까지
@@ -136,6 +139,7 @@ module.exports = withCronGuard('image-link-check', async function handler(req, r
    * 둘 다 틀렸다 — timeout 은 깨진 게 아니었고, 403 의 해법은 재등록이 아니라
    * 이관이다. 원인별로 나누고 각각 맞는 행동을 적는다. */
   const suspect = broken.filter(b => !isDefiniteFailure(b.reason));
+  const blind = urls.length > 0 && (suspect.length + unchecked) / urls.length > BLIND_RATIO;
   const byHost = new Map();
   for (const b of broken) {
     const h = hostOf(b.url);
@@ -147,19 +151,27 @@ module.exports = withCronGuard('image-link-check', async function handler(req, r
     .map(([h, v]) => '· ' + h + ' — ' + v.n + '건 (' + Array.from(v.reasons).join(', ') + ')');
 
   const summary = broken.length === 0
-    ? '🖼 주간 이미지 점검 — 대표 이미지 ' + checked + '건 전부 정상' + (timedOut ? ' (예산 내 부분 점검)' : '')
+    ? '🖼 주간 이미지 점검 — 대표 이미지 ' + checked + '건 전부 정상' + (timedOut ? ' (부분 점검: 시간이 모자라 ' + unchecked + '건은 못 봤다)' : '')
     : (definite.length > 0 ? '🚨' : '⚠️') + ' 주간 이미지 점검 — 확정 ' + definite.length +
       '건 · 판정보류 ' + suspect.length + '건 / ' + checked + '건 점검' + (timedOut ? ' (부분)' : '') + '\n' +
       hostLines.join('\n') + '\n' +
+      (blind ? '\n⚠️ ' + (suspect.length + unchecked) + '건을 판정하지 못했다. 그림이 깨졌다는 뜻이 아니라 점검이 제대로 안 된 것이다.\n' : '') +
       (definite.length > 0
         ? '\n확정 ' + definite.length + '건 (파일이 실제로 없음 — 관리자에서 재등록):\n' +
           definite.slice(0, 8).map(b => '· ' + b.where.join(', ') + ' — ' + b.reason).join('\n') +
           (definite.length > 8 ? '\n…외 ' + (definite.length - 8) + '건' : '') + '\n'
         : '') +
-      '\n※ timeout·403 은 깨짐 확정이 아니다. 403 은 외부 호스트의 핫링크 차단이고,' +
+      '\n※ timeout·403·429 는 깨짐 확정이 아니다. 429 는 너무 빨리 두드려 거절된 것이고, 403 은 외부 호스트의 핫링크 차단이고,' +
       ' 해법은 재등록이 아니라 Supabase 이관(migrate-external-images)이다.';
   await sendTextToTelegramSafe(summary).catch(() => {});
 
+  /* 사유까지 남긴다 (2026-12-29). 전에는 'checked 2536 · broken 1317' 뿐이라 진짜 분실인지 헛경보인지 못 갈랐다. */
+  const cronNote = (blind ? '⚠️ 점검 불완전 · ' : '') + '대표 이미지 ' + checked + '/' + urls.length + '건 점검 · 확정 깨짐 ' + definite.length +
+    ' · 판정보류 ' + suspect.length + (broken.length ? ' [' + countReasons(broken.map(b => b.reason)) + ']' : '') +
+    ' · 재확인으로 정상 ' + recovered + (unchecked ? ' · 못 본 것 ' + unchecked : '');
+  res.locals = res.locals || {};
+  res.locals.cronNote = cronNote;
+
   console.log('[image-link-check]', { checked, broken: broken.length, timedOut, ms: Date.now() - started });
-  return res.status(200).json({ ok: true, checked, broken: broken.length, timedOut });
+  return res.status(200).json({ ok: true, checked, broken: broken.length, definite: definite.length, suspect: suspect.length, recovered, unchecked, timedOut });
 });
