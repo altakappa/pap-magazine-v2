@@ -25,6 +25,7 @@
 'use strict';
 
 const { claudeModel, claudeBlockTypes } = require('./claudeModel');
+const { writerFetch } = require('./writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const papVoice = require('./papVoice');
 
@@ -204,7 +205,7 @@ function _shape(j, raw) {
 async function _ask(system, payload, limit, platform, trace) {
   if (!process.env.ANTHROPIC_API_KEY) { _note(trace, '키없음'); return null; }
   try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
+    const r = await writerFetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

@@ -27,6 +27,7 @@
  */
 
 const { claudeModel, claudeText } = require('./claudeModel');
+const { writerFetch } = require('./writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const papVoice = require('./papVoice');
 
@@ -157,7 +158,7 @@ async function generateThreadsText(art, url) {
       '기사 본문:',
       htmlToText(art.content, 1500),
     ].join('\n');
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
+    const r = await writerFetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',

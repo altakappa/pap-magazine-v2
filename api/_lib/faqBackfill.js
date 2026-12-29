@@ -24,6 +24,7 @@
 'use strict';
 
 const { claudeModel } = require('./claudeModel');
+const { writerFetch } = require('./writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
 const { HTML_TAG_RE, dropKnownTags } = require('./stripHtml');
 const { supabaseAdmin } = require('./supabase');
 const { buildGalleryFaq } = require('./galleryFaq');
@@ -261,7 +262,7 @@ async function runFaqBackfillBatch({ batch = 10, timeoutMs = 90000 } = {}) {
     body: toPlain(a.content),
   }));
 
-  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+  const resp = await writerFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

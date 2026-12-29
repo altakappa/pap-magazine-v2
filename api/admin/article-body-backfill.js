@@ -24,6 +24,7 @@
  */
 
 const { claudeModel, toolCallParams, toolInput } = require('../_lib/claudeModel');
+const { writerFetch } = require('../_lib/writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
 const { HTML_TAG_RE, dropKnownTags } = require('../_lib/stripHtml');
 const { reportAiFailure } = require('../_lib/aiCreditWatch');
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -150,7 +151,7 @@ async function generateBody(art) {
     '발행되는 비용보다 훨씬 싸다. true 면 image_text 에 읽은 글자를 본 그대로 적는다.',
   ].join('\n');
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const res = await writerFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',

@@ -82,7 +82,7 @@ t('총길이는 X 가 담는 선(limit+45 = 한글 125자) 으로 막는다',
   /text\.length > limit \+ 45\) return null/.test(HOOK));
 
 console.log('\n[5] 규칙을 두 벌로 만들지 않았다  ← ⑥');
-t('모델 호출이 한 곳이다 (_ask)', (HOOK.match(/await fetch\('https:\/\/api\.anthropic\.com/g) || []).length === 1,
+t('모델 호출이 한 곳이다 (_ask)', (HOOK.match(/await (?:writerFetch|fetch)\('https:\/\/api\.anthropic\.com/g) || []).length === 1,   // 2026-12-29 글쓰기는 writerFetch(ChatGPT) 를 거친다
   '생성기마다 fetch 를 두면 파싱·호칭 정규화가 갈린다');
 t('두 생성기가 같은 호출을 쓴다',
   /_ask\(SYSTEM,/.test(HOOK) && /_ask\(VOICE_SYSTEM,/.test(HOOK));

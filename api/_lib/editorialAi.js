@@ -27,6 +27,7 @@
  */
 
 const { claudeModel, claudeText } = require('./claudeModel');
+const { writerFetch } = require('./writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
 const papVoice = require('./papVoice');
 
 /* Anthropic 장애(크레딧 소진·키 오류)를 원인 단계에서 텔레그램으로 알린다.
@@ -251,7 +252,7 @@ async function generateEditorialDescriptions({ title, artistStatement, imageUrls
   async function _askClaudeJson({ system, userContent, maxTokens, label }) {
     let lastHead = '';
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const resp = await fetch(apiUrl, {
+      const resp = await writerFetch(apiUrl, {
         method: 'POST',
         headers: commonHeaders,
         body: JSON.stringify({

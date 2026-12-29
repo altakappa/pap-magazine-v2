@@ -52,6 +52,7 @@
  */
 
 const { claudeModel } = require('./claudeModel');
+const { writerFetch } = require('./writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
 const papVoice = require('./papVoice');
 const socialHook = require('./socialHook');
 const { weightedLen } = require('./xPost');
@@ -231,7 +232,7 @@ async function generateNotes(items, bucket, platform) {
   ].join('\n');
 
   try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
+    const r = await writerFetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

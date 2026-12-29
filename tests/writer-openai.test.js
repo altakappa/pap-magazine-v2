@@ -1,0 +1,141 @@
+'use strict';
+/**
+ * 글쓰기는 ChatGPT(OpenAI API)로 (2026-12-29, 도메니코 "글을 쓰는 모든 부분 ... chatgpt에서").
+ *
+ * 지키는 것
+ *  · OPENAI_API_KEY 가 있으면 글쓰기 요청이 OpenAI 로 가고, 답은 호출부가 읽던 Claude 모양으로 돌아온다
+ *  · 키가 없거나 WRITER_PROVIDER=anthropic 이면 예전처럼 Claude 한 번만 부른다
+ *  · OpenAI 가 실패하거나 빈 답이면 같은 요청을 Claude 로 다시 보낸다 (글이 안 나오는 일은 없다)
+ *  · 사진 칸, 도구(구조화 출력) 칸을 OpenAI 모양으로 바꾼다
+ *  · 글쓰기 호출부 13곳이 writerFetch 를 쓴다. 번역·심사·분류는 건드리지 않는다
+ *
+ * Run with `node tests/writer-openai.test.js` (wired into `npm test`).
+ */
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const R = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+let pass = 0, fail = 0;
+function t(n, ok, x) { if (ok) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x ? '  — ' + x : '')); } }
+
+const W = require('../api/_lib/writer');
+const { claudeText, toolInput } = require('../api/_lib/claudeModel');
+const A_URL = 'https://api.anthropic.com/v1/messages';
+const O_URL = 'https://api.openai.com/v1/chat/completions';
+const saved = { k: process.env.OPENAI_API_KEY, p: process.env.WRITER_PROVIDER, m: process.env.OPENAI_WRITER_MODEL, e: process.env.OPENAI_WRITER_EFFORT };
+const quiet = { log: console.log, warn: console.warn };
+function mute() { console.warn = () => {}; }
+function unmute() { console.warn = quiet.warn; }
+
+function mkFetch(handler) {
+  const calls = [];
+  const f = async (url, init) => { calls.push({ url, init, body: init && init.body ? JSON.parse(init.body) : null }); return handler(url, init, calls.length); };
+  f.calls = calls;
+  return f;
+}
+const J = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
+const claudeAnswer = { content: [{ type: 'text', text: 'CLAUDE' }], stop_reason: 'end_turn' };
+const req = (extra) => ({ method: 'POST', headers: { 'x-api-key': 'k' }, body: JSON.stringify(Object.assign({ model: 'claude-sonnet-5-5', max_tokens: 700, system: 'SYS', messages: [{ role: 'user', content: 'hello' }] }, extra || {})) });
+
+(async () => {
+  console.log('\n=== 글쓰기는 ChatGPT 로 ===');
+  delete process.env.WRITER_PROVIDER; delete process.env.OPENAI_WRITER_MODEL; delete process.env.OPENAI_WRITER_EFFORT;
+
+  /* 1. 키 없음 → Claude 그대로 */
+  delete process.env.OPENAI_API_KEY; W._resetForTest();
+  let f = mkFetch(() => J(claudeAnswer));
+  let r = await W.writerFetch(A_URL, req(), f);
+  t('키가 없으면 Claude 한 번만 부른다', f.calls.length === 1 && f.calls[0].url === A_URL && claudeText(await r.json()) === 'CLAUDE');
+  t('공급자 판정: 키 없음 = anthropic', W.writerProvider() === 'anthropic');
+
+  /* 2. 키 있음 → OpenAI */
+  process.env.OPENAI_API_KEY = 'test-key'; W._resetForTest();
+  console.log = () => {};
+  f = mkFetch(() => J({ id: 'x', model: 'gpt-6.2-sol', choices: [{ message: { role: 'assistant', content: 'GPT SAYS' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }));
+  r = await W.writerFetch(A_URL, req(), f);
+  console.log = quiet.log;
+  let j = await r.json();
+  const b = f.calls[0].body;
+  t('키가 있으면 OpenAI 로 한 번만 간다', f.calls.length === 1 && f.calls[0].url === O_URL);
+  t('모델은 gpt-6.2-sol', b.model === 'gpt-6.2-sol' && W.DEFAULT_WRITER_MODEL === 'gpt-6.2-sol');
+  t('system 은 developer 메시지로 간다', b.messages[0].role === 'developer' && b.messages[0].content === 'SYS' && b.messages[1].role === 'user');
+  t('출력 상한은 max_completion_tokens 이고 호출부 값보다 넉넉하다', b.max_completion_tokens >= 700 * 2 && b.max_tokens === undefined);
+  t('temperature 는 보내지 않는다', !('temperature' in b));
+  t('Authorization 헤더로 OpenAI 키를 보낸다 (Claude 키는 안 보낸다)', f.calls[0].init.headers.Authorization === 'Bearer test-key' && !f.calls[0].init.headers['x-api-key']);
+  t('답은 Claude 모양으로 돌아온다 (claudeText 가 읽는다)', r.ok && claudeText(j) === 'GPT SAYS' && j.stop_reason === 'end_turn' && j.writer === 'openai');
+
+  /* 3. 잘림 */
+  j = W.toClaudeJson({ choices: [{ message: { content: 'cut' }, finish_reason: 'length' }] });
+  t('finish_reason=length 는 stop_reason=max_tokens 로 바뀐다', j.stop_reason === 'max_tokens');
+
+  /* 4. 사진 */
+  const ob = W.toOpenAiBody({ max_tokens: 100, messages: [{ role: 'user', content: [
+    { type: 'text', text: 'look' },
+    { type: 'image', source: { type: 'base64', media_type: 'image/webp', data: 'QUJD' } },
+    { type: 'image', source: { type: 'url', url: 'https://example.com/a.jpg' } }] }] });
+  const c = ob.messages[0].content;
+  t('사진 칸을 image_url 로 바꾼다 (base64 는 data URL)', c[0].type === 'text' && c[1].image_url.url === 'data:image/webp;base64,QUJD' && c[2].image_url.url === 'https://example.com/a.jpg');
+
+  /* 5. 도구 */
+  const tb = W.toOpenAiBody({ max_tokens: 100, messages: [{ role: 'user', content: 'x' }], tools: [{ name: 'save_draft', description: 'd', input_schema: { type: 'object', properties: { title: { type: 'string' } } } }], tool_choice: { type: 'auto' } });
+  t('도구를 function 으로 바꾼다', tb.tools[0].type === 'function' && tb.tools[0].function.name === 'save_draft' && tb.tools[0].function.parameters.properties.title.type === 'string' && tb.tool_choice === 'auto');
+  j = W.toClaudeJson({ choices: [{ message: { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'save_draft', arguments: '{"title":"T"}' } }] }, finish_reason: 'tool_calls' }] });
+  t('도구 호출 답을 toolInput 이 읽는다', (toolInput(j, 'save_draft') || {}).title === 'T' && j.stop_reason === 'tool_use');
+
+  /* 6. 바꿀 수 없는 요청 → 던진다 (writerFetch 가 Claude 로 돌린다) */
+  let threw = false; try { W.toOpenAiBody({ max_tokens: 10, messages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: '{' }] }); } catch (_) { threw = true; }
+  t('prefill 요청은 바꾸지 않는다', threw);
+
+  /* 7. OpenAI 실패 → Claude 가 대신 */
+  mute(); W._resetForTest();
+  f = mkFetch((url) => url === O_URL ? J({ error: { message: 'boom' } }, 500) : J(claudeAnswer));
+  r = await W.writerFetch(A_URL, req(), f);
+  t('OpenAI 가 500 이면 같은 요청을 Claude 로 다시 보낸다', f.calls.length === 2 && f.calls[1].url === A_URL && f.calls[1].body.system === 'SYS' && claudeText(await r.json()) === 'CLAUDE');
+  f = mkFetch((url) => url === O_URL ? J({ choices: [{ message: { content: '' }, finish_reason: 'length' }] }) : J(claudeAnswer));
+  r = await W.writerFetch(A_URL, req(), f);
+  t('OpenAI 가 빈 답이면 Claude 가 대신 쓴다', f.calls.length === 2 && claudeText(await r.json()) === 'CLAUDE');
+
+  /* 8. 생각 세기 거절 → 빼고 다시 */
+  W._resetForTest();
+  f = mkFetch((url, init, n) => n === 1 ? J({ error: { message: 'unsupported reasoning_effort' } }, 400) : J({ choices: [{ message: { content: 'OK2' }, finish_reason: 'stop' }] }));
+  console.log = () => {};
+  r = await W.writerFetch(A_URL, req(), f);
+  const r2 = await W.writerFetch(A_URL, req(), f);
+  console.log = quiet.log; unmute();
+  t('reasoning_effort 를 거절하면 빼고 다시 보낸다', f.calls.length === 3 && f.calls[0].body.reasoning_effort === 'low' && !('reasoning_effort' in f.calls[1].body) && claudeText(await r.json()) === 'OK2');
+  t('그 뒤로는 처음부터 빼고 보낸다', !('reasoning_effort' in f.calls[2].body) && r2.ok);
+
+  /* 9. 되돌리기 스위치 */
+  process.env.WRITER_PROVIDER = 'anthropic'; W._resetForTest();
+  f = mkFetch(() => J(claudeAnswer));
+  await W.writerFetch(A_URL, req(), f);
+  t('WRITER_PROVIDER=anthropic 이면 키가 있어도 Claude 로 간다', f.calls.length === 1 && f.calls[0].url === A_URL);
+  delete process.env.WRITER_PROVIDER;
+
+  /* 10. 다른 주소는 건드리지 않는다 */
+  f = mkFetch(() => J({ ok: 1 }));
+  await W.writerFetch('https://example.com/x', { method: 'GET' }, f);
+  t('Claude 주소가 아니면 그대로 fetch 한다', f.calls.length === 1 && f.calls[0].url === 'https://example.com/x');
+
+  /* 11. 호출부 */
+  const WRITERS = ['api/_lib/editorialAi.js', 'api/_lib/instagramImport.js', 'api/_lib/socialHook.js', 'api/_lib/digestCopy.js',
+    'api/_lib/socialRepurpose.js', 'api/_lib/threadsAutopost.js', 'api/_lib/faqBackfill.js', 'api/_lib/editorialFaqBackfill.js',
+    'api/_lib/creatorTheme.js', 'api/admin/naver-blog-draft.js', 'api/admin/article-title-backfill.js',
+    'api/admin/article-body-backfill.js', 'api/cron/weekly-news.js'];
+  for (const p of WRITERS) {
+    const s = R(p);
+    t(p + ' 는 writerFetch 로 글을 쓴다', /writerFetch(With\(fetchImpl\))?\((apiUrl|'https:\/\/api\.anthropic\.com\/v1\/messages')/.test(s)
+      && !/await fetch\((apiUrl|'https:\/\/api\.anthropic\.com\/v1\/messages')/.test(s));
+  }
+  /* 글쓰기가 아닌 일은 그대로 Claude: 번역, 투고 심사, 홍보성 판정 */
+  for (const p of ['api/_lib/seoTranslateBackfill.js', 'api/admin/submissions/[id]/triage.js', 'api/_lib/articlePromoAi.js']) {
+    t(p + ' 는 건드리지 않았다 (Claude 그대로)', !/writerFetch/.test(R(p)));
+  }
+
+  const pkg = R('package.json');
+  t('npm test 에 이 테스트가 묶여 있다', pkg.includes('node tests/writer-openai.test.js'));
+
+  for (const [k, v] of [['OPENAI_API_KEY', saved.k], ['WRITER_PROVIDER', saved.p], ['OPENAI_WRITER_MODEL', saved.m], ['OPENAI_WRITER_EFFORT', saved.e]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  if (fail) process.exit(1);
+})().catch((e) => { console.log = quiet.log; console.warn = quiet.warn; console.error(e); process.exit(1); });

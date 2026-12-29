@@ -23,6 +23,7 @@
 'use strict';
 
 const { claudeModel } = require('./claudeModel');
+const { writerFetchWith } = require('./writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
 const { stripHtmlTight } = require('./stripHtml');   // 태그 제거는 공용 규칙 한 벌 (tests/strip-html.test.js)
 
 const BASE_KEYWORDS = ['DREAMY', 'SURREALISM', 'STORYTELLING', 'CREATIVITY'];
@@ -170,7 +171,7 @@ async function generateThemeCandidates(targetKey, context, opts) {
   }
   const { system, user } = buildPrompt(targetKey, context, trends);
   try {
-    const resp = await fetchImpl('https://api.anthropic.com/v1/messages', {
+    const resp = await writerFetchWith(fetchImpl)('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: claudeModel(process.env.ANTHROPIC_MODEL), max_tokens: 3500, system, messages: [{ role: 'user', content: user }] }),

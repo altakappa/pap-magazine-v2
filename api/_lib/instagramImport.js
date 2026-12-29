@@ -15,6 +15,7 @@
  */
 
 const { claudeModel, claudeText } = require('./claudeModel');
+const { writerFetch } = require('./writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
 const papVoice = require('./papVoice');
 const { parseJsonObject } = require('./jsonRepair');
 
@@ -673,7 +674,7 @@ async function generateArticleFromPost(post, opts){
   /* 2026-10-20 — 상한 없음 → 60초. 기사 생성은 vision + 6000토큰이라 길면 40초대를
      넘긴다. 여기서 끊기면 그 게시물은 아직 INSERT 전이라 다음 실행이 다시 잡는다.
      sync-instagram 함수 상한(120초)의 절반을 넘기지 않게 하는 안전핀. */
-  const apiRes = await fetch('https://api.anthropic.com/v1/messages', {
+  const apiRes = await writerFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     signal: AbortSignal.timeout(Number(process.env.IG_AI_TIMEOUT_MS || 60000)),
     headers: {

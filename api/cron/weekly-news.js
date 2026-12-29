@@ -22,6 +22,7 @@
  */
 
 const { claudeModel, claudeText, claudeBlockTypes } = require('../_lib/claudeModel');
+const { writerFetch } = require('../_lib/writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
 const { bearerOk } = require('../_lib/secretCompare');
 const papVoice = require('../_lib/papVoice');
 const { withCronGuard } = require('../_lib/cronGuard');   // 실행기록·실패알림 (2026-08-07)
@@ -89,7 +90,7 @@ const MAX_OUT = 12000;
 
 async function claude(system, userContent, maxTokens, timeoutMs) {
   const model = claudeModel(process.env.ANTHROPIC_MODEL);
-  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+  const resp = await writerFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({

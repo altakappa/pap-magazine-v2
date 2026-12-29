@@ -36,6 +36,7 @@
 'use strict';
 
 const { claudeModel, toolCallParams, toolInput } = require('../_lib/claudeModel');
+const { writerFetch } = require('../_lib/writer');   // 2026-12-29 글쓰기는 ChatGPT 로 (api/_lib/writer.js)
 const { supabaseAdmin } = require('../_lib/supabase');
 const { requireAdmin } = require('../_lib/auth');
 const { reportAiFailure } = require('../_lib/aiCreditWatch');
@@ -103,7 +104,7 @@ function buildPrompt(art, queries, qImps) {
 async function generateTitle(art, queries, qImps) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error('ANTHROPIC_API_KEY 없음');
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+  const r = await writerFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
