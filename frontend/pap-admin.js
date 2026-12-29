@@ -16591,16 +16591,14 @@ function openArticleSub(id) {
         + '수락하면 묶인 €600 을 먼저 청구하고, 청구가 되면 웹사이트에 게시합니다(한국어·영어 원문은 바로 게시, 다른 언어는 초안). '
         + '보완 요청·거절이면 묶인 돈이 풀립니다. <strong>3일 안에</strong> 심사하세요. PayPal 은 묶인 돈을 3일만 확실히 지켜 주고, 그 전(70시간)에 자동으로 풀립니다.</p></div>'
       : '')
-    /* 홍보성 판정 (예전 접수분) — 여기서 €790 안내 메일이 나간다 */
+    /* 2026-12-29 도메니코 "우리 비용을 전부 유료 600유로로 바꿨어": 홍보성 €790 판정 칸을 없앴다.
+       12/23 부터 아티클 기고는 전부 €600 고정인데, 예전 접수분 화면에는 홍보성 판정 버튼(누르면 €790 안내 메일 발송)이 남아 있었다.
+       예전 접수분은 안내만 보여 준다. 판정 버튼은 없다. */
     + (_std ? '' : '<div style="margin-top:22px;padding:14px;border:1px solid var(--line,#e5e5e5);border-radius:6px">'
-    +   '<div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:4px">게재료 판정</div>'
-    +   '<p style="font-size:12px;color:var(--text3);line-height:1.8;margin:0 0 10px">'
-    +     '홍보성으로 바꾸면 제출자에게 €790 안내 메일이 나가고 결제 대기 상태가 됩니다. '
-    +     '가르는 기준은 브랜드 수가 아니라 글의 목적입니다.</p>'
-    +   '<button class="btn btn-sm" data-artfee="free" data-artid="' + escAttr(s.id) + '"'
-    +     (s.fee_type === 'free' ? ' disabled' : '') + '>무료로</button> '
-    +   '<button class="btn btn-sm btn-red" data-artfee="branded" data-artid="' + escAttr(s.id) + '"'
-    +     (s.fee_type === 'branded' ? ' disabled' : '') + '>홍보성 €790 으로 + 안내 메일</button>'
+    +   '<div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:4px">게재료</div>'
+    +   '<p style="font-size:12px;color:var(--text3);line-height:1.8;margin:0">'
+    +     '€600 고정으로 바뀌기 전에 들어온 접수분입니다. 홍보성 €790 판정은 없어졌습니다. '
+    +     '지금 들어오는 아티클 기고는 모두 €600 입니다.</p>'
     + '</div>')
 
     /* 승인·보완 요청·거절 (2026-12-08 보완 요청·사유 항목 추가) */
@@ -16680,10 +16678,9 @@ async function _artReview(id, body, okMsg) {
 }
 
 async function artSetFee(id, feeType) {
-  if (feeType === 'branded'
-    && !confirm('홍보성 글로 판정하고 제출자에게 €790 안내 메일을 보냅니다. 계속할까요?')) return;
-  await _artReview(id, { action: 'set_fee', feeType: feeType },
-    feeType === 'branded' ? '€790 안내 메일을 보냈습니다.' : '무료로 되돌렸습니다.');
+  /* 2026-12-29: 홍보성 €790 판정은 없어졌다. 아티클 기고는 모두 €600 고정이다. 서버도 이 판정을 받지 않는다. */
+  if (feeType === 'branded') { alert('홍보성 €790 판정은 없어졌습니다. 아티클 기고는 모두 €600 입니다.'); return; }
+  await _artReview(id, { action: 'set_fee', feeType: feeType }, '무료로 되돌렸습니다.');
 }
 async function artApprove(id) {
   var sub = _artSubById(id);

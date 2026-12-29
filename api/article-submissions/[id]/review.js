@@ -102,6 +102,12 @@ module.exports = async function handler(req, res) {
       if (FEE_TYPES.indexOf(feeType) === -1) {
         return res.status(400).json({ message: 'feeType must be free or branded', code: 'fee_type_invalid' });
       }
+      /* 2026-12-29 도메니코 "우리 비용을 전부 유료 600유로로 바꿨어": 홍보성 €790 판정을 더 받지 않는다.
+         12/23 부터 아티클 기고는 전부 €600 고정이다. 이 판정이 살아 있으면 관리자 화면의 옛 버튼 하나로
+         기고자에게 €790 안내 메일이 나간다. 'free' 로 되돌리는 것만 남긴다(예전 접수분 정리용). */
+      if (feeType === 'branded') {
+        return res.status(410).json({ message: 'The EUR 790 promotional verdict was retired. Article submissions are a flat EUR 600.', code: 'branded_fee_retired' });
+      }
       if (feeType === sub.fee_type) {
         return res.status(200).json({ ok: true, unchanged: true, fee_type: sub.fee_type, payment_status: sub.payment_status });
       }
