@@ -26,6 +26,8 @@
  *  · temperature 는 보내지 않는다(이 계열은 기본값만 받는 경우가 있다. 호출부도 쓰지 않는다).
  *  · reasoning_effort 는 low 로 보낸다. 소셜 문구 호출부의 제한 시간이 25초라 빨라야 한다.
  *    모델이 이 값을 거절(400)하면 그 뒤로는 빼고 보낸다.
+ *  · function tools 는 보내지 않는다. 이 모델은 Chat Completions 에서 도구와 생각을 같이 못 쓴다
+ *    (2026-12-29 실측 400). 도구 요청은 JSON 으로 답하게 바꾼다. 아래 _toolRule 참고.
  */
 'use strict';
 
@@ -80,11 +82,43 @@ function _content(content) {
   return out;
 }
 
+/**
+ * 도구(구조화 출력) 요청은 도구 없이 "JSON 으로 답하라" 로 바꾼다 (2026-12-29 실측).
+ *
+ * 사건: 배포 첫날 17:00 네이버 초안 크론이 HTTP 400 을 받았다.
+ *   "On this model, function tools conflict with the requested 'reasoning_effort' in Chat Completions."
+ * reasoning_effort 를 빼고 다시 보내도 같은 답("...conflict with the default 'reasoning_effort'").
+ * 즉 gpt-6.2-sol 은 Chat Completions 에서 function tools 를 못 쓴다. 같은 시각 도구 없는 요청
+ * (인스타 → 기사)은 15초에 정상으로 나왔다. 그래서 도구를 보내지 않고, 도구의 입력 스키마를
+ * 지시문에 적어 JSON 한 덩어리로 받는다. 답은 다시 도구 칸(tool_use)으로 싸서 돌려주므로
+ * 호출부(toolInput)는 그대로다.
+ */
+function _pickTool(a) {
+  if (!Array.isArray(a.tools) || !a.tools.length) return null;
+  const tc = a.tool_choice || {};
+  if (tc.type === 'tool' && tc.name) {
+    const t = a.tools.find((x) => x && x.name === tc.name);
+    if (!t) throw new Error('tool_choice 가 가리키는 도구가 없음');
+    return t;
+  }
+  if (a.tools.length > 1) throw new Error('도구가 둘 이상이면 바꿀 수 없음');
+  return a.tools[0];
+}
+
+function _toolRule(tool) {
+  return 'OUTPUT FORMAT (this overrides any earlier instruction about calling a tool): there is no tool-calling channel here. '
+    + 'Instead of calling `' + tool.name + '`, reply with exactly ONE JSON object holding the arguments you would pass to `' + tool.name + '`. '
+    + 'No prose before or after, no markdown code fences. Fill every required field. The JSON object must follow this JSON Schema:\n'
+    + JSON.stringify(tool.input_schema || { type: 'object' });
+}
+
 /** Claude Messages 요청 본문 → OpenAI Chat Completions 요청 본문. 못 바꾸면 던진다. */
 function toOpenAiBody(a) {
   if (!a || !Array.isArray(a.messages) || !a.messages.length) throw new Error('messages 없음');
+  const tool = _pickTool(a);
   const messages = [];
-  const sys = _systemText(a.system);
+  let sys = _systemText(a.system);
+  if (tool) sys = (sys ? sys + '\n\n' : '') + _toolRule(tool);
   if (sys) messages.push({ role: 'developer', content: sys });
   for (const m of a.messages) {
     if (!m || (m.role !== 'user' && m.role !== 'assistant')) throw new Error('모르는 role');
@@ -99,25 +133,25 @@ function toOpenAiBody(a) {
   };
   const eff = _effort();
   if (eff) body.reasoning_effort = eff;
-  if (Array.isArray(a.tools) && a.tools.length) {
-    body.tools = a.tools.map((t) => ({
-      type: 'function',
-      function: {
-        name: t.name,
-        description: t.description || '',
-        parameters: t.input_schema || { type: 'object', properties: {} },
-      },
-    }));
-    const tc = a.tool_choice || {};
-    if (tc.type === 'tool' && tc.name) body.tool_choice = { type: 'function', function: { name: tc.name } };
-    else if (tc.type === 'any') body.tool_choice = 'required';
-    else body.tool_choice = 'auto';
-  }
+  if (tool) body.response_format = { type: 'json_object' };
   return body;
 }
 
-/** OpenAI 답 → Claude Messages 답 모양. 글자도 도구 호출도 없으면 던진다. */
-function toClaudeJson(o) {
+function _jsonFromText(text) {
+  let t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try { const v = JSON.parse(t); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch (_) { /* 아래에서 건진다 */ }
+  try {
+    const v = require('./jsonRepair').parseJsonObject(t, 'writer').value;
+    return (v && typeof v === 'object' && !Array.isArray(v)) ? v : null;
+  } catch (_) { return null; }
+}
+
+/**
+ * OpenAI 답 → Claude Messages 답 모양. 글자도 도구 호출도 없으면 던진다.
+ * @param {object} o OpenAI 답
+ * @param {string} [toolName] 도구 요청이었으면 그 이름. 글자 속 JSON 을 도구 칸으로 싼다.
+ */
+function toClaudeJson(o, toolName) {
   const ch = o && Array.isArray(o.choices) ? o.choices[0] : null;
   const msg = ch && ch.message;
   if (!msg) throw new Error('choices 없음');
@@ -125,14 +159,19 @@ function toClaudeJson(o) {
   let text = '';
   if (typeof msg.content === 'string') text = msg.content;
   else if (Array.isArray(msg.content)) text = msg.content.map((p) => (p && typeof p.text === 'string') ? p.text : '').join('');
-  if (text) content.push({ type: 'text', text });
   for (const tc of (Array.isArray(msg.tool_calls) ? msg.tool_calls : [])) {
     const fn = tc && tc.function;
     if (!fn) continue;
     let input = null;
     try { input = JSON.parse(fn.arguments || '{}'); } catch (_) { input = null; }
     if (input && typeof input === 'object') content.push({ type: 'tool_use', id: tc.id || 'call_0', name: fn.name, input });
-    else if (fn.arguments) content.push({ type: 'text', text: String(fn.arguments) });   // toolInput 이 글자 속 JSON 을 건진다
+  }
+  if (toolName && !content.length) {
+    const input = _jsonFromText(text);
+    if (!input) throw new Error('도구 답을 JSON 으로 못 읽음 (finish_reason=' + ((ch && ch.finish_reason) || '?') + ', 글자 ' + text.length + ')');
+    content.push({ type: 'tool_use', id: 'json_0', name: toolName, input });
+  } else if (text) {
+    content.unshift({ type: 'text', text });
   }
   if (!content.length) throw new Error('빈 답 (finish_reason=' + ((ch && ch.finish_reason) || '?') + ')');
   const u = o.usage || {};
@@ -150,28 +189,34 @@ function toClaudeJson(o) {
   };
 }
 
-async function _askOpenAi(f, oBody, signal) {
+/* 400 이면 덧붙인 선택 값을 하나씩 빼고 다시 보낸다: ① 그대로 ② response_format 빼고 ③ reasoning_effort 도 빼고.
+   생각 세기를 뺐더니 통과한 때만 "이 모델은 생각 세기를 안 받는다" 로 기억한다.
+   (첫 판은 400 이면 무조건 그렇게 기억해서, 도구 때문에 난 400 에도 생각 세기를 꺼 버렸다.) */
+async function _askOpenAi(f, oBody, signal, toolName) {
   const send = (b) => f(OPENAI_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
     body: JSON.stringify(b),
     signal,
   });
-  let r = await send(oBody);
-  if (r.status === 400 && oBody.reasoning_effort) {
-    /* 이 모델이 생각 세기 값을 안 받는다. 빼고 한 번 더. 다음부터는 처음부터 뺀다. */
+  const variants = [oBody];
+  if (oBody.response_format) { const b = Object.assign({}, oBody); delete b.response_format; variants.push(b); }
+  if (oBody.reasoning_effort) { const b = Object.assign({}, oBody); delete b.response_format; delete b.reasoning_effort; variants.push(b); }
+  let r = null;
+  for (let i = 0; i < variants.length; i++) {
+    r = await send(variants[i]);
+    if (r.status !== 400 || i === variants.length - 1) {
+      if (r.ok && i > 0 && oBody.reasoning_effort && !variants[i].reasoning_effort) _effortRejected = true;
+      break;
+    }
     const why = await r.text().catch(() => '');
-    _effortRejected = true;
-    console.warn('[writer] reasoning_effort 거절, 빼고 다시 보냄 · ' + why.slice(0, 160));
-    const b2 = Object.assign({}, oBody);
-    delete b2.reasoning_effort;
-    r = await send(b2);
+    console.warn('[writer] 400, 선택 값을 빼고 다시 보냄 (' + (i + 1) + '/' + variants.length + ') · ' + why.replace(/\s+/g, ' ').slice(0, 300));
   }
   if (!r.ok) {
     const t = await r.text().catch(() => '');
-    throw new Error('HTTP ' + r.status + ' ' + t.slice(0, 200));
+    throw new Error('HTTP ' + r.status + ' ' + t.replace(/\s+/g, ' ').slice(0, 400));
   }
-  return toClaudeJson(await r.json());
+  return toClaudeJson(await r.json(), toolName);
 }
 
 /**
@@ -186,8 +231,10 @@ async function writerFetch(url, init, fetchImpl) {
   if (url !== ANTHROPIC_URL || writerProvider() !== 'openai') return f(url, init);
   const t0 = Date.now();
   try {
-    const oBody = toOpenAiBody(JSON.parse((init && init.body) || 'null'));
-    const j = await _askOpenAi(f, oBody, init && init.signal);
+    const aBody = JSON.parse((init && init.body) || 'null');
+    const oBody = toOpenAiBody(aBody);
+    const tool = _pickTool(aBody);
+    const j = await _askOpenAi(f, oBody, init && init.signal, tool ? tool.name : '');
     console.log('[writer] openai ok · ' + j.model + ' · ' + (Date.now() - t0) + 'ms · out=' + j.usage.output_tokens + ' · stop=' + j.stop_reason);
     return new Response(JSON.stringify(j), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } catch (e) {

@@ -76,11 +76,34 @@ const req = (extra) => ({ method: 'POST', headers: { 'x-api-key': 'k' }, body: J
   const c = ob.messages[0].content;
   t('사진 칸을 image_url 로 바꾼다 (base64 는 data URL)', c[0].type === 'text' && c[1].image_url.url === 'data:image/webp;base64,QUJD' && c[2].image_url.url === 'https://example.com/a.jpg');
 
-  /* 5. 도구 */
-  const tb = W.toOpenAiBody({ max_tokens: 100, messages: [{ role: 'user', content: 'x' }], tools: [{ name: 'save_draft', description: 'd', input_schema: { type: 'object', properties: { title: { type: 'string' } } } }], tool_choice: { type: 'auto' } });
-  t('도구를 function 으로 바꾼다', tb.tools[0].type === 'function' && tb.tools[0].function.name === 'save_draft' && tb.tools[0].function.parameters.properties.title.type === 'string' && tb.tool_choice === 'auto');
-  j = W.toClaudeJson({ choices: [{ message: { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'save_draft', arguments: '{"title":"T"}' } }] }, finish_reason: 'tool_calls' }] });
-  t('도구 호출 답을 toolInput 이 읽는다', (toolInput(j, 'save_draft') || {}).title === 'T' && j.stop_reason === 'tool_use');
+  /* 5. 도구(구조화 출력). 2026-12-29 실측: gpt-6.2-sol 은 Chat Completions 에서 function tools 를 400 으로 거절한다
+        ("function tools conflict with the requested 'reasoning_effort'"). 그래서 도구를 보내지 않고 JSON 으로 받는다. */
+  const TOOL = { name: 'save_draft', description: 'd', input_schema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] } };
+  const tb = W.toOpenAiBody({ max_tokens: 100, system: 'Respond ONLY by calling the `save_draft` tool.', messages: [{ role: 'user', content: 'x' }], tools: [TOOL], tool_choice: { type: 'auto' } });
+  t('도구 요청에 function tools 를 보내지 않는다', !('tools' in tb) && !('tool_choice' in tb));
+  t('대신 JSON 으로 답하라고 하고 스키마를 지시문에 적는다', tb.response_format && tb.response_format.type === 'json_object'
+    && tb.messages[0].role === 'developer' && /save_draft/.test(tb.messages[0].content) && tb.messages[0].content.includes('"required":["title"]')
+    && tb.messages[0].content.indexOf('Respond ONLY by calling') < tb.messages[0].content.indexOf('OUTPUT FORMAT'));
+  j = W.toClaudeJson({ choices: [{ message: { content: '{"title":"T"}' }, finish_reason: 'stop' }] }, 'save_draft');
+  t('JSON 글자 답을 도구 칸으로 싸서 toolInput 이 읽는다', (toolInput(j, 'save_draft') || {}).title === 'T' && j.stop_reason === 'tool_use');
+  j = W.toClaudeJson({ choices: [{ message: { content: '```json\n{"title":"F"}\n```' }, finish_reason: 'stop' }] }, 'save_draft');
+  t('코드 울타리가 붙어 와도 읽는다', (toolInput(j, 'save_draft') || {}).title === 'F');
+  let bad = false; try { W.toClaudeJson({ choices: [{ message: { content: 'sorry, no json' }, finish_reason: 'stop' }] }, 'save_draft'); } catch (_) { bad = true; }
+  t('JSON 이 아니면 던진다 (Claude 가 대신 쓴다)', bad);
+  let two = false; try { W.toOpenAiBody({ max_tokens: 10, messages: [{ role: 'user', content: 'a' }], tools: [TOOL, { name: 'other', input_schema: {} }], tool_choice: { type: 'auto' } }); } catch (_) { two = true; }
+  t('도구가 둘 이상이면 바꾸지 않는다', two);
+  /* 도구 요청 전체 흐름: response_format 을 거절하면 빼고 다시, 생각 세기는 끄지 않는다 */
+  mute(); console.log = () => {}; W._resetForTest();
+  {
+    const ff = mkFetch((url, init, n) => n === 1 ? J({ error: { message: 'response_format unsupported' } }, 400) : J({ choices: [{ message: { content: '{"title":"OK"}' }, finish_reason: 'stop' }] }));
+    const rr = await W.writerFetch(A_URL, req({ tools: [TOOL], tool_choice: { type: 'auto' } }), ff);
+    const jj = await rr.json();
+    const rr2 = await W.writerFetch(A_URL, req(), ff);
+    t('도구 요청이 OpenAI 로 가고 답이 도구 칸으로 온다', (toolInput(jj, 'save_draft') || {}).title === 'OK' && ff.calls[0].url === O_URL && !('tools' in ff.calls[0].body));
+    t('400 이면 response_format 만 빼고 다시 보낸다', ff.calls[0].body.response_format && !('response_format' in ff.calls[1].body) && ff.calls[1].body.reasoning_effort === 'low');
+    t('그 400 때문에 생각 세기를 꺼 버리지 않는다', ff.calls[2].body.reasoning_effort === 'low' && rr2.ok);
+  }
+  console.log = quiet.log; unmute();
 
   /* 6. 바꿀 수 없는 요청 → 던진다 (writerFetch 가 Claude 로 돌린다) */
   let threw = false; try { W.toOpenAiBody({ max_tokens: 10, messages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: '{' }] }); } catch (_) { threw = true; }
