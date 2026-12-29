@@ -176,8 +176,11 @@ function t(n, c, d) { if (c) { pass++; console.log('  ✓', n); } else { fail++;
     const mk = R('api/mediakit.js');
     t('휴지통 ID(KO 1wjL9Qe · EN 1rjZPyD)가 코드에 없다',
       !/1wjL9Qezq5bdgQl15lyftg2bn3hB4Gs6-/.test(mk) && !/1rjZPyD5wy_amn_OMhlysuUJiN_zb_nBY/.test(mk));
-    t('새 KO·EN 파일을 가리킨다',
-      /1dAV7cMwsDOuyLucU_ponpLxwwuJmxCuf/.test(mk) && /1SXhmU1FDYvnXqVuv_sqylJvqyKT_ImE1/.test(mk));
+    /* 2026-12-29: 11/16 에 걸었던 두 파일도 12/28 에 죽었다(KO 찾을 수 없음, EN 휴지통). 2027년 판 파일로 바꿨다 */
+    t('12/28 에 죽은 ID(KO 1dAV7cM · EN 1SXhmU1)가 코드에 없다',
+      !/1dAV7cMwsDOuyLucU_ponpLxwwuJmxCuf/.test(mk) && !/1SXhmU1FDYvnXqVuv_sqylJvqyKT_ImE1/.test(mk));
+    t('새 KO·EN 파일(2027년 판)을 가리킨다',
+      /1bdraP9kfhtvw-Pg6K4HKzSRSchFzrCrW/.test(mk) && /1gtarnmXkSXKHQgi-62rmYdCeeS8aIiX0/.test(mk));
   }
 
   console.log(`\npassed: ${pass}   failed: ${fail}`);

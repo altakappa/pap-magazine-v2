@@ -56,8 +56,10 @@ const PUBLIC_PDF = {
 };
 
 const DEFAULT_LINKS = {
-  ko: 'https://drive.google.com/file/d/1dAV7cMwsDOuyLucU_ponpLxwwuJmxCuf/view?usp=sharing',
-  en: 'https://drive.google.com/file/d/1SXhmU1FDYvnXqVuv_sqylJvqyKT_ImE1/view?usp=sharing',
+  /* 2026-12-29: 2027년 판(웹사이트 포스팅 100만 원 반영본)을 드라이브 KOR·ENG 폴더에 올리고 그 파일로 바꿨다.
+     직전 값 두 개는 12/28 에 죽어 있었다(KO 는 찾을 수 없음, EN 은 휴지통). */
+  ko: 'https://drive.google.com/file/d/1bdraP9kfhtvw-Pg6K4HKzSRSchFzrCrW/view?usp=sharing',
+  en: 'https://drive.google.com/file/d/1gtarnmXkSXKHQgi-62rmYdCeeS8aIiX0/view?usp=sharing',
 };
 
 /* 2026-11-16 — 외부 URL 허용 호스트 검사(safeExternal·ALLOWED_HOSTS)를 지웠다.
