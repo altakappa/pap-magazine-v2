@@ -136,7 +136,8 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    await alertStuck('🔒 아티클 기고료 결제 승인됨(청구 전) €' + expected + ' · ' + String(sub.title || '').slice(0, 60) + '\narticle_submission=' + sub.id
+    /* 2026-12-30: 이 알림이 운영자가 받는 첫 알림이다(접수 때는 알리지 않는다). 그래서 "새 기고" 라고 적는다. */
+    await alertStuck('📝 새 아티클 기고 · €' + expected + ' 묶임(청구 전) · ' + String(sub.title || '').slice(0, 60) + '\narticle_submission=' + sub.id
       + '\n심사 마감: ' + slaDeadlineFrom(nowIso, ARTICLE_REVIEW_SLA_HOURS) + ' (3일 · 자동 풀림 ' + ARTICLE_REVIEW_SLA_HOURS + '시간)'
       + '\n승인하면 청구, 거절하면 청구되지 않습니다.');
 

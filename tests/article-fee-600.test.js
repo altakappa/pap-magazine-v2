@@ -68,10 +68,11 @@ const TP = CODE('api/cron/threads-post.js');
 t('스레드 자동게시는 기고 글을 빼고 고른다', /\.is\('source_article_submission_id', null\)/.test(TP));
 
 console.log('\n=== 5. 텔레그램 ===');
-t('아티클 접수 알림 (€600)', /아티클 기고 접수 \(€600/.test(IDX) && /await sendTextToTelegramSafe/.test(IDX));
+/* 2026-12-30 도메니코 "600유로가 묶이지 않으면 나한테 넘기지 말아줘": 접수 때는 알리지 않고, 돈이 묶인 뒤에 알린다. */
+t('아티클 접수 때는 알리지 않는다 (아직 €600 이 안 묶임)', !/아티클 기고 접수 \(€600/.test(IDX));
 const SUBX = CODE('api/submissions/index.js');
 t('모든 에디토리얼 접수 알림 (await)', /await sendTextToTelegramSafe\('🖼️ 에디토리얼 접수'/.test(SUBX));
-t('결제 승인됨 알림', /아티클 기고료 결제 승인됨/.test(R('api/article-submissions/paypal-authorize.js')));
+t('€600 이 묶이면 알린다 (운영자가 받는 첫 알림)', /📝 새 아티클 기고 · €/.test(R('api/article-submissions/paypal-authorize.js')) && /묶임\(청구 전\)/.test(R('api/article-submissions/paypal-authorize.js')));
 
 console.log('\n=== 6. 화면 ===');
 const F = R('frontend/submission-article.html');

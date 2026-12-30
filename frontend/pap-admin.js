@@ -16378,6 +16378,12 @@ async function submitCastingCall(){
  *   버튼은 data-id(UUID)만 달고 위임으로 받는다.
  * ══════════════════════════════════════════════════════════════════════ */
 var articleSubs = [];
+var articleSubShowUnheld = false;
+/* €600 고정 접수인데 아직 돈이 묶이지 않은 것 (결제 승인 전). 심사 중(pending)·보완(revision) 상태만 숨긴다. 끝난 건은 기록이라 그대로 보인다. */
+function _artNotHeld(sub) {
+  return _artIsStandard(sub) && String(sub.payment_status || '') === 'awaiting_authorization'
+    && ['approved', 'rejected', 'withdrawn'].indexOf(String(sub.status || '')) === -1;
+}
 var articleSubFilter = '';
 var _artSubOpenId = null;
 
@@ -16470,11 +16476,24 @@ function filterArticleSubs(s, el) {
 function renderArticleSubs() {
   var tb = document.getElementById('articleSubListBody');
   if (!tb) return;
-  if (!articleSubs.length) {
-    tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:40px 0">기고가 없습니다.</td></tr>';
+  /* 2026-12-30 도메니코 "아티클 서브미션시 600유로가 묶이지 않으면 나한테 넘기지 말아줘".
+     €600 결제 승인(묶기)을 아직 안 한 접수는 심사 대상이 아니다. 목록에서 숨기고, 몇 건인지만 한 줄로 알린다.
+     기고자가 결제를 승인하면 그때 목록에 나오고 텔레그램 알림도 그때 간다. */
+  var _unheld = articleSubs.filter(_artNotHeld);
+  var _rows = articleSubShowUnheld ? articleSubs : articleSubs.filter(function (s) { return !_artNotHeld(s); });
+  var _note = _unheld.length
+    ? '<tr><td colspan="8" style="font-size:12px;color:var(--text3);padding:10px 12px">'
+      + (articleSubShowUnheld
+        ? '€600 결제 승인 전인 접수 ' + _unheld.length + '건도 함께 보는 중입니다. '
+        : '€600 결제 승인 전이라 숨긴 접수 ' + _unheld.length + '건. 기고자가 결제를 승인하면 여기에 나옵니다. ')
+      + '<a href="#" onclick="articleSubShowUnheld=!articleSubShowUnheld;renderArticleSubs();return false" style="text-decoration:underline">'
+      + (articleSubShowUnheld ? '숨기기' : '그래도 보기') + '</a></td></tr>'
+    : '';
+  if (!_rows.length) {
+    tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:40px 0">심사할 기고가 없습니다.</td></tr>' + _note;
     return;
   }
-  tb.innerHTML = articleSubs.map(function (s) {
+  tb.innerHTML = _note + _rows.map(function (s) {
     var who = (s.submitter && (s.submitter.display_name || s.submitter.email)) || s.author_name || '—';
     var when = String(s.created_at || '').slice(0, 10);
     var unit = s.body_lang === 'ko' ? '자' : '단어';

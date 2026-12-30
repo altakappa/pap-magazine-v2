@@ -235,15 +235,10 @@ module.exports = async function handler(req, res) {
         }
       }
 
-      // 운영자 알림 — 자진신고가 '예'면 €790 안내가 필요한 건이므로 표시한다.
-      try {
-        await sendTextToTelegramSafe('📝 아티클 기고 접수 (€600 결제 승인 대기)'
-          + '\n제목: ' + String(title).slice(0, 80)
-          + '\n분류: ' + topic + ' → ' + category
-          + '\n분량: ' + m.count + ' ' + m.unit + ' (' + bodyLang + ')'
-          + '\n제출자: ' + (authorName || user.email || user.id)
-          + '\nsubmission=' + sub.id);
-      } catch (_) { /* 알림 실패는 접수를 막지 않는다 */ }
+      /* 2026-12-30 도메니코 "아티클 서브미션시 600유로가 묶이지 않으면 나한테 넘기지 말아줘".
+         접수 직후에는 아직 €600 이 묶이지 않았다. 여기서는 운영자에게 알리지 않는다.
+         기고자가 결제를 승인하면 paypal-authorize.js 가 그때 알린다(묶임 알림 = 심사 시작 신호).
+         끝까지 결제를 승인하지 않은 접수는 알림 없이 관리자 목록에서도 숨겨진다. */
 
       return res.status(201).json({
         submission: { id: sub.id, title: sub.title, status: sub.status, created_at: sub.created_at, payment_status: sub.payment_status },
