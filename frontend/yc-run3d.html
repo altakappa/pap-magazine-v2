@@ -492,7 +492,7 @@ function init3(){
     faceStep(dt,play,riding,flying);
     /* 효과 이름과 남은 시간 막대 */
     for(const k of MODES){const on=play&&P[k]>0&&!(k==='car'&&flying),e=fxEl[k];if(on!==e._on){e._on=on;e.classList.toggle('on',on)}if(on)e.lastChild.firstChild.style.transform='scaleX('+Math.max(0,P[k]/MAXT[k]).toFixed(3)+')'}
-    {const pr=flying?1.3:riding||(play&&P.rage>0)?1.18:1;if(bgm.playbackRate!==pr)try{bgm.playbackRate=pr}catch(e){}}
+    M.setRate(flying?1.3:riding||(play&&P.rage>0)?1.18:1);
     /* 카메라: 달릴 때는 뒤에서, 시작·끝 화면에서는 앞에서 얼굴을 본다. 비행기를 타면 같이 올라간다 */
     cb+=((play?1:0)-cb)*Math.min(1,dt*3.2);const e=cb*cb*(3-2*cb);camUp+=((flying?P.y/3:0)-camUp)*Math.min(1,dt*3);
     v1.set(P.x+.25+(P.x*.62-P.x-.25)*e,1.5+(3.6-1.5)*e+camUp*2.3,2.15+(6.8-2.15)*e);v2.set(P.x+(P.x*.78-P.x)*e,1.02+(1.25-1.02)*e+camUp*2.2,.3+(-9-.3)*e);v1.y-=oy*(1-e);v2.y-=oy*(1-e);v1.z+=oz*(1-e);
@@ -523,12 +523,37 @@ function init3(){
 let ok3=false;try{ok3=init3()}catch(e){ok3=false;try{console.warn('3D off',e)}catch(_){}}
 
 /* ── 소리 ── */
-let actx=null;const bgm=new Audio('/yc-jelly-jump.mp3');bgm.loop=true;bgm.preload='auto';bgm.setAttribute('playsinline','');
-function beep(f0,f1,d,type,vol){if(!sound)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state!=='running')actx.resume().catch(()=>{});
+/* 배경 음악 (2026-12-30 "게임 중간에 노래가 끊겨").
+   예전에는 <audio> 한 개를 loop 로 돌리고, 차·비행기·분노 때 playbackRate 를 1.18, 1.3 으로 바꿨다. 끊기는 길이 셋 있었다.
+   ① 속도를 바꾸면 브라우저가 음높이를 지키려고 소리를 잘게 잘라 붙인다. 폰에서는 이것이 뚝뚝 끊겨 들린다.
+   ② mp3 는 앞뒤에 빈 소리가 붙어 있어서 loop 가 한 바퀴 돌 때마다 잠깐 비었다.
+   ③ 효과음은 WebAudio, 음악은 <audio> 라서 아이폰에서 효과음이 처음 날 때 음악이 잠깐 밀렸다.
+   그래서 음악도 효과음과 같은 WebAudio 한 줄기로 튼다. 파일을 통째로 풀어 두고(빈 소리는 잘라 냄) 이음매 없이 돌린다.
+   속도는 음높이와 함께 부드럽게 올린다. 아이폰 옛 버전(무음 스위치를 못 푸는 버전)만 예전 <audio> 로 틀고, 거기서는 속도를 바꾸지 않는다. */
+let actx=null;const AC=window.AudioContext||window.webkitAudioContext;
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function actxGet(){if(!actx&&AC){actx=new AC();try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  actx.addEventListener('statechange',()=>{if(actx.state!=='running'&&M.on&&!document.hidden)actx.resume().catch(()=>{})})}return actx}
+const M={wa:!!AC&&(!IOS||'audioSession' in navigator),buf:null,src:null,g:null,el:null,on:false,pos:0,t0:0,rate:1,a:0,b:0,
+  elGet(){if(!M.el){M.el=new Audio('/yc-jelly-jump.mp3');M.el.loop=true;M.el.preload='auto';M.el.setAttribute('playsinline','')}return M.el},
+  load(){if(!M.wa){M.elGet();return}
+    fetch('/yc-jelly-jump.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(ab=>new Promise((ok,no)=>actxGet().decodeAudioData(ab,ok,no))).then(b=>{
+      const d=b.getChannelData(0),n=d.length;let i=0,j=n-1;while(i<n&&Math.abs(d[i])<.004)i++;while(j>i&&Math.abs(d[j])<.004)j--;
+      M.a=i/b.sampleRate;M.b=(j+1)/b.sampleRate;if(M.b-M.a<1){M.a=0;M.b=b.duration}
+      M.buf=b;if(M.on){if(M.el)M.el.pause();M.start()}}).catch(()=>{M.wa=false;if(M.on)M.play()})},
+  start(){if(M.src||!M.buf)return;const c=actxGet(),s=c.createBufferSource();s.buffer=M.buf;s.loop=true;s.loopStart=M.a;s.loopEnd=M.b;s.playbackRate.value=M.rate;
+    if(!M.g){M.g=c.createGain();M.g.connect(c.destination)}s.connect(M.g);s.start(0,M.a+M.pos%(M.b-M.a));M.src=s;M.t0=c.currentTime},
+  sync(){if(M.src){const t=actx.currentTime;M.pos=(M.pos+(t-M.t0)*M.rate)%(M.b-M.a);M.t0=t}},
+  play(){M.on=true;if(M.wa){const c=actxGet();if(c.state!=='running')c.resume().catch(()=>{});if(M.buf){M.start();return}}
+    const pr=M.elGet().play();if(pr&&pr.catch)pr.catch(()=>{})},
+  pause(){M.on=false;if(M.src){M.sync();try{M.src.stop()}catch(e){}try{M.src.disconnect()}catch(e){}M.src=null}if(M.el)M.el.pause()},
+  setRate(r){if(r===M.rate)return;if(M.src){M.sync();M.src.playbackRate.setTargetAtTime(r,actx.currentTime,.12)}M.rate=r}};
+M.load();
+function beep(f0,f1,d,type,vol){if(!sound)return;try{if(!actxGet())return;if(actx.state!=='running')actx.resume().catch(()=>{});
   const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d);
   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
 function sfx(k){if(k==='jump')beep(320,640,.16,'square',.12);else if(k==='jump2')beep(480,960,.16,'square',.12);else if(k==='star'){const f=880*Math.pow(2,Math.min(combo,12)/12);beep(f,f*2,.14,'triangle',.22)}else if(k==='move')beep(520,420,.06,'triangle',.1);else if(k==='item')beep(660,1320,.22,'square',.13);else if(k==='smash')beep(190,90,.16,'square',.18);else if(k==='bad')beep(300,110,.3,'sawtooth',.2);else if(k==='near')beep(1400,2600,.09,'triangle',.2);else if(k==='fever'||k==='pass'){[660,880,1320].forEach((f,i)=>setTimeout(()=>beep(f,f*1.02,.12,'square',.14),i*90))}else beep(220,60,.45,'sawtooth',.3)}
-function musicOn(){if(!sound)return;const pr=bgm.play();if(pr&&pr.catch)pr.catch(()=>{})}
+function musicOn(){if(!sound)return;M.play()}
 
 /* ── 조작 ── */
 function jump(){if(st!=='play'||P.car>0)return;if(P.plane>0){P.vy=4.4;sfx('jump');return}   // 비행기: 톡 치면 위로   // 공중에서 한 번 더 뛸 수 있다(더블 점프, 2026-12-27 "더블점프도 가능하게")
@@ -596,15 +621,15 @@ setInterval(()=>{if(st!=='play')loadBoard()},15000);
 function hud(){$('sc').textContent=score;$('bs').textContent=Math.max(best,score);rival()}
 function start(){if(!ok3)return;draw3.clear();itReset();funReset();$('pops').textContent='';score=0;nstar=0;bonus=0;nitem=0;dist=0;runT=0;pts=0;shotCv=null;snapT=0;speed=15.5;lastZ=-34;dieT=0;P.j2=false;P.tx=0;P.x=0;P.y=0;P.vy=0;P.air=false;st='play';
   $('ov').hidden=true;igOff();$('sv').hidden=true;$('pap').hidden=true;$('tip').classList.add('on');tipT=3.2;hud();musicOn()}
-function die(hit){st='dying';dieT=0;ts=.3;tsT=.35;shk=.45;fever=0;$('fv').classList.remove('on');$('cb').classList.remove('on');P.ex='yuck';P.exT=1e9;draw3.passed(hit);sfx('hit');bgm.pause();if(navigator.vibrate)try{navigator.vibrate(80)}catch(e){}}
+function die(hit){st='dying';dieT=0;ts=.3;tsT=.35;shk=.45;fever=0;$('fv').classList.remove('on');$('cb').classList.remove('on');P.ex='yuck';P.exT=1e9;draw3.passed(hit);sfx('hit');M.pause();if(navigator.vibrate)try{navigator.vibrate(80)}catch(e){}}
 function over(){st='over';snapT=.9;P.ex=score>best&&score>0?'laugh':'yuck';P.exT=1e9;   /* 끝 화면 표정: 새 기록이면 웃고, 아니면 찡그린다 */
   if(score>best){best=score;try{localStorage.setItem('run3d-best',best)}catch(e){}}hud();
   $('ttl').textContent='끝!';$('big').hidden=false;$('big').textContent=score+'점';$('txt').textContent='달린 거리 '+Math.floor(dist)+'m, 아이템 '+nitem+'개'+(cmax>=2?', 최고 콤보 '+cmax:'')+(nnear?', 아슬아슬 '+nnear+'번':'');
   $('go').textContent='다시 하기';$('pap').hidden=false;$('ov').hidden=false;submitScore()}
 $('go').addEventListener('click',start);
 if(window.YCFull)YCFull.attach($('fs'),document.body);
-$('mute').addEventListener('click',()=>{sound=!sound;$('mute').textContent=sound?'♪ ON':'♪ OFF';if(sound){if(st==='play')musicOn()}else bgm.pause()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)bgm.pause();else if(st==='play')musicOn()});
+$('mute').addEventListener('click',()=>{sound=!sound;$('mute').textContent=sound?'♪ ON':'♪ OFF';if(sound){if(st==='play')musicOn()}else M.pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)M.pause();else if(st==='play')musicOn()});
 if(!ok3){$('txt').textContent='이 기기에서는 3D 화면을 켤 수 없어. 다른 브라우저나 기기에서 열어줘.';$('go').disabled=true}
 let lastT=performance.now(),hs=-1;
 function loop(now){const dt=Math.min(.05,Math.max(0,(now-lastT)/1000));lastT=now;
