@@ -14,7 +14,7 @@
  * 선행지표(봇 읽기)** 를 같이 넘긴다. 결정론 집계라 AI 가 죽어도 표는 나간다.
  *
  * 집계는 행을 받아 JS 로 센다 (channelScorecard 와 같은 이유: PostgREST 에 group by 가 없다).
- * 상한 20,000 행 — 넘치면 `capped: true` 로 표시하고 그 주 숫자는 '이상' 으로 읽는다.
+ * 상한 20,000 행(봇 읽기는 주마다 따로) — 넘치면 `capped: true` 로 표시하고 그 주 숫자는 '이상' 으로 읽는다.
  */
 'use strict';
 
@@ -126,18 +126,23 @@ async function readAll(build) {
 async function buildTrendContext({ weeks = 10, nowMs = Date.now() } = {}) {
   const since = addDays(weekStartOf(kstDay(nowMs)), -7 * (weeks - 1));
   const sinceIso = since + 'T00:00:00+09:00';
-  const [c, a, f] = await Promise.all([
+  /* 2026-12-31 — 봇 읽기는 주마다 따로 읽는다. 10주 치가 3만 7천 행으로 불어 오래된 순으로 2만 행을
+     채우면 **최근 주부터 0** 이 됐다(12/21주 실제 26,062회인데 표에는 0). 11/23 부터 매주 그랬고,
+     11/30 브리핑은 그 0 을 '집계 중단' 으로 읽어 한 주 베팅을 걸었다. 하루 안에서 순서가 정해지지
+     않으면 쪽 경계에서 겹치거나 빠지므로 path 까지 정렬한다. */
+  const weekStarts = Array.from({ length: weeks }, (_, i) => addDays(since, 7 * i));
+  const [c, a, ...fs] = await Promise.all([
     readAll(() => supabaseAdmin.from('social_inclicks_human').select('clicked_at, ip_hash')
       .eq('src', 'chatgpt').gte('clicked_at', sinceIso).order('clicked_at').order('id')),
     readAll(() => supabaseAdmin.from('articles').select('published_date')
       .eq('status', 'published').gte('published_date', since).order('published_date').order('id')),
-    readAll(() => supabaseAdmin.from('ai_crawl_daily').select('day, hits')
-      .eq('platform', 'chatgpt').eq('kind', 'live').gte('day', since).order('day')),
+    ...weekStarts.map((ws) => readAll(() => supabaseAdmin.from('ai_crawl_daily').select('day, hits')
+      .eq('platform', 'chatgpt').eq('kind', 'live').gte('day', ws).lte('day', addDays(ws, 6)).order('day').order('path'))),
   ]);
-  const err = c.error || a.error || f.error;
+  const err = c.error || a.error || (fs.find((r) => r.error) || {}).error;
   if (err) throw err;
-  const out = aggregateWeekly({ clicks: c.data || [], articles: a.data || [], fetches: f.data || [], nowMs, weeks });
-  out.capped = [c, a, f].some((r) => (r.data || []).length >= ROW_CAP);
+  const out = aggregateWeekly({ clicks: c.data || [], articles: a.data || [], fetches: fs.flatMap((r) => r.data || []), nowMs, weeks });
+  out.capped = [c, a, ...fs].some((r) => (r.data || []).length >= ROW_CAP);
   return out;
 }
 

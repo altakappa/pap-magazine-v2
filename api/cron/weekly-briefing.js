@@ -17,6 +17,7 @@
  */
 
 const { claudeModel } = require('../_lib/claudeModel');
+const { readDiagnosis, diagnosisNote, MAX_OUT, TIMEOUT_MS } = require('../_lib/briefingAi'); // 2026-12-31 빈 답을 성공으로 넘기지 않는다
 const { bearerOk } = require('../_lib/secretCompare');
 const { reportAiResponse } = require('../_lib/aiCreditWatch');   // AI 장애 알림 (2026-07-30)
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -207,17 +208,18 @@ module.exports = withCronGuard('weekly-briefing', async function handler(req, re
     const model = claudeModel(process.env.ANTHROPIC_MODEL);
     let briefing = null;
     let aiError = null;
+    let aiShape = null;
     try {
       const resp = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model, max_tokens: 2500, system: SYSTEM, messages: [{ role: 'user', content: userMsg }] }),
-        signal: AbortSignal.timeout(100000), // maxDuration 120s (전역 글롭 — 개별 functions 키 금지)
+        body: JSON.stringify({ model, max_tokens: MAX_OUT, system: SYSTEM, messages: [{ role: 'user', content: userMsg }] }),
+        signal: AbortSignal.timeout(TIMEOUT_MS), // maxDuration 120s (전역 글롭 — 개별 functions 키 금지)
       });
       if (!resp.ok) { await reportAiResponse(resp, 'weekly-briefing'); throw new Error('Claude ' + resp.status); }
       const j = await resp.json();
-      const block = Array.isArray(j.content) ? j.content.find((b) => b && typeof b.text === 'string') : null;
-      briefing = block ? block.text.trim() : null;
+      const got = readDiagnosis(j);
+      briefing = got.text; aiError = got.error; aiShape = got.shape;
     } catch (err) {
       aiError = String(err && err.message || err);
     }
@@ -254,6 +256,11 @@ module.exports = withCronGuard('weekly-briefing', async function handler(req, re
     if (sov) {
       const sovMd = renderSovMd(sov);
       if (sovMd) briefing = briefing ? (briefing + '\n\n---\n\n' + sovMd) : sovMd;
+    }
+
+    /* 진단 글이 없으면 받는 사람에게도 말한다. 12/07~12/28 네 번은 표만 갔는데 아무 표시가 없었다. */
+    if (!aiOk && briefing) {
+      briefing = '> ⚠️ 이번 주는 AI 진단 글이 만들어지지 않았습니다. 아래는 자동 집계 표뿐입니다.\n\n' + briefing;
     }
 
     const metrics = {
@@ -302,7 +309,9 @@ module.exports = withCronGuard('weekly-briefing', async function handler(req, re
       }
     }
 
-    return res.status(200).json({ ok: true, week_start: weekStart, briefing_generated: !!briefing, emailed, ai_error: aiError || undefined });
+    res.locals = res.locals || {};
+    res.locals.cronNote = diagnosisNote('주간 브리핑 ' + weekStart, aiOk, aiError, aiShape) + (emailed ? ' · 메일 보냄' : ' · 메일 안 보냄');
+    return res.status(200).json({ ok: true, week_start: weekStart, briefing_generated: !!briefing, diagnosis_generated: aiOk, emailed, ai_error: aiError || undefined });
   } catch (err) {
     console.error('[weekly-briefing] error:', err);
     return res.status(500).json({ error: 'weekly briefing failed', detail: String(err && err.message || err).slice(0, 150) });

@@ -16,6 +16,7 @@
  */
 
 const { claudeModel } = require('../_lib/claudeModel');
+const { readDiagnosis, diagnosisNote, MAX_OUT, TIMEOUT_MS } = require('../_lib/briefingAi'); // 2026-12-31 빈 답을 성공으로 넘기지 않는다
 const { bearerOk } = require('../_lib/secretCompare');
 const { reportAiResponse } = require('../_lib/aiCreditWatch');   // AI 장애 알림 (2026-07-30)
 const { supabaseAdmin } = require('../_lib/supabase');
@@ -74,16 +75,16 @@ async function generateFeedback(todayAudit, yesterdayAudit, events) {
         'x-api-key': process.env.ANTHROPIC_API_KEY,
         'anthropic-version': '2023-06-01',
       },
-      body: JSON.stringify({ model, max_tokens: 3000, system: FEEDBACK_SYSTEM, messages: [{ role: 'user', content: user }] }),
-      // 함수 maxDuration 120s (vercel.json 전역) — Claude 에 100s 까지 허용.
+      body: JSON.stringify({ model, max_tokens: MAX_OUT, system: FEEDBACK_SYSTEM, messages: [{ role: 'user', content: user }] }),
+      // 함수 maxDuration 120s (vercel.json 전역) — Claude 에 90s 까지 허용.
       // 주의: functions 에 개별 파일 키를 추가하면 글롭과 충돌해 빌드가
       // 2초 만에 실패한다 (2026-07-06 배포 장애 원인) — 전역 글롭만 사용.
-      signal: AbortSignal.timeout(100000),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!resp.ok) { await reportAiResponse(resp, 'daily-growth-feedback'); throw new Error('Claude ' + resp.status); }
     const j = await resp.json();
-    const block = Array.isArray(j.content) ? j.content.find((b) => b && typeof b.text === 'string') : null;
-    return { feedback: block ? block.text.trim() : null, model, error: null };
+    const got = readDiagnosis(j);
+    return { feedback: got.text, model, error: got.error, shape: got.shape };
   } catch (err) {
     return { feedback: null, model, error: String(err && err.message || err) };
   }
@@ -115,7 +116,7 @@ module.exports = withCronGuard('daily-growth-feedback', async function handler(r
     const events = (evQ && evQ.data) || [];
 
     // 3) Claude 분석
-    const { feedback, model, error: aiError } = await generateFeedback(audit, prev, events);
+    const { feedback, model, error: aiError, shape: aiShape } = await generateFeedback(audit, prev, events);
 
     // 4) upsert (KST 기준 오늘 날짜). AI 실패 시 사유를 model 필드에 남겨
     //    대시보드에서 원인이 보이게 한다 (feedback 은 null 유지).
@@ -146,6 +147,8 @@ module.exports = withCronGuard('daily-growth-feedback', async function handler(r
       }
     }
 
+    res.locals = res.locals || {};
+    res.locals.cronNote = diagnosisNote('데일리 진단 ' + kstDate, !!feedback, aiError, aiShape);
     return res.status(200).json({
       ok: true, report_date: kstDate,
       summary: audit.summary,
