@@ -193,7 +193,7 @@ const pickOne=a=>a[Math.floor(Math.random()*a.length)];
 let sound=true,st='menu',level='normal',n=7,reg=[],sol=[],cell=[],hinted=[],shown=[],counts=true,secs=0,mistakes=0,hintsLeft=3,hintsUsed=0,undo=[],score=0,sayT=0,drag=null;
 let cells=[];const board=$('board');
 
-/* 소리 (2027-01-01 도메니코 "스도쿠 노래는 희망차게" + 가사): 도메니코가 준 가사로 만든 노래(yc-sudoku-song.mp3, 1분. 처음엔 희망찬 분위기였고 "노래를 세련되고 경쾌하게 만들어줘"로 다시 만듦)를
+/* 소리 (2027-01-01 도메니코 "스도쿠 노래는 희망차게" + 가사): 도메니코가 준 가사로 만든 노래(yc-sudoku-song.mp3, 1분. 처음엔 희망찬 분위기였고 "세련되고 경쾌하게", 이어서 "전자음 버전으로 하자"로 다시 만든 것이 지금 노래)를
    끝의 빈 소리를 잘라 끊김 없이 반복한다. 효과음과 같은 소리 줄기를 쓴다. 방식은 윤철이를 찾아라와 같다. */
 let actx=null;const AC=window.AudioContext||window.webkitAudioContext;
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
