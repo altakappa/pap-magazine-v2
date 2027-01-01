@@ -39,6 +39,13 @@ h1{margin:6px 0 2px;font-size:30px;font-weight:900;text-align:center;letter-spac
 .cac{position:absolute;bottom:19%;right:15%;width:26px;height:44px;border-radius:13px;background:linear-gradient(90deg,#57b869 0 30%,#3d9a50 30% 68%,#2c7a3c 68% 100%)}
 .cac::before{content:"";position:absolute;left:-6px;bottom:-5px;width:38px;height:9px;border-radius:50%;background:rgba(90,60,30,.3);z-index:-1}
 .cac::after{content:"";position:absolute;left:8px;top:-5px;width:10px;height:7px;border-radius:50%;background:#ff7aa8}
+/* 윤철이를 찾아라 카드 (2026-12-31): 새 그림 파일 없이 CSS 와 달리기 게임의 표정 그림만. 색색 옷 윤철이들 사이에 한 명만 노란 동그라미 */
+.art.find{background:linear-gradient(#cfe0f3,#f4f8fc);display:flex;align-items:flex-end;justify-content:center;gap:2px;padding:0 6px}
+.art.find .p{position:relative;flex:none;width:50px;height:74px;margin:0 -5px;border-radius:24px 24px 6px 6px;background:var(--c);border:3px solid var(--ink);border-bottom:0}
+.art.find .p i{position:absolute;left:50%;top:-44px;width:40px;height:48px;transform:translateX(-50%);border-radius:50%;border:3px solid var(--ink);background:#c9946f url(/yc-run3d-faces.webp) 0 0/200% 200% no-repeat}
+.art.find .p:nth-child(4n) i{background-position:100% 0}.art.find .p:nth-child(4n+1) i{background-position:0 100%}.art.find .p:nth-child(4n+2) i{background-position:100% 100%}
+.art.find .p:nth-child(even){height:58px}
+.art.find .p.hit::after{content:"";position:absolute;left:50%;top:-56px;width:70px;height:70px;transform:translateX(-50%);border:5px solid #ffd84a;border-radius:50%;box-shadow:0 0 0 3px var(--ink)}
 .b3d{position:absolute;left:10px;top:10px;font-size:13px;font-weight:900;color:#fff;background:var(--ink);border-radius:8px;padding:3px 8px;letter-spacing:.5px}
 @keyframes hop{0%,100%{transform:translateY(0)}45%{transform:translateY(-44px)}}
 @keyframes shrink{0%,100%{transform:scale(1);opacity:1}45%{transform:scale(.6);opacity:.6}}
@@ -65,8 +72,18 @@ h1{margin:6px 0 2px;font-size:30px;font-weight:900;text-align:center;letter-spac
     <button id="installBtn" type="button">앱으로 설치하기</button>
   </div>
 
+  <a class="card" href="/yc-find.html">
+    <div class="art find"><span class="b3d">NEW</span><span class="big">🔍</span><span class="p" style="--c:#cf2f2f"><i></i></span><span class="p" style="--c:#2b62d1"><i></i></span><span class="p" style="--c:#ecc92e"><i></i></span><span class="p hit" style="--c:#2a9a58"><i></i></span><span class="p" style="--c:#9648c4"><i></i></span><span class="p" style="--c:#f08628"><i></i></span><span class="p" style="--c:#f07aae"><i></i></span></div>
+    <div class="body">
+      <p class="t">윤철이를 찾아라</p>
+      <p class="d">옷과 표정이 똑같은 윤철이 딱 한 명을 찾아라!</p>
+      <div class="top" id="topFind">순위 불러오는 중…</div>
+      <span class="go">시작 ▶</span>
+    </div>
+  </a>
+
   <a class="card" href="/yc-run3d.html">
-    <div class="art run3d"><span class="b3d">NEW</span></div>
+    <div class="art run3d"></div>
     <div class="body">
       <p class="t">윤철이 달리기</p>
       <p class="d">손가락으로 끌어서 피하고, 톡 쳐서 뛰어넘자. 밥과 PAP 로고는 먹고 똥은 피해!</p>
@@ -98,7 +115,7 @@ h1{margin:6px 0 2px;font-size:30px;font-weight:900;text-align:center;letter-spac
   <p class="foot">PAP MAGAZINE</p>
 </div>
 <script>
-// 각 게임 순위표의 1~3등을 보여준다 (세 게임 모두 같은 순위표 서버).
+// 각 게임 순위표의 1~3등을 보여준다 (모든 게임이 같은 순위표 서버).
 const SBH='https://gsvknzfeooslpatubyjn.supabase.co/rest/v1/',KEY='sb_publishable_BFH-2_en84jSqMl_XSTw3w_h7eOGHbH';
 const HD={apikey:KEY,Authorization:'Bearer '+KEY};
 // 인스타그램 아이디로 저장한 기록은 @아이디로 보여 준다 (예전 기록은 이름 그대로)
@@ -116,7 +133,7 @@ async function top3(table,el){
       const g=igId(v.ig);s.textContent=medal[i]+' '+(g?'@'+g:String(v.name||'익명').slice(0,12))+'  '+(Number(v.score)||0)+'점';box.appendChild(s)});
   }catch(e){box.textContent='순위를 불러오지 못했어.'}
 }
-top3('run_scores','topRun');top3('slap_scores','topSlap');top3('scores','topJelly');
+top3('find_scores','topFind');top3('run_scores','topRun');top3('slap_scores','topSlap');top3('scores','topJelly');
 
 // 홈 화면에 앱으로 추가하는 방법 (이미 앱으로 열었으면 안 보인다)
 const standalone=window.matchMedia('(display-mode: standalone)').matches||window.matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
