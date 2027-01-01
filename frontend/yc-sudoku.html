@@ -16,8 +16,8 @@ html.dk,html.dk body{background:#1b2a4a}
 button{font-family:inherit;color:inherit}
 #app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 8px);gap:8px;background:#eef3fa}
 #top{width:100%;max-width:480px;display:flex;align-items:center;gap:8px;flex:none}
-/* 윤철이 얼굴: 동그라미 틀 없이 얼굴만 오려 낸 그림(5가지 표정이 한 줄: 평소, 웃음, 찡그림, 화남, 놀람)을 둥둥 띄운다 */
-#face{width:46px;height:58px;flex:none;background:url(/yc-sudoku-heads.webp) 0 0/500% 100% no-repeat;animation:float 2.8s ease-in-out infinite;filter:drop-shadow(0 2px 0 rgba(20,32,58,.3))}
+/* 윤철이 얼굴: 동그라미 틀도 목도 없이 얼굴만 오려 낸 그림(5가지 표정이 한 줄: 평소, 웃음, 찡그림, 화남, 놀람)을 둥둥 띄운다 */
+#face{width:48px;height:51px;flex:none;background:url(/yc-sudoku-heads.webp) 0 0/500% 100% no-repeat;animation:float 2.8s ease-in-out infinite;filter:drop-shadow(0 2px 0 rgba(20,32,58,.3))}
 #face.f0,#pic.f0{background-position:25% 0}#face.f1,#pic.f1{background-position:50% 0}#face.f2,#pic.f2{background-position:75% 0}#face.f3,#pic.f3{background-position:100% 0}
 #say{flex:1;min-width:0;min-height:38px;display:flex;align-items:center;padding:6px 12px;border-radius:14px 14px 14px 4px;background:#fff;border:2px solid #14203a;font-size:14px;font-weight:800;word-break:keep-all}
 #info{flex:none;text-align:right;font-size:12.5px;font-weight:700;line-height:1.35}
@@ -31,7 +31,7 @@ button{font-family:inherit;color:inherit}
 .c.auto .x{color:rgba(20,32,58,.2)}
 .c.bad .x{color:#e0322f}
 .c.bad{animation:shake .35s}
-.c .yc{height:92%;aspect-ratio:160/202;animation:drop .28s ease;pointer-events:none;display:block}
+.c .yc{height:86%;aspect-ratio:160/170;animation:drop .28s ease;pointer-events:none;display:block}
 .c .yc b{display:block;width:100%;height:100%;background:url(/yc-sudoku-heads.webp) 25% 0/500% 100% no-repeat;animation:float 2.8s ease-in-out infinite;filter:drop-shadow(0 2px 0 rgba(20,32,58,.35))}
 .c.hint .yc b{filter:drop-shadow(0 0 3px #1f9a57) drop-shadow(0 0 3px #1f9a57)}
 #board.win .yc{animation:pop .6s ease both}
@@ -53,7 +53,7 @@ button{font-family:inherit;color:inherit}
 #ttl{font-size:28px;margin:6px 0 8px;font-weight:900}
 #big{font-size:44px;font-weight:900;color:#ffd84a;line-height:1.1}
 #sub{font-size:14px;opacity:.9;margin:4px 0 12px}
-#pic{width:100px;height:126px;margin:2px 0 12px;background:url(/yc-sudoku-heads.webp) 0 0/500% 100% no-repeat;animation:float 2.8s ease-in-out infinite;filter:drop-shadow(0 3px 0 rgba(0,0,0,.3))}
+#pic{width:104px;height:110px;margin:2px 0 12px;background:url(/yc-sudoku-heads.webp) 0 0/500% 100% no-repeat;animation:float 2.8s ease-in-out infinite;filter:drop-shadow(0 3px 0 rgba(0,0,0,.3))}
 #desc{list-style:none;margin:0 0 14px;padding:10px 14px;width:100%;max-width:340px;text-align:left;font-size:14px;line-height:1.5;word-break:keep-all;background:rgba(255,255,255,.08);border-radius:14px;display:grid;gap:5px}
 #desc[hidden]{display:none}
 #desc li{display:grid;grid-template-columns:24px 1fr;align-items:start}
@@ -132,7 +132,7 @@ button{font-family:inherit;color:inherit}
    - 오늘의 문제: 날짜로 정해지는 문제라 모두가 같은 판을 푼다. 하루에 처음 푼 것만 점수로 치고, 매일 풀면 연속 기록이 쌓인다.
    - 점수 = 난이도 기본 점수 + 남은 시간 보너스 - 실수 - 힌트. 다 풀어야 순위표에 올릴 수 있다.
    - 풀던 판은 기기에 저장해 두어서, 화면을 닫았다 열어도 이어서 풀 수 있다.
-   - 윤철이 얼굴(yc-sudoku-heads.webp)은 3D 윤철이의 머리만 오려 낸 그림이다. 동그라미 틀 없이 얼굴 그대로 둥둥 떠 있다
+   - 윤철이 얼굴(yc-sudoku-heads.webp)은 3D 윤철이의 얼굴만 오려 낸 그림이다(목과 옷은 지움: "응 목도 지워주고 얼굴만"). 동그라미 틀 없이 얼굴 그대로 둥둥 떠 있다
      (2027-01-01 도메니코 "윤철이 얼굴을 동그라미 안에 넣지 않고 그냥 윤철이 얼굴 그대로 떠다니게해줘").
    - 순위(인스타 아이디, 20등), 스토리 자랑, 전체화면은 다른 게임과 같은 부품. 순위표 표는 sudoku_scores. */
 'use strict';
