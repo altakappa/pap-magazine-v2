@@ -80,7 +80,7 @@ t('못 푼 판은 순위표에 올리지 않는다', h.includes('if(saving||scor
 t('윤철이 얼굴은 머리만 오려 낸 그림을 쓴다', h.includes('url(/yc-sudoku-heads.webp)') && fs.existsSync(path.join(__dirname, '..', 'frontend/yc-sudoku-heads.webp')) && fs.statSync(path.join(__dirname, '..', 'frontend/yc-sudoku-heads.webp')).size < 100 * 1024);
 t('판 위의 윤철이는 동그라미 틀이 없고 둥둥 떠 있다', (() => { const m = h.match(/\.c \.yc\{[^}]*\}\n\.c \.yc b\{[^}]*\}/); return !!m && !/border-radius|border:/.test(m[0]) && m[0].includes('animation:float'); })());
 t('얼굴 그림은 목 없이 얼굴만이다 (한 칸이 160x170, 다섯 표정이 한 줄)', h.includes('aspect-ratio:160/170') && h.includes('/500% 100% no-repeat'));
-t('배경 노래: 도메니코 가사로 만든 노래 파일을 끊김 없이 반복한다', h.includes("fetch('/yc-sudoku-song.mp3')") && h.includes('s.loopStart=M.a;s.loopEnd=M.b') && fs.existsSync(path.join(__dirname, '..', 'frontend/yc-sudoku-song.mp3')) && fs.statSync(path.join(__dirname, '..', 'frontend/yc-sudoku-song.mp3')).size < 1.5 * 1024 * 1024);
+t('배경 노래: 도메니코가 준 노래 파일을 끊김 없이 반복한다 (2MB 아래)', h.includes("fetch('/yc-sudoku-song.mp3')") && h.includes('s.loopStart=M.a;s.loopEnd=M.b') && fs.existsSync(path.join(__dirname, '..', 'frontend/yc-sudoku-song.mp3')) && fs.statSync(path.join(__dirname, '..', 'frontend/yc-sudoku-song.mp3')).size < 2 * 1024 * 1024);
 t('노래는 푸는 동안만 나오고, 끝나거나 메뉴로 가거나 화면을 떠나면 멈춘다', /function win\(\)\{st='over';M\.pause\(\)/.test(h) && /function lose\(\)\{st='over';M\.pause\(\)/.test(h) && h.includes("st='menu';M.pause();menu()") && h.includes('if(document.hidden){save();M.pause()}else musicOn()'));
 t('소리 끄기 버튼이 노래도 끈다', h.includes("if(sound)musicOn();else M.pause()"));
 t('움직임을 줄이는 설정을 켠 기기에서는 떠다니지 않는다', h.includes('@media (prefers-reduced-motion:reduce){.c .yc b,#face,#pic{animation:none}}'));
