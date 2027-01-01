@@ -76,10 +76,13 @@ t('맞게 놓으면 같은 줄·구역·둘레 칸에 ✕가 저절로 찍힌다
 t('손가락으로 그으면 ✕가 이어진다', h.includes("board.addEventListener('pointermove'") && h.includes('touch-action:none'));
 t('오늘의 문제는 하루에 처음 푼 것만 점수로 친다', h.includes('counts=!(daily&&dailyDone())') && h.includes('score=counts?QN.score(level,secs,mistakes,hintsUsed):0'));
 t('풀던 판을 기기에 저장하고 이어서 푼다', h.includes("localStorage.setItem('sudoku-save'") && h.includes('id="cont"') && h.includes('function resume()'));
-t('못 푼 판은 순위표에 올리지 않는다', h.includes('if(saving||score<=0)return') && /function lose\(\)\{st='over';clearSave\(\);score=0/.test(h));
+t('못 푼 판은 순위표에 올리지 않는다', h.includes('if(saving||score<=0)return') && /function lose\(\)\{st='over';M\.pause\(\);clearSave\(\);score=0/.test(h));
 t('윤철이 얼굴은 머리만 오려 낸 그림을 쓴다', h.includes('url(/yc-sudoku-heads.webp)') && fs.existsSync(path.join(__dirname, '..', 'frontend/yc-sudoku-heads.webp')) && fs.statSync(path.join(__dirname, '..', 'frontend/yc-sudoku-heads.webp')).size < 100 * 1024);
 t('판 위의 윤철이는 동그라미 틀이 없고 둥둥 떠 있다', (() => { const m = h.match(/\.c \.yc\{[^}]*\}\n\.c \.yc b\{[^}]*\}/); return !!m && !/border-radius|border:/.test(m[0]) && m[0].includes('animation:float'); })());
 t('얼굴 그림은 목 없이 얼굴만이다 (한 칸이 160x170, 다섯 표정이 한 줄)', h.includes('aspect-ratio:160/170') && h.includes('/500% 100% no-repeat'));
+t('배경 노래: 도메니코 가사로 만든 노래 파일을 끊김 없이 반복한다', h.includes("fetch('/yc-sudoku-song.mp3')") && h.includes('s.loopStart=M.a;s.loopEnd=M.b') && fs.existsSync(path.join(__dirname, '..', 'frontend/yc-sudoku-song.mp3')) && fs.statSync(path.join(__dirname, '..', 'frontend/yc-sudoku-song.mp3')).size < 1.5 * 1024 * 1024);
+t('노래는 푸는 동안만 나오고, 끝나거나 메뉴로 가거나 화면을 떠나면 멈춘다', /function win\(\)\{st='over';M\.pause\(\)/.test(h) && /function lose\(\)\{st='over';M\.pause\(\)/.test(h) && h.includes("st='menu';M.pause();menu()") && h.includes('if(document.hidden){save();M.pause()}else musicOn()'));
+t('소리 끄기 버튼이 노래도 끈다', h.includes("if(sound)musicOn();else M.pause()"));
 t('움직임을 줄이는 설정을 켠 기기에서는 떠다니지 않는다', h.includes('@media (prefers-reduced-motion:reduce){.c .yc b,#face,#pic{animation:none}}'));
 t('참고한 앱의 이름이나 캐릭터 말을 화면에 쓰지 않는다', !/hamdoku|hamster|햄스터|햄토리 /i.test(h.replace(/\/\*[\s\S]*?\*\//g, '')));
 t('순위표는 sudoku_scores 표, 20등까지, 인스타 아이디만', h.includes('/rest/v1/sudoku_scores') && h.includes('rows.length>=20') && h.includes('function igId('));
