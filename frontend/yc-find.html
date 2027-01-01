@@ -36,12 +36,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfeaf6;font-family:-a
 #fx2{font-size:19px;font-weight:900;color:#ffd84a;margin-top:2px;min-height:24px}
 #ov{position:fixed;inset:0;z-index:5;background:rgba(20,32,58,.94);color:#fff;display:flex;flex-direction:column;align-items:center;overflow:auto;padding:calc(env(safe-area-inset-top) + 22px) 18px calc(env(safe-area-inset-bottom) + 22px);text-align:center}
 #ov[hidden]{display:none}
+#ov>*{flex-shrink:0}   /* 화면이 짧아도 순위표가 찌그러지지 않게: 줄이지 않고 화면을 내려서 본다 */
 #fs{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 10px);flex:none;padding:8px 10px;font-size:12px}
 #ttl{font-size:28px;margin:6px 0 8px;font-weight:900}
-#hero{width:min(60vw,236px);aspect-ratio:4/5;object-fit:cover;border-radius:18px;border:3px solid #ffd84a;margin:2px 0 12px;background:#000;flex:none;pointer-events:none}
+#hero{width:min(46vw,184px);aspect-ratio:4/5;object-fit:cover;border-radius:18px;border:3px solid #ffd84a;margin:2px 0 12px;background:#000;flex:none;pointer-events:none}
 #hero[hidden]{display:none}
 html.dk,html.dk body{background:#1b2a4a}
-#desc{font-size:14.5px;line-height:1.75;margin:0 0 14px;word-break:keep-all;max-width:420px;opacity:.95}
+#desc{list-style:none;margin:0 0 14px;padding:10px 14px;width:100%;max-width:340px;text-align:left;font-size:14px;line-height:1.5;word-break:keep-all;background:rgba(255,255,255,.08);border-radius:14px;display:grid;gap:5px}
+#desc[hidden]{display:none}
+#desc li{display:grid;grid-template-columns:24px 1fr;align-items:start}
+#desc b{color:#ffd84a}
 #big{font-size:44px;font-weight:900;color:#ffd84a;line-height:1.1}
 #sub{font-size:14px;opacity:.9;margin:4px 0 12px}
 .btn{border:0;border-radius:14px;font-weight:800;font-size:17px;padding:14px 22px;background:#ffd84a;color:#14203a;min-width:150px}
@@ -50,10 +54,12 @@ html.dk,html.dk body{background:#1b2a4a}
 #rec{display:flex;gap:8px;justify-content:center;margin:12px 0 4px;width:100%;max-width:360px}
 #rec[hidden]{display:none}
 #nick{flex:1;min-width:0;border:0;border-radius:12px;padding:12px;font-size:16px;text-align:center}
-#boardList{list-style:none;margin:10px 0 0;padding:0;width:100%;max-width:360px;max-height:34vh;overflow:auto;text-align:left}
-#boardList li{display:flex;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;font-size:14px}
-#boardList li:nth-child(odd){background:rgba(255,255,255,.07)}
-#boardList li.me{background:rgba(255,216,74,.25);font-weight:800}
+#bt{font-size:16px;font-weight:900;margin:14px 0 0;color:#ffd84a}
+#boardList{list-style:none;margin:8px 0 0;padding:0;width:100%;max-width:360px;text-align:left;display:grid;gap:5px}
+#boardList li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-radius:11px;font-size:15px;font-weight:700;background:rgba(255,255,255,.09)}
+#boardList li span:last-child{flex:none;font-variant-numeric:tabular-nums}
+#boardList li span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#boardList li.me{background:rgba(255,216,74,.28);font-weight:900;outline:2px solid #ffd84a}
 #boardList a{color:#9fd0ff;text-decoration:none}
 #boardNote{font-size:13px;min-height:18px;margin:6px 0;color:#ffd84a}
 #pap,#home{color:#cfe1ff;font-size:14px;margin-top:10px;text-decoration:none}
@@ -80,11 +86,17 @@ html.dk,html.dk body{background:#1b2a4a}
   <button id="fs" class="tb" type="button" hidden>전체화면</button>
   <h1 id="ttl">윤철이를 찾아라</h1>
   <video id="hero" src="/yc-find-hero.mp4" poster="/yc-find-hero.jpg" autoplay muted loop playsinline preload="metadata" disablepictureinpicture></video>
-  <p id="desc">판마다 보여 주는 윤철이와 <b>윗옷, 바지, 표정이 모두 똑같은</b> 한 명을 찾아서 눌러.<br>찾으면 시간이 늘고, 틀리면 3초가 줄어.<br>연속으로 맞히면 점수가 불어나.<br>걷는 판, 정전 판, 물구나무 판이 섞여 나와.</p>
+  <ul id="desc">
+    <li><span>🔍</span><span><b>윗옷, 바지, 표정</b>이 똑같은 윤철이를 찾아 눌러.</span></li>
+    <li><span>⏱</span><span>찾으면 시간이 늘고, 틀리면 3초가 줄어.</span></li>
+    <li><span>🔥</span><span>연속으로 맞히면 점수가 불어나.</span></li>
+    <li><span>🎲</span><span>걷는 판, 정전 판, 물구나무 판도 나와.</span></li>
+  </ul>
   <div id="res" hidden><div id="big">0점</div><div id="sub"></div></div>
   <div id="row"><button id="go" class="btn" type="button">시작</button><button id="share" class="btn g" type="button" hidden>스토리 자랑</button></div>
   <div id="rec" hidden><input id="nick" maxlength="30" placeholder="인스타 아이디" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="sv" class="btn" type="button" style="min-width:0">저장</button></div>
   <div id="boardNote"></div>
+  <div id="bt">🏆 순위표</div>
   <ol id="boardList"></ol>
   <a id="pap" href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener noreferrer">@pap_magazine</a>
   <a id="home" href="/yc-games.html">게임방으로</a>

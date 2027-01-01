@@ -70,6 +70,9 @@ t('순위표의 바로 윗사람까지 몇 점 남았는지 보여 준다', h.in
 t('시간이 끝나면 어디 있었는지 보여 주고 나서 끝 화면', h.includes("ph='reveal'") && /else if\(ph==='reveal'\)\{pt\+=dt;if\(pt>=1\.6\)over\(\)\}/.test(h));
 t('내 최고 기록을 기기에 기억한다 (순위표가 안 돼도)', h.includes("localStorage.setItem('find-best'"));
 t('그림판에서 화면이 끌려 움직이지 않는다 (정전 판에서 손가락으로 비출 때)', h.includes('touch-action:none'));
+t('순위표가 찌그러지지 않는다 (화면이 짧으면 내려서 본다, 줄 높이를 줄이지 않는다)', h.includes('#ov>*{flex-shrink:0}') && !/#boardList\{[^}]*max-height/.test(h));
+t('순위표에 제목이 있고 내 줄은 테두리로 표시한다', h.includes('id="bt"') && /#boardList li\.me\{[^}]*outline/.test(h));
+t('설명은 네 줄 목록이고, 끝 화면에서는 숨는다', (h.match(/<ul id="desc">[\s\S]*?<\/ul>/) || [''])[0].split('<li>').length === 5 && h.includes('#desc[hidden]{display:none}'));
 t('npm test 에 이 테스트가 묶여 있다', pkg.includes('node tests/yc-find.test.js'));
 
 console.log(`\nyc-find: ${pass} passed, ${fail} failed`);
