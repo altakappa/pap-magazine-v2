@@ -77,7 +77,9 @@ t('손가락으로 그으면 ✕가 이어진다', h.includes("board.addEventLis
 t('오늘의 문제는 하루에 처음 푼 것만 점수로 친다', h.includes('counts=!(daily&&dailyDone())') && h.includes('score=counts?QN.score(level,secs,mistakes,hintsUsed):0'));
 t('풀던 판을 기기에 저장하고 이어서 푼다', h.includes("localStorage.setItem('sudoku-save'") && h.includes('id="cont"') && h.includes('function resume()'));
 t('못 푼 판은 순위표에 올리지 않는다', h.includes('if(saving||score<=0)return') && /function lose\(\)\{st='over';clearSave\(\);score=0/.test(h));
-t('윤철이 얼굴은 달리기 게임의 표정 그림을 쓴다 (새 그림 파일 없음)', h.includes('url(/yc-run3d-faces.webp)') && fs.existsSync(path.join(__dirname, '..', 'frontend/yc-run3d-faces.webp')));
+t('윤철이 얼굴은 머리만 오려 낸 그림을 쓴다', h.includes('url(/yc-sudoku-heads.webp)') && fs.existsSync(path.join(__dirname, '..', 'frontend/yc-sudoku-heads.webp')) && fs.statSync(path.join(__dirname, '..', 'frontend/yc-sudoku-heads.webp')).size < 100 * 1024);
+t('판 위의 윤철이는 동그라미 틀이 없고 둥둥 떠 있다', (() => { const m = h.match(/\.c \.yc\{[^}]*\}\n\.c \.yc b\{[^}]*\}/); return !!m && !/border-radius|border:/.test(m[0]) && m[0].includes('animation:float'); })());
+t('움직임을 줄이는 설정을 켠 기기에서는 떠다니지 않는다', h.includes('@media (prefers-reduced-motion:reduce){.c .yc b,#face,#pic{animation:none}}'));
 t('참고한 앱의 이름이나 캐릭터 말을 화면에 쓰지 않는다', !/hamdoku|hamster|햄스터|햄토리 /i.test(h.replace(/\/\*[\s\S]*?\*\//g, '')));
 t('순위표는 sudoku_scores 표, 20등까지, 인스타 아이디만', h.includes('/rest/v1/sudoku_scores') && h.includes('rows.length>=20') && h.includes('function igId('));
 t('순위표가 찌그러지지 않는다', h.includes('#ov>*{flex-shrink:0}'));

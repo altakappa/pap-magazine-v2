@@ -16,8 +16,9 @@ html.dk,html.dk body{background:#1b2a4a}
 button{font-family:inherit;color:inherit}
 #app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 8px);gap:8px;background:#eef3fa}
 #top{width:100%;max-width:480px;display:flex;align-items:center;gap:8px;flex:none}
-#face{width:52px;height:52px;border-radius:50%;border:3px solid #14203a;flex:none;background:#c9946f url(/yc-run3d-faces.webp) 0 0/200% 200% no-repeat}
-#face.f1{background-position:100% 0}#face.f2{background-position:0 100%}#face.f3{background-position:100% 100%}
+/* 윤철이 얼굴: 동그라미 틀 없이 얼굴만 오려 낸 그림(5가지 표정이 한 줄: 평소, 웃음, 찡그림, 화남, 놀람)을 둥둥 띄운다 */
+#face{width:46px;height:58px;flex:none;background:url(/yc-sudoku-heads.webp) 0 0/500% 100% no-repeat;animation:float 2.8s ease-in-out infinite;filter:drop-shadow(0 2px 0 rgba(20,32,58,.3))}
+#face.f0,#pic.f0{background-position:25% 0}#face.f1,#pic.f1{background-position:50% 0}#face.f2,#pic.f2{background-position:75% 0}#face.f3,#pic.f3{background-position:100% 0}
 #say{flex:1;min-width:0;min-height:38px;display:flex;align-items:center;padding:6px 12px;border-radius:14px 14px 14px 4px;background:#fff;border:2px solid #14203a;font-size:14px;font-weight:800;word-break:keep-all}
 #info{flex:none;text-align:right;font-size:12.5px;font-weight:700;line-height:1.35}
 #time{font-size:17px;font-weight:900;font-variant-numeric:tabular-nums}
@@ -30,10 +31,14 @@ button{font-family:inherit;color:inherit}
 .c.auto .x{color:rgba(20,32,58,.2)}
 .c.bad .x{color:#e0322f}
 .c.bad{animation:shake .35s}
-.c .yc{width:84%;height:84%;border-radius:50%;border:2.5px solid #14203a;background:#c9946f url(/yc-run3d-faces.webp) 0 0/200% 200% no-repeat;animation:drop .28s ease;pointer-events:none}
-.c.hint .yc{border-color:#1f9a57}
-#board.win .yc{background-position:100% 100%;animation:pop .6s ease both}
-#board.lost .c.ans .yc{opacity:.5;animation:none;border-style:dashed}
+.c .yc{height:92%;aspect-ratio:160/202;animation:drop .28s ease;pointer-events:none;display:block}
+.c .yc b{display:block;width:100%;height:100%;background:url(/yc-sudoku-heads.webp) 25% 0/500% 100% no-repeat;animation:float 2.8s ease-in-out infinite;filter:drop-shadow(0 2px 0 rgba(20,32,58,.35))}
+.c.hint .yc b{filter:drop-shadow(0 0 3px #1f9a57) drop-shadow(0 0 3px #1f9a57)}
+#board.win .yc{animation:pop .6s ease both}
+#board.win .yc b{background-position:100% 0}
+#board.lost .c.ans .yc b{opacity:.45;animation:none;filter:grayscale(1)}
+@keyframes float{0%,100%{transform:translateY(3%) rotate(-4deg)}50%{transform:translateY(-5%) rotate(4deg)}}
+@media (prefers-reduced-motion:reduce){.c .yc b,#face,#pic{animation:none}}
 @keyframes drop{0%{transform:scale(.3)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.25)}100%{transform:scale(1)}}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
@@ -48,8 +53,7 @@ button{font-family:inherit;color:inherit}
 #ttl{font-size:28px;margin:6px 0 8px;font-weight:900}
 #big{font-size:44px;font-weight:900;color:#ffd84a;line-height:1.1}
 #sub{font-size:14px;opacity:.9;margin:4px 0 12px}
-#pic.f1{background-position:100% 0}#pic.f3{background-position:100% 100%}
-#pic{width:96px;height:96px;border-radius:50%;border:4px solid #ffd84a;margin:2px 0 12px;background:#c9946f url(/yc-run3d-faces.webp) 0 0/200% 200% no-repeat}
+#pic{width:100px;height:126px;margin:2px 0 12px;background:url(/yc-sudoku-heads.webp) 0 0/500% 100% no-repeat;animation:float 2.8s ease-in-out infinite;filter:drop-shadow(0 3px 0 rgba(0,0,0,.3))}
 #desc{list-style:none;margin:0 0 14px;padding:10px 14px;width:100%;max-width:340px;text-align:left;font-size:14px;line-height:1.5;word-break:keep-all;background:rgba(255,255,255,.08);border-radius:14px;display:grid;gap:5px}
 #desc[hidden]{display:none}
 #desc li{display:grid;grid-template-columns:24px 1fr;align-items:start}
@@ -128,7 +132,8 @@ button{font-family:inherit;color:inherit}
    - 오늘의 문제: 날짜로 정해지는 문제라 모두가 같은 판을 푼다. 하루에 처음 푼 것만 점수로 치고, 매일 풀면 연속 기록이 쌓인다.
    - 점수 = 난이도 기본 점수 + 남은 시간 보너스 - 실수 - 힌트. 다 풀어야 순위표에 올릴 수 있다.
    - 풀던 판은 기기에 저장해 두어서, 화면을 닫았다 열어도 이어서 풀 수 있다.
-   - 새 그림 파일 없음. 윤철이 얼굴은 달리기 게임의 표정 그림(yc-run3d-faces.webp).
+   - 윤철이 얼굴(yc-sudoku-heads.webp)은 3D 윤철이의 머리만 오려 낸 그림이다. 동그라미 틀 없이 얼굴 그대로 둥둥 떠 있다
+     (2027-01-01 도메니코 "윤철이 얼굴을 동그라미 안에 넣지 않고 그냥 윤철이 얼굴 그대로 떠다니게해줘").
    - 순위(인스타 아이디, 20등), 스토리 자랑, 전체화면은 다른 게임과 같은 부품. 순위표 표는 sudoku_scores. */
 'use strict';
 /*LOGIC-START*/
@@ -197,8 +202,8 @@ function sfx(k){if(k==='ok'){beep(660,990,.1,'triangle',.14);setTimeout(()=>beep
   else if(k==='win'){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,f*1.5,.2,'triangle',.16),i*130))}else if(k==='lose')beep(400,90,.6,'sawtooth',.18)}
 function buzz(p){if(navigator.vibrate)try{navigator.vibrate(p)}catch(_){}}
 
-/* 윤철이 반응: 표정 0 웃음, 1 찡그림, 2 화남, 3 놀람 */
-function say(txt,face,ms){$('say').textContent=txt;$('face').className=face?'f'+face:'';clearTimeout(sayT);if(ms)sayT=setTimeout(()=>{$('face').className='';$('say').textContent=pickOne(SAY.idle)},ms)}
+/* 윤철이 반응: 표정 0 웃음, 1 찡그림, 2 화남, 3 놀람. 안 주면 평소 얼굴(안경) */
+function say(txt,face,ms){$('say').textContent=txt;$('face').className=face==null?'':'f'+face;clearTimeout(sayT);if(ms)sayT=setTimeout(()=>{$('face').className='';$('say').textContent=pickOne(SAY.idle)},ms)}
 
 /* 판 만들기: 칸마다 구역 색을 칠하고, 구역이 바뀌는 쪽에만 굵은 선을 긋는다 */
 function build(){board.textContent='';board.className='';board.style.gridTemplateColumns='repeat('+n+',1fr)';board.style.gridTemplateRows='repeat('+n+',1fr)';cells=[];shown=new Array(n*n).fill(-1);
@@ -206,7 +211,7 @@ function build(){board.textContent='';board.className='';board.style.gridTemplat
     c.style.borderWidth=w(y>0?i-n:-1)+'px '+w(x<n-1?i+1:-1)+'px '+w(y<n-1?i+n:-1)+'px '+w(x>0?i-1:-1)+'px';board.appendChild(c);cells.push(c)}}
 function paint(){for(let i=0;i<n*n;i++){const s=cell[i],k=s*2+(hinted[i]?1:0);if(shown[i]===k)continue;shown[i]=k;const c=cells[i];
     c.className='c'+(s===2?' auto':s===4?' bad':'')+(hinted[i]?' hint':'');c.textContent='';
-    if(s===1||s===2||s===4){const x=document.createElement('span');x.className='x';x.textContent='✕';c.appendChild(x)}else if(s===3){const f=document.createElement('i');f.className='yc';c.appendChild(f)}}
+    if(s===1||s===2||s===4){const x=document.createElement('span');x.className='x';x.textContent='✕';c.appendChild(x)}else if(s===3){const f=document.createElement('i'),b=document.createElement('b');f.className='yc';b.style.animationDelay=(-Math.random()*2.8).toFixed(2)+'s';f.appendChild(b);c.appendChild(f)}}
   $('hearts').textContent='❤️'.repeat(Math.max(0,MAXMISS-mistakes))+'🖤'.repeat(Math.min(MAXMISS,mistakes));
   const h=$('hint');h.textContent='💡 힌트 '+hintsLeft;h.disabled=hintsLeft<=0;$('undo').disabled=!undo.length;$('lvName').textContent=LVNAME[level]}
 function fmt(s){const m=Math.floor(s/60);return (m<10?'0':'')+m+':'+(s%60<10?'0':'')+s%60}
@@ -253,7 +258,7 @@ function note(t){$('boardNote').textContent=t||''}
 function menu(){const s=loadSave(),dd=dailyDone(),sk=streakNow();$('ttl').textContent='윤철이 스도쿠';$('pic').className='';$('res').hidden=true;$('desc').hidden=false;$('lv').hidden=false;$('daily').hidden=false;$('row').hidden=true;$('rec').hidden=true;$('cont').hidden=!s;
   if(s)$('cont').textContent='이어서 풀기 ('+LVNAME[s.level]+' '+fmt(s.secs)+')';$('daily').textContent=dd?'📅 오늘의 문제 ✓ (다시 풀기는 연습)':'📅 오늘의 문제';$('streak').hidden=false;$('streak').textContent=sk>0?'🔥 '+sk+'일 연속으로 풀었어':'';
   note('');$('ov').hidden=false;dark(true);loadBoard()}
-function begin(){st='play';undo=[];drag=null;$('ov').hidden=true;dark(false);build();tickTime();paint();say(pickOne(SAY.idle),0,0)}
+function begin(){st='play';undo=[];drag=null;$('ov').hidden=true;dark(false);build();tickTime();paint();say(pickOne(SAY.idle),null,0)}
 function newGame(lv){level=lv;n=QN.SIZE[lv];$('ttl').textContent='문제 만드는 중...';setTimeout(()=>{const daily=lv==='daily',g=QN.make(n,daily?QN.rng(today()):Math.random);if(!g){$('ttl').textContent='문제를 못 만들었어. 다시 눌러 줘';return}
   reg=g.reg;sol=g.sol;cell=new Array(n*n).fill(0);hinted=new Array(n*n).fill(0);counts=!(daily&&dailyDone());secs=0;mistakes=0;hintsLeft=3;hintsUsed=0;begin();save()},40)}
 function resume(){const s=loadSave();if(!s){menu();return}level=s.level;n=s.n;reg=s.reg;sol=s.sol;cell=s.cell;hinted=s.hinted||new Array(n*n).fill(0);counts=s.counts!==false;secs=s.secs||0;mistakes=s.mistakes||0;hintsLeft=s.hintsLeft==null?3:s.hintsLeft;hintsUsed=s.hintsUsed||0;begin()}
@@ -261,7 +266,7 @@ function endScreen(won){$('desc').hidden=true;$('lv').hidden=true;$('daily').hid
 function win(){st='over';clearSave();score=counts?QN.score(level,secs,mistakes,hintsUsed):0;if(level==='daily'&&counts)dailyWon();board.classList.add('win');sfx('win');buzz([30,60,30,60,80]);say('해냈다!!',3,0);
   $('ttl').textContent='🎉 다 풀었다!';$('big').textContent=score?score+'점':'연습 완료';$('sub').textContent=LVNAME[level]+' · '+fmt(secs)+' · 실수 '+mistakes+'번 · 힌트 '+hintsUsed+'번'+(level==='daily'&&counts?' · 🔥 '+streakNow()+'일 연속':'');setTimeout(()=>endScreen(true),1500)}
 function lose(){st='over';clearSave();score=0;sfx('lose');say('다음엔 할 수 있어',1,0);board.classList.add('lost');
-  for(let y=0;y<n;y++){const i=y*n+sol[y];if(cell[i]!==3){const c=cells[i];c.textContent='';const f=document.createElement('i');f.className='yc';c.appendChild(f);c.classList.add('ans')}}   /* 정답 자리를 흐리게 보여 준다 */
+  for(let y=0;y<n;y++){const i=y*n+sol[y];if(cell[i]!==3){const c=cells[i];c.textContent='';const f=document.createElement('i');f.className='yc';f.appendChild(document.createElement('b'));c.appendChild(f);c.classList.add('ans')}}   /* 정답 자리를 흐리게 보여 준다 */
   $('ttl').textContent='하트를 다 썼어';$('big').textContent='아쉽다!';$('sub').textContent=LVNAME[level]+' · '+fmt(secs);setTimeout(()=>endScreen(false),1800)}
 document.querySelectorAll('#lv .btn').forEach(b=>b.addEventListener('click',()=>newGame(b.dataset.lv)));
 $('daily').addEventListener('click',()=>newGame('daily'));$('cont').addEventListener('click',resume);$('again').addEventListener('click',menu);
