@@ -45,7 +45,13 @@ t('한 기기 한 줄로 저장한다 (더 낮은 점수로 덮어쓰지 않는 
 t('순위표의 아이디를 누르면 그 인스타로 간다', h.includes("'https://www.instagram.com/'+ig+'/'"));
 t('스토리 자랑과 전체화면이 다른 게임과 같은 부품을 쓴다', h.includes('/yc-share.js?v=2') && h.includes('/yc-full.js') && h.includes("YCShare.prepare({game:'find'"));
 t('끝 화면: 다시하기, 스토리 자랑, 그 아래 @pap_magazine', h.includes('다시하기') && h.includes('스토리 자랑') && h.indexOf('id="share"') < h.indexOf('id="pap"') && h.includes('https://www.instagram.com/pap_magazine/'));
-t('음악은 달리기와 같은 방식(빈 소리 없이 반복)', h.includes('createBufferSource') && h.includes('loopEnd') && h.includes('yc-jelly-jump.mp3'));
+t('배경음악은 노래 파일 없이 화면에서 직접 연주한다 (반복 가락 + 북소리)', !h.includes('.mp3') && h.includes('const SONG=[HOOK1,HOOK2') && h.includes('M.kick(t)') && h.includes('setInterval(M.tick,50)'));
+t('가락은 8마디(128칸)로 돌고 같은 가락(훅)이 되풀이된다', h.includes('M.pos=(M.pos+1)%128') && /HOOK1,HOOK2,\[\[0,84/.test(h));
+t('음악을 멈추면 미리 걸어 둔 소리도 같이 꺼진다', /pause\(\)\{if\(!M\.on\)return;M\.on=false;clearInterval\(M\.tm\);const b=M\.bus;M\.bus=null/.test(h));
+t('시간이 7초 아래면 음악이 조금 빨라진다', h.includes('M.setRate(timeL<=7?1.15:1)'));
+t('시작 화면에 윤철이 영상이 소리 없이 반복된다 (아이폰에서 전체화면으로 튀지 않게)', /<video id="hero"[^>]*autoplay muted loop playsinline/.test(h) && fs.existsSync(path.join(__dirname, '..', 'frontend/yc-find-hero.mp4')) && fs.existsSync(path.join(__dirname, '..', 'frontend/yc-find-hero.jpg')));
+t('시작 화면 영상은 1MB 아래다 (휴대폰 데이터 아끼기)', fs.statSync(path.join(__dirname, '..', 'frontend/yc-find-hero.mp4')).size < 1024 * 1024);
+t('게임이 시작되면 영상을 멈춘다', /function start\(\)\{heroOn\(false\)/.test(h));
 t('검색에 안 잡히게 해 둔다 (다른 게임과 같게)', h.includes('<meta name="robots" content="noindex,nofollow">'));
 t('게임방에 카드가 있고 순위 1~3등을 보여 준다', games.includes('href="/yc-find.html"') && games.includes('id="topFind"') && games.includes("top3('find_scores','topFind')"));
 t('게임방 카드는 새 그림 파일 없이 달리기 게임의 표정 그림만 쓴다', games.includes('.art.find') && /\.art\.find \.p i\{[^}]*url\(\/yc-run3d-faces\.webp\)/.test(games));

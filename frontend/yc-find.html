@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" class="dk">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
@@ -38,6 +38,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfeaf6;font-family:-a
 #ov[hidden]{display:none}
 #fs{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 10px);flex:none;padding:8px 10px;font-size:12px}
 #ttl{font-size:28px;margin:6px 0 8px;font-weight:900}
+#hero{width:min(60vw,236px);aspect-ratio:4/5;object-fit:cover;border-radius:18px;border:3px solid #ffd84a;margin:2px 0 12px;background:#000;flex:none;pointer-events:none}
+#hero[hidden]{display:none}
+html.dk,html.dk body{background:#1b2a4a}
 #desc{font-size:14.5px;line-height:1.75;margin:0 0 14px;word-break:keep-all;max-width:420px;opacity:.95}
 #big{font-size:44px;font-weight:900;color:#ffd84a;line-height:1.1}
 #sub{font-size:14px;opacity:.9;margin:4px 0 12px}
@@ -76,7 +79,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfeaf6;font-family:-a
 <div id="ov">
   <button id="fs" class="tb" type="button" hidden>전체화면</button>
   <h1 id="ttl">윤철이를 찾아라</h1>
-  <p id="desc">위에 크게 보이는 윤철이와 <b>윗옷, 바지, 표정이 모두 똑같은</b> 한 명을 찾아서 눌러.<br>찾으면 시간이 늘고, 틀리면 3초가 줄어.<br>연속으로 맞히면 점수가 불어나.<br>걷는 판, 정전 판, 물구나무 판이 섞여 나와.</p>
+  <video id="hero" src="/yc-find-hero.mp4" poster="/yc-find-hero.jpg" autoplay muted loop playsinline preload="metadata" disablepictureinpicture></video>
+  <p id="desc">판마다 보여 주는 윤철이와 <b>윗옷, 바지, 표정이 모두 똑같은</b> 한 명을 찾아서 눌러.<br>찾으면 시간이 늘고, 틀리면 3초가 줄어.<br>연속으로 맞히면 점수가 불어나.<br>걷는 판, 정전 판, 물구나무 판이 섞여 나와.</p>
   <div id="res" hidden><div id="big">0점</div><div id="sub"></div></div>
   <div id="row"><button id="go" class="btn" type="button">시작</button><button id="share" class="btn g" type="button" hidden>스토리 자랑</button></div>
   <div id="rec" hidden><input id="nick" maxlength="30" placeholder="인스타 아이디" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="sv" class="btn" type="button" style="min-width:0">저장</button></div>
@@ -98,6 +102,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfeaf6;font-family:-a
 
    2027-01-01 도메니코 "왼쪽위에 윤철이 표정이 알아보기 힘들어. 재미요소를 극대화해줘"
    - 목표 카드: 얼굴만 크게 확대한 칸을 따로 둔다. 판이 시작될 때 목표를 화면 가운데에 크게 보여 준다(카드를 누르면 다시 본다).
+   - (같은 날) 시작 화면에 도메니코가 준 윤철이 새해 영상을 소리 없이 반복해서 띄운다. 배경음악은 노래 파일 대신 이 화면에서 직접 연주한다.
    - 재미: 연속 맞히기 배수, 번개 보너스, 색종이, 틀리면 말풍선, 걷는 판·정전 판·물구나무 판, PAP 로고 보너스, 돋보기 힌트,
      순위표의 바로 윗사람을 따라잡는 표시, 시간이 끝나면 어디 있었는지 보여 주기. */
 'use strict';
@@ -181,26 +186,37 @@ function drawHead(g,c,f,x,y,s){g.drawImage(HEAD,x,y,s,s);if(COLORS[c])g.drawImag
   if(f>0)g.drawImage(HFACES,(f-1)*HTW,0,HTW,HTH,x+s*HFX,y+s*HFY,s*HFW,s*HFH)}
 function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
 
-/* 소리: 달리기 게임과 같은 방식(음악과 효과음이 한 줄기, 빈 소리 없이 반복). 이 게임은 속도를 바꾸지 않는다. */
+/* 소리: 효과음과 배경음악이 같은 소리 줄기(WebAudio)를 쓴다. */
 let actx=null;const AC=window.AudioContext||window.webkitAudioContext;
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function actxGet(){if(!actx&&AC){actx=new AC();try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
   actx.addEventListener('statechange',()=>{if(actx.state!=='running'&&M.on&&!document.hidden)actx.resume().catch(()=>{})})}return actx}
-const M={wa:!!AC&&(!IOS||'audioSession' in navigator),buf:null,src:null,g:null,el:null,on:false,pos:0,t0:0,rate:1,a:0,b:0,
-  elGet(){if(!M.el){M.el=new Audio('/yc-jelly-jump.mp3');M.el.loop=true;M.el.preload='auto';M.el.setAttribute('playsinline','')}return M.el},
-  load(){if(!M.wa){M.elGet();return}
-    fetch('/yc-jelly-jump.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(ab=>new Promise((ok,no)=>actxGet().decodeAudioData(ab,ok,no))).then(b=>{
-      const d=b.getChannelData(0),n=d.length;let i=0,j=n-1;while(i<n&&Math.abs(d[i])<.004)i++;while(j>i&&Math.abs(d[j])<.004)j--;
-      M.a=i/b.sampleRate;M.b=(j+1)/b.sampleRate;if(M.b-M.a<1){M.a=0;M.b=b.duration}
-      M.buf=b;if(M.on){if(M.el)M.el.pause();M.start()}}).catch(()=>{M.wa=false;if(M.on)M.play()})},
-  start(){if(M.src||!M.buf)return;const c=actxGet(),s=c.createBufferSource();s.buffer=M.buf;s.loop=true;s.loopStart=M.a;s.loopEnd=M.b;s.playbackRate.value=M.rate;
-    if(!M.g){M.g=c.createGain();M.g.connect(c.destination)}s.connect(M.g);s.start(0,M.a+M.pos%(M.b-M.a));M.src=s;M.t0=c.currentTime},
-  sync(){if(M.src){const t=actx.currentTime;M.pos=(M.pos+(t-M.t0)*M.rate)%(M.b-M.a);M.t0=t}},
-  play(){M.on=true;if(M.wa){const c=actxGet();if(c.state!=='running')c.resume().catch(()=>{});if(M.buf){M.start();return}}
-    const pr=M.elGet().play();if(pr&&pr.catch)pr.catch(()=>{})},
-  pause(){M.on=false;if(M.src){M.sync();try{M.src.stop()}catch(e){}try{M.src.disconnect()}catch(e){}M.src=null}if(M.el)M.el.pause()},
-  setRate(r){if(r===M.rate)return;if(M.src){M.sync();M.src.playbackRate.setTargetAtTime(r,actx.currentTime,.12)}M.rate=r}};
-M.load();
+/* 배경음악: 노래 파일 없이 이 화면에서 직접 연주한다 (2027-01-01 도메니코 "배경음악 반복적인 훅과 비트 귀여운 느낌의 멜로디로 변경").
+   8마디짜리 짧은 가락이 계속 돈다. 가락(네모 소리 + 한 옥타브 위 종소리), 통통 튀는 베이스, 엇박 화음, 쿵·짝·칙 북소리.
+   시간이 7초 아래로 떨어지면 조금 빨라진다(음 높이는 그대로). */
+const BPM=124,SPB=60/BPM/4,mtof=m=>440*Math.pow(2,(m-69)/12);
+const CH=[[48,[60,64,67]],[45,[57,60,64]],[41,[53,57,60]],[43,[55,59,62]]];   /* 도 라 파 솔: 베이스 음과 화음 */
+const HOOK1=[[0,79,2],[2,76,2],[4,79,2],[6,84,2],[8,83,2],[10,79,4]],HOOK2=[[0,81,2],[2,76,2],[4,81,2],[6,84,2],[8,83,2],[10,81,3],[14,79,2]];
+const SONG=[HOOK1,HOOK2,[[0,77,2],[2,81,2],[4,84,2],[6,81,2],[8,77,2],[10,81,2],[12,84,2],[14,86,2]],[[0,86,2],[2,83,2],[4,79,2],[6,83,2],[8,86,4],[14,79,2]],
+  HOOK1,HOOK2,[[0,84,2],[2,81,2],[4,77,2],[6,81,2],[8,84,2],[10,86,2],[12,88,2],[14,86,2]],[[0,84,2],[2,83,2],[4,86,3],[8,84,6]]];
+const M={on:false,bus:null,lp:null,cp:null,nt:0,pos:0,tm:0,rate:1,nz:null,
+  noise(){if(!M.nz){const b=actx.createBuffer(1,Math.floor(actx.sampleRate*.3),actx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;M.nz=b}return M.nz},
+  tone(t,f,d,type,v,dst){const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+.008);
+    g.gain.exponentialRampToValueAtTime(Math.max(.0001,v*.45),t+d*.6);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(dst);o.start(t);o.stop(t+d+.03)},
+  hit(t,d,v,fq,band){const s=actx.createBufferSource(),f=actx.createBiquadFilter(),g=actx.createGain();s.buffer=M.noise();f.type=band?'bandpass':'highpass';f.frequency.value=fq;
+    g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(f).connect(g).connect(M.bus);s.start(t);s.stop(t+d+.02)},
+  kick(t){const o=actx.createOscillator(),g=actx.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(48,t+.11);g.gain.setValueAtTime(.5,t);g.gain.exponentialRampToValueAtTime(.0001,t+.16);o.connect(g).connect(M.bus);o.start(t);o.stop(t+.18)},
+  step(i,t){const bar=(i>>4)%8,s=i&15,sp=SPB/M.rate,ch=CH[(bar===7&&s>=8)?0:bar%4];
+    for(const n of SONG[bar])if(n[0]===s){const f=mtof(n[1]),d=n[2]*sp*.92;M.tone(t,f,d,'square',.055,M.lp);M.tone(t,f*2,d*.7,'sine',.035,M.bus)}   /* 가락 */
+    if(!(s&1)){const k=s>>1;M.tone(t,mtof(ch[0]+(k===6?7:k&1?12:0)),sp*1.7,'triangle',.2,M.bus)}                                                  /* 통통 베이스 */
+    if((s&3)===2)for(const m of ch[1])M.tone(t,mtof(m+12),sp*1.1,'triangle',.035,M.bus);                                                          /* 엇박 화음 */
+    if(!(s&3))M.kick(t);if(s===4||s===12||(bar===7&&s>=13))M.hit(t,.12,.16,1800,1);M.hit(t,.03,(s&3)===2?.07:.025,7000,0)},                        /* 쿵, 짝, 칙 */
+  tick(){if(!M.on||!actx||!M.bus)return;if(M.nt<actx.currentTime-.1)M.nt=actx.currentTime+.05;while(M.nt<actx.currentTime+.3){M.step(M.pos,M.nt);M.nt+=SPB/M.rate;M.pos=(M.pos+1)%128}},
+  play(){if(M.on)return;const c=actxGet();if(!c)return;if(c.state!=='running')c.resume().catch(()=>{});M.on=true;
+    if(!M.cp){M.cp=c.createDynamicsCompressor();M.cp.threshold.value=-12;M.cp.ratio.value=4;M.cp.connect(c.destination)}M.bus=c.createGain();M.bus.gain.value=1.1;M.bus.connect(M.cp);M.lp=c.createBiquadFilter();M.lp.type='lowpass';M.lp.frequency.value=2600;M.lp.connect(M.bus);
+    M.nt=c.currentTime+.08;M.tm=setInterval(M.tick,50);M.tick()},
+  pause(){if(!M.on)return;M.on=false;clearInterval(M.tm);const b=M.bus;M.bus=null;if(b){try{b.gain.setTargetAtTime(0,actx.currentTime,.02)}catch(e){}setTimeout(()=>{try{b.disconnect()}catch(e){}},400)}},
+  setRate(r){M.rate=r}};
 function beep(f0,f1,d,type,vol){if(!sound)return;try{if(!actxGet())return;if(actx.state!=='running')actx.resume().catch(()=>{});
   const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d);
   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
@@ -321,10 +337,13 @@ cv.addEventListener('pointercancel',()=>{ptr=null});
 $('tg').addEventListener('pointerdown',()=>{if(st==='play'&&ph==='play')peek=peek>0?0:1.5});   /* 목표 카드를 누르면 크게 다시 본다 */
 $('hint').addEventListener('click',()=>{if(st!=='play'||ph!=='play'||hints<=0||hintT>0)return;hints--;hintT=1.8;hintR=Math.max(70,Math.min(W,H)*.25);
   hintX=tgt.x+sw/2+(Math.random()-.5)*hintR*1.1;hintY=tgt.y+sh*.5+(Math.random()-.5)*hintR*1.1;if(mode==='d'){light.x=hintX;light.y=hintY}sfx('tick');updHud()});
-function start(){score=0;level=1;found=0;wrongN=0;streak=0;bestStreak=0;hints=2;gotLogo=0;timeL=TMAX;tgt=null;peek=0;st='play';$('ov').hidden=true;$('share').hidden=true;
+/* 시작 화면의 윤철이 영상(소리 없이 반복). 게임 중에는 멈춰서 기기가 쉬게 한다. 화면 맨 아래 띠 색도 화면에 맞춘다. */
+function heroOn(v){const h=$('hero');try{if(v){h.hidden=false;const p=h.play();if(p&&p.catch)p.catch(()=>{})}else{h.pause();h.hidden=true}}catch(e){}}
+function dark(v){document.documentElement.classList.toggle('dk',!!v)}
+function start(){heroOn(false);dark(false);score=0;level=1;found=0;wrongN=0;streak=0;bestStreak=0;hints=2;gotLogo=0;timeL=TMAX;tgt=null;peek=0;st='play';$('ov').hidden=true;$('share').hidden=true;
   newRound();updHud();rankNow=0;updRival(false);musicOn();sfx('go')}
 let localBest=0;try{localBest=Number(localStorage.getItem('find-best'))||0}catch(e){}
-function over(){st='over';M.pause();const nb=score>localBest&&score>0;if(nb){localBest=score;try{localStorage.setItem('find-best',String(score))}catch(e){}}
+function over(){st='over';dark(true);M.pause();const nb=score>localBest&&score>0;if(nb){localBest=score;try{localStorage.setItem('find-best',String(score))}catch(e){}}
   $('res').hidden=false;$('big').textContent=score+'점';$('sub').textContent='윤철이 '+found+'명 찾음 · 최고 '+bestStreak+'연속 · 틀림 '+wrongN+'번'+(nb?'':' · 내 최고 '+localBest+'점');
   $('ttl').textContent=nb?'🏆 새 최고 기록!':'시간 끝!';$('desc').hidden=true;$('go').textContent='다시하기';$('rec').hidden=false;$('ov').hidden=false;note('');if(nb)sfx('rank');submitScore()}
 let lastT=0;
@@ -343,7 +362,7 @@ function loop(now){const t=now/1000,dt=Math.min(.05,Math.max(0,t-lastT));lastT=t
       if(mode==='w')for(const s of sprites){if(!s.vx)continue;s.x+=s.vx*dt;if(s.x<-sw*.3){s.x=-sw*.3;s.vx=-s.vx}else if(s.x>W-sw*.7){s.x=W-sw*.7;s.vx=-s.vx}}
       if(timeL<=5&&timeL>0&&Math.ceil(timeL)!==lastTick){lastTick=Math.ceil(timeL);sfx('tick')}
       if(timeL<=0){timeL=0;ph='reveal';pt=0;peek=0;hintT=0;logo=null;sfx('end');flash('여기 있었는데!','')}}
-    const tb=$('tb');tb.style.width=Math.max(0,timeL/TMAX*100)+'%';tb.className=timeL<=7?'low':''}
+    const tb=$('tb');tb.style.width=Math.max(0,timeL/TMAX*100)+'%';tb.className=timeL<=7?'low':'';M.setRate(timeL<=7?1.15:1)}
   if(st==='play'||st==='over')draw(t);
   requestAnimationFrame(loop)}
 function fit(){const w=window.innerWidth,h=window.innerHeight,chg=Math.abs(w-W)>40||Math.abs(h-H)>40;DPR=Math.min(2,window.devicePixelRatio||1);W=w;H=h;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
