@@ -42,8 +42,9 @@ button{font-family:inherit;color:inherit}
 @keyframes drop{0%{transform:scale(.3)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.25)}100%{transform:scale(1)}}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
-#tools{width:100%;max-width:480px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;flex:none}
-.t{border:0;border-radius:12px;background:#fff;border:2px solid #14203a;font-weight:800;font-size:14px;padding:14px 2px}
+#tools{width:100%;max-width:480px;display:grid;grid-template-columns:repeat(4,1fr);gap:5px;flex:none}
+.t{border:0;border-radius:12px;background:#fff;border:2px solid #14203a;font-weight:800;font-size:13px;padding:14px 1px;white-space:nowrap}
+.t.on{background:#14203a;color:#ffd84a}
 .t:disabled{opacity:.4}
 #tip{width:100%;max-width:480px;font-size:12.5px;font-weight:700;text-align:center;opacity:.7;flex:none}
 #ov{position:fixed;inset:0;z-index:5;background:#16213b;color:#fff;display:flex;flex-direction:column;align-items:center;overflow:auto;padding:calc(env(safe-area-inset-top) + 22px) 18px calc(env(safe-area-inset-bottom) + 22px);text-align:center}
@@ -112,11 +113,12 @@ summary{font-size:14px;font-weight:800;cursor:pointer}
   </div>
   <div id="board"></div>
   <div id="tools">
+    <button class="t" id="xmode" type="button">✕ 표시</button>
     <button class="t" id="undo" type="button">↩ 되돌리기</button>
-    <button class="t" id="clearx" type="button">✕ 모두 지우기</button>
+    <button class="t" id="clearx" type="button">✕ 지우기</button>
     <button class="t" id="hint" type="button">💡 힌트 3</button>
   </div>
-  <div id="tip">한 번 누르면 ✕, 또 누르면 윤철이. 죽 그으면 ✕가 이어져.</div>
+  <div id="tip">누르면 윤철이가 놓여. 아닌 칸은 ✕ 표시를 켜고 누르거나, 죽 그어서 지워.</div>
 </div>
 <div id="ov">
   <button id="fs" type="button" hidden>전체화면</button>
@@ -135,7 +137,7 @@ summary{font-size:14px;font-weight:800;cursor:pointer}
   <ul id="desc">
     <li><span>🙂</span><span><b>가로줄, 세로줄, 색 구역</b>마다 윤철이는 딱 한 명.</span></li>
     <li><span>🚫</span><span>윤철이끼리는 <b>대각선으로도</b> 붙을 수 없어.</span></li>
-    <li><span>👆</span><span>한 번 누르면 ✕ 표시, 한 번 더 누르면 윤철이.</span></li>
+    <li><span>👆</span><span>자리를 누르면 윤철이가 놓여. <b>✕ 표시</b>를 켜면 아닌 칸을 ✕로 지울 수 있어.</span></li>
     <li><span>❤️</span><span>틀린 자리에 놓으면 하트가 줄어. <b>3번</b> 틀리면 끝.</span></li>
     <li><span>⭐</span><span>실수 없이 빨리 풀면 별 3개. 깰 때마다 밥(🍚)을 받아.</span></li>
     <li><span>🍚</span><span>밥으로 힌트를 더 쓰거나 하트를 살릴 수 있어.</span></li>
@@ -159,7 +161,7 @@ summary{font-size:14px;font-weight:800;cursor:pointer}
    참고한 것은 놀이 방식뿐이다(흔히 퀸즈, 스타 배틀이라 부르는 퍼즐). 그림·이름·화면 구성은 그 앱 것을 쓰지 않고 우리 게임방 모양으로 새로 만들었다.
    - 규칙: 판이 색 구역으로 나뉜다. 가로줄·세로줄·색 구역마다 윤철이가 딱 한 명, 윤철이끼리는 대각선으로도 붙을 수 없다.
    - 문제는 이 화면에서 만든다. 답이 딱 하나뿐인 문제만 낸다(찍어야 풀리는 문제 없음).
-   - 한 번 누르면 ✕(여기 아님 표시), 한 번 더 누르면 윤철이. 죽 그으면 ✕가 이어진다. 맞게 놓으면 규칙상 안 되는 칸에 ✕가 저절로 찍힌다.
+   - 한 번 누르면 윤철이. '✕ 표시'를 켜면 누를 때 ✕(여기 아님 표시)가 찍힌다. 죽 그으면 ✕가 이어진다. 맞게 놓으면 규칙상 안 되는 칸에 ✕가 저절로 찍힌다.
    - 틀린 자리에 놓으면 하트가 하나 준다. 3번 틀리면 끝. 힌트는 3번.
    - 오늘의 문제: 날짜로 정해지는 문제라 모두가 같은 판을 푼다. 하루에 처음 푼 것만 점수로 치고, 매일 풀면 연속 기록이 쌓인다.
    - 점수 = 난이도 기본 점수 + 남은 시간 보너스 - 실수 - 힌트. 다 풀어야 순위표에 올릴 수 있다.
@@ -313,7 +315,14 @@ function tryPlace(i){if(sol[Math.floor(i/n)]===i%n){place(i,false);return}
   save()}
 $('rvYes').addEventListener('click',()=>{if(st!=='pause')return;prog.rice-=50;saveProg();revived=true;mistakes=MAXMISS-1;$('rv').hidden=true;st='play';say('밥 먹고 다시 힘내자!',0,2000);paint();save()});
 $('rvNo').addEventListener('click',()=>{if(st!=='pause')return;$('rv').hidden=true;lose()});
-function tapCell(i){if(st!=='play')return;const s=cell[i];if(s===0)markX(i);else if(s===1)tryPlace(i);else sfx('tap')}
+/* 누르기 (2027-01-01 도메니코 "두번누르지 않고 한번 누를때 윤철이 뜨는데 더 낫지 않아?" → "응 그렇게해줘"):
+   보통은 한 번 누르면 바로 윤철이를 놓는다. '✕ 표시'를 켜 두면 누를 때 ✕가 찍히고, 찍힌 ✕를 다시 누르면 지워진다.
+   저절로 찍힌 ✕와 빨간 ✕ 칸은 어느 쪽에서도 눌러도 아무 일이 없다(실수로 하트가 줄지 않게). */
+let xMode=false;
+function tapCell(i){if(st!=='play')return;const s=cell[i];
+  if(xMode){if(s===0)markX(i);else if(s===1){cell[i]=0;undo=undo.filter(v=>v!==i);sfx('tap');paint();save()}else sfx('tap');return}
+  if(s===0||s===1)tryPlace(i);else sfx('tap')}
+$('xmode').addEventListener('click',()=>{xMode=!xMode;sfx('tap');$('xmode').className='t'+(xMode?' on':'');$('xmode').textContent=xMode?'✕ 표시 켜짐':'✕ 표시';say(xMode?'이제 누르면 ✕가 찍혀':'이제 누르면 내가 놓여',null,1800)});
 function undoOne(){if(st!=='play'||!undo.length)return;const i=undo.pop();if(cell[i]===1)cell[i]=0;sfx('tap');paint();save()}
 function clearX(){if(st!=='play')return;for(let i=0;i<n*n;i++)if(cell[i]===1)cell[i]=0;undo=[];sfx('tap');paint();save()}
 /* 힌트: 판마다 3번은 공짜, 그 뒤로는 밥 20그릇. 타임어택에서는 못 쓴다 */
@@ -321,7 +330,7 @@ function hint(){if(st!=='play'||mode==='ta')return;const rows=[];for(let y=0;y<n
   if(hintsLeft>0)hintsLeft--;else if(prog.rice>=20){prog.rice-=20;saveProg()}else{say('밥이 모자라 (힌트는 밥 20그릇)',1,2000);return}
   const y=pickOne(rows);hintsUsed++;place(y*n+sol[y],true)}
 $('undo').addEventListener('click',undoOne);$('clearx').addEventListener('click',clearX);$('hint').addEventListener('click',hint);
-/* 누르기와 긋기: 한 칸만 누르면 ✕ → 윤철이 순서로 바뀌고, 손가락을 다른 칸으로 옮기면 지나간 빈칸에 ✕가 이어진다 */
+/* 누르기와 긋기: 한 칸만 누르면 tapCell 이 처리하고, 손가락을 다른 칸으로 옮기면 지나간 빈칸에 ✕가 이어진다 */
 function idxAt(x,y){const r=board.getBoundingClientRect();if(x<r.left||y<r.top||x>=r.right||y>=r.bottom)return -1;return Math.min(n-1,Math.floor((y-r.top)/r.height*n))*n+Math.min(n-1,Math.floor((x-r.left)/r.width*n))}
 board.addEventListener('pointerdown',e=>{if(st!=='play')return;const i=idxAt(e.clientX,e.clientY);if(i<0)return;e.preventDefault();try{board.setPointerCapture(e.pointerId)}catch(_){}drag={start:i,last:i,paint:false}});
 board.addEventListener('pointermove',e=>{if(!drag||st!=='play')return;const i=idxAt(e.clientX,e.clientY);if(i<0||i===drag.last)return;if(!drag.paint){drag.paint=true;markX(drag.start)}drag.last=i;markX(i)});

@@ -74,8 +74,9 @@ t('스테이지 문제는 번호가 같으면 누구에게나 같은 판이다',
 t('스테이지 1~40 이 모두 만들어지고 답이 하나다', (() => { for (let s = 1; s <= 40; s++) { const n = QN.stageSize(s), g = QN.make(n, QN.rng(770000 + s)); if (!g || independentCount(n, g.reg) !== 1) return false; } return true; })());
 
 t('틀린 자리에 놓으면 하트가 줄고 3번이면 끝난다 (밥 50그릇이 있으면 한 번 살릴 수 있다)', h.includes('MAXMISS=3') && h.includes('if(mistakes>=MAXMISS){if(!revived&&prog.rice>=50){') && h.includes('}else lose();return}') && h.includes('prog.rice-=50;saveProg();revived=true;mistakes=MAXMISS-1'));
-t('한 번 누르면 ✕, 한 번 더 누르면 윤철이', h.includes('if(s===0)markX(i);else if(s===1)tryPlace(i)'));
-t('저절로 찍힌 ✕ 칸은 눌러도 하트가 줄지 않는다', /function tapCell\(i\)\{[^\n]*else sfx\('tap'\)\}/.test(h));
+t('한 번 누르면 바로 윤철이를 놓는다 (✕ 표시가 꺼져 있을 때)', h.includes("if(s===0||s===1)tryPlace(i);else sfx('tap')}") && h.includes('let xMode=false'));
+t('✕ 표시를 켜면 누를 때 ✕가 찍히고, 찍힌 ✕를 다시 누르면 지워진다', h.includes("if(xMode){if(s===0)markX(i);else if(s===1){cell[i]=0;") && h.includes('id="xmode"'));
+t('저절로 찍힌 ✕ 칸과 빨간 ✕ 칸은 눌러도 하트가 줄지 않는다', (() => { const m = h.match(/function tapCell\(i\)\{[\s\S]*?\n\$\('xmode'\)/); return !!m && (m[0].match(/tryPlace\(i\)/g) || []).length === 1 && m[0].includes('if(s===0||s===1)tryPlace(i)'); })());
 t('맞게 놓으면 같은 줄·구역·둘레 칸에 ✕가 저절로 찍힌다', h.includes("if(yy===y||xx===x||reg[j]===g||(Math.abs(yy-y)<=1&&Math.abs(xx-x)<=1))cell[j]=2"));
 t('손가락으로 그으면 ✕가 이어진다', h.includes("board.addEventListener('pointermove'") && h.includes('touch-action:none'));
 t('오늘의 문제는 하루에 처음 푼 것만 점수로 친다', h.includes('counts=!dailyDone()') && h.includes("else if(mode==='daily'){if(counts){gained=sc;rice+=20;dailyWon()}else rice=0}"));
