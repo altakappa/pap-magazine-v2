@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ko" class="dk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>윤철이 스도쿠</title>
+<meta name="description" content="가로줄, 세로줄, 색 구역마다 윤철이를 한 명씩 놓는 퍼즐.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1b2a4a">
+<link rel="manifest" href="/yc-games.webmanifest">
+<link rel="apple-touch-icon" href="/yc-games-apple-icon.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#eef3fa;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#14203a;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+html.dk,html.dk body{background:#1b2a4a}
+button{font-family:inherit;color:inherit}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 8px);gap:8px;background:#eef3fa}
+#top{width:100%;max-width:480px;display:flex;align-items:center;gap:8px;flex:none}
+#face{width:52px;height:52px;border-radius:50%;border:3px solid #14203a;flex:none;background:#c9946f url(/yc-run3d-faces.webp) 0 0/200% 200% no-repeat}
+#face.f1{background-position:100% 0}#face.f2{background-position:0 100%}#face.f3{background-position:100% 100%}
+#say{flex:1;min-width:0;min-height:38px;display:flex;align-items:center;padding:6px 12px;border-radius:14px 14px 14px 4px;background:#fff;border:2px solid #14203a;font-size:14px;font-weight:800;word-break:keep-all}
+#info{flex:none;text-align:right;font-size:12.5px;font-weight:700;line-height:1.35}
+#time{font-size:17px;font-weight:900;font-variant-numeric:tabular-nums}
+#hearts{letter-spacing:1px}
+#tb{flex:none;display:flex;flex-direction:column;gap:4px}
+#tb button{border:0;border-radius:9px;background:#14203a;color:#fff;font-weight:800;font-size:11.5px;padding:6px 8px}
+#board{width:min(100%,480px,calc(100vh - 240px));aspect-ratio:1;display:grid;border:3px solid #14203a;border-radius:12px;overflow:hidden;background:#14203a;flex:none;touch-action:none}
+.c{position:relative;border:0 solid #14203a;padding:0;margin:0;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;box-shadow:inset 0 0 0 .5px rgba(20,32,58,.3)}
+.c .x{font-size:min(5vw,22px);font-weight:900;color:rgba(20,32,58,.55);line-height:1;pointer-events:none}
+.c.auto .x{color:rgba(20,32,58,.2)}
+.c.bad .x{color:#e0322f}
+.c.bad{animation:shake .35s}
+.c .yc{width:84%;height:84%;border-radius:50%;border:2.5px solid #14203a;background:#c9946f url(/yc-run3d-faces.webp) 0 0/200% 200% no-repeat;animation:drop .28s ease;pointer-events:none}
+.c.hint .yc{border-color:#1f9a57}
+#board.win .yc{background-position:100% 100%;animation:pop .6s ease both}
+#board.lost .c.ans .yc{opacity:.5;animation:none;border-style:dashed}
+@keyframes drop{0%{transform:scale(.3)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+#tools{width:100%;max-width:480px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;flex:none}
+.t{border:0;border-radius:12px;background:#fff;border:2px solid #14203a;font-weight:800;font-size:14px;padding:14px 2px}
+.t:disabled{opacity:.4}
+#tip{width:100%;max-width:480px;font-size:12.5px;font-weight:700;text-align:center;opacity:.7;flex:none}
+#ov{position:fixed;inset:0;z-index:5;background:#16213b;color:#fff;display:flex;flex-direction:column;align-items:center;overflow:auto;padding:calc(env(safe-area-inset-top) + 22px) 18px calc(env(safe-area-inset-bottom) + 22px);text-align:center}
+#ov[hidden]{display:none}
+#ov>*{flex-shrink:0}
+#fs{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 10px);border:0;border-radius:9px;background:rgba(255,255,255,.16);color:#fff;font-weight:800;padding:8px 10px;font-size:12px}
+#ttl{font-size:28px;margin:6px 0 8px;font-weight:900}
+#big{font-size:44px;font-weight:900;color:#ffd84a;line-height:1.1}
+#sub{font-size:14px;opacity:.9;margin:4px 0 12px}
+#pic.f1{background-position:100% 0}#pic.f3{background-position:100% 100%}
+#pic{width:96px;height:96px;border-radius:50%;border:4px solid #ffd84a;margin:2px 0 12px;background:#c9946f url(/yc-run3d-faces.webp) 0 0/200% 200% no-repeat}
+#desc{list-style:none;margin:0 0 14px;padding:10px 14px;width:100%;max-width:340px;text-align:left;font-size:14px;line-height:1.5;word-break:keep-all;background:rgba(255,255,255,.08);border-radius:14px;display:grid;gap:5px}
+#desc[hidden]{display:none}
+#desc li{display:grid;grid-template-columns:24px 1fr;align-items:start}
+#desc b{color:#ffd84a}
+.btn{border:0;border-radius:14px;font-weight:800;font-size:17px;padding:14px 18px;background:#ffd84a;color:#14203a;min-width:96px}
+.btn.g{background:rgba(255,255,255,.16);color:#fff}
+#lv,#row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0 4px}
+#lv[hidden],#row[hidden],#res[hidden],#cont[hidden],#share[hidden]{display:none}
+#cont{margin:0 0 8px}
+#daily{margin:0 0 4px;min-width:230px}
+#daily[hidden]{display:none}
+#streak{font-size:14px;font-weight:800;color:#ffd84a;min-height:20px;margin:0 0 8px}
+#streak[hidden]{display:none}
+#lv .btn{font-size:15px;padding:12px 12px;min-width:0}
+#rec{display:flex;gap:8px;justify-content:center;margin:12px 0 4px;width:100%;max-width:360px}
+#rec[hidden]{display:none}
+#nick{flex:1;min-width:0;border:0;border-radius:12px;padding:12px;font-size:16px;text-align:center}
+#bt{font-size:16px;font-weight:900;margin:14px 0 0;color:#ffd84a}
+#boardList{list-style:none;margin:8px 0 0;padding:0;width:100%;max-width:360px;text-align:left;display:grid;gap:5px}
+#boardList li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-radius:11px;font-size:15px;font-weight:700;background:rgba(255,255,255,.09)}
+#boardList li span:last-child{flex:none;font-variant-numeric:tabular-nums}
+#boardList li span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#boardList li.me{background:rgba(255,216,74,.28);font-weight:900;outline:2px solid #ffd84a}
+#boardList a{color:#9fd0ff;text-decoration:none}
+#boardNote{font-size:13px;min-height:18px;margin:6px 0;color:#ffd84a}
+#pap,#home{color:#cfe1ff;font-size:14px;margin-top:10px;text-decoration:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <i id="face"></i><div id="say">천천히 풀어 봐!</div>
+    <div id="info"><div id="time">00:00</div><div><span id="lvName">보통</span> · <span id="hearts">❤️❤️❤️</span></div></div>
+    <div id="tb"><button id="menu" type="button">☰ 메뉴</button><button id="mute" type="button">♪ ON</button></div>
+  </div>
+  <div id="board"></div>
+  <div id="tools">
+    <button class="t" id="undo" type="button">↩ 되돌리기</button>
+    <button class="t" id="clearx" type="button">✕ 모두 지우기</button>
+    <button class="t" id="hint" type="button">💡 힌트 3</button>
+  </div>
+  <div id="tip">한 번 누르면 ✕, 또 누르면 윤철이. 죽 그으면 ✕가 이어져.</div>
+</div>
+<div id="ov">
+  <button id="fs" type="button" hidden>전체화면</button>
+  <h1 id="ttl">윤철이 스도쿠</h1>
+  <i id="pic"></i>
+  <div id="res" hidden><div id="big">0점</div><div id="sub"></div></div>
+  <ul id="desc">
+    <li><span>🙂</span><span><b>가로줄, 세로줄, 색 구역</b>마다 윤철이는 딱 한 명.</span></li>
+    <li><span>🚫</span><span>윤철이끼리는 <b>대각선으로도</b> 붙을 수 없어.</span></li>
+    <li><span>👆</span><span>한 번 누르면 ✕ 표시, 한 번 더 누르면 윤철이.</span></li>
+    <li><span>❤️</span><span>틀린 자리에 놓으면 하트가 줄어. <b>3번</b> 틀리면 끝.</span></li>
+  </ul>
+  <div id="streak"></div>
+  <button id="cont" class="btn" type="button" hidden>이어서 풀기</button>
+  <button id="daily" class="btn" type="button">📅 오늘의 문제</button>
+  <div id="lv"><button class="btn g" data-lv="easy" type="button">쉬움 5칸</button><button class="btn g" data-lv="normal" type="button">보통 7칸</button><button class="btn g" data-lv="hard" type="button">어려움 9칸</button></div>
+  <div id="row" hidden><button id="again" class="btn" type="button">다시하기</button><button id="share" class="btn g" type="button" hidden>스토리 자랑</button></div>
+  <div id="rec" hidden><input id="nick" maxlength="30" placeholder="인스타 아이디" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="sv" class="btn" type="button" style="min-width:0">저장</button></div>
+  <div id="boardNote"></div>
+  <div id="bt">🏆 순위표</div>
+  <ol id="boardList"></ol>
+  <a id="pap" href="https://www.instagram.com/pap_magazine/" target="_blank" rel="noopener noreferrer">@pap_magazine</a>
+  <a id="home" href="/yc-games.html">게임방으로</a>
+</div>
+<script src="/yc-share.js?v=2"></script>
+<script src="/yc-full.js"></script>
+<script>
+/* 윤철이 스도쿠 (2027-01-01 도메니코 "스도쿠 게임도 만들어줘" → 앱 링크를 주며 "스도쿠 게임은 이런식으로 만들어주고 햄토리는 윤철이 얼굴로 바꿔줘").
+   참고한 것은 놀이 방식뿐이다(흔히 퀸즈, 스타 배틀이라 부르는 퍼즐). 그림·이름·화면 구성은 그 앱 것을 쓰지 않고 우리 게임방 모양으로 새로 만들었다.
+   - 규칙: 판이 색 구역으로 나뉜다. 가로줄·세로줄·색 구역마다 윤철이가 딱 한 명, 윤철이끼리는 대각선으로도 붙을 수 없다.
+   - 문제는 이 화면에서 만든다. 답이 딱 하나뿐인 문제만 낸다(찍어야 풀리는 문제 없음).
+   - 한 번 누르면 ✕(여기 아님 표시), 한 번 더 누르면 윤철이. 죽 그으면 ✕가 이어진다. 맞게 놓으면 규칙상 안 되는 칸에 ✕가 저절로 찍힌다.
+   - 틀린 자리에 놓으면 하트가 하나 준다. 3번 틀리면 끝. 힌트는 3번.
+   - 오늘의 문제: 날짜로 정해지는 문제라 모두가 같은 판을 푼다. 하루에 처음 푼 것만 점수로 치고, 매일 풀면 연속 기록이 쌓인다.
+   - 점수 = 난이도 기본 점수 + 남은 시간 보너스 - 실수 - 힌트. 다 풀어야 순위표에 올릴 수 있다.
+   - 풀던 판은 기기에 저장해 두어서, 화면을 닫았다 열어도 이어서 풀 수 있다.
+   - 새 그림 파일 없음. 윤철이 얼굴은 달리기 게임의 표정 그림(yc-run3d-faces.webp).
+   - 순위(인스타 아이디, 20등), 스토리 자랑, 전체화면은 다른 게임과 같은 부품. 순위표 표는 sudoku_scores. */
+'use strict';
+/*LOGIC-START*/
+/* 문제 만들기와 풀기. 화면과 상관없는 순수 계산이라 테스트에서 그대로 꺼내 돌려 본다.
+   규칙: n×n 판이 n개의 색 구역으로 나뉜다. 가로줄·세로줄·색 구역마다 윤철이가 딱 한 명, 윤철이끼리는 대각선으로도 붙을 수 없다. */
+const QN=(function(){
+  function rng(seed){let a=seed>>>0;return function(){a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+  function shuffle(a,r){for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+  /* 답이 될 자리 뽑기: 줄마다 한 명, 칸마다 한 명, 위아래 줄끼리 옆이나 대각선으로 붙지 않게 */
+  function place(n,r){const p=new Array(n).fill(-1),used=new Array(n).fill(false);
+    return (function rec(i){if(i===n)return true;const cs=shuffle(Array.from({length:n},(_,k)=>k),r);
+      for(const c of cs){if(used[c]||(i>0&&Math.abs(c-p[i-1])<2))continue;used[c]=true;p[i]=c;if(rec(i+1))return true;used[c]=false}p[i]=-1;return false})(0)?p:null}
+  /* 색 구역 키우기: 윤철이 자리 하나씩에서 시작해 옆 칸으로 번져 판을 다 채운다 */
+  function grow(n,p,r){const reg=new Array(n*n).fill(-1);for(let i=0;i<n;i++)reg[i*n+p[i]]=i;let left=n*n-n;
+    while(left>0){const cand=[];for(let i=0;i<n*n;i++){if(reg[i]>=0)continue;const y=Math.floor(i/n),x=i%n;
+        if((y>0&&reg[i-n]>=0)||(y<n-1&&reg[i+n]>=0)||(x>0&&reg[i-1]>=0)||(x<n-1&&reg[i+1]>=0))cand.push(i)}
+      const i=cand[Math.floor(r()*cand.length)],y=Math.floor(i/n),x=i%n,nb=[];
+      if(y>0&&reg[i-n]>=0)nb.push(reg[i-n]);if(y<n-1&&reg[i+n]>=0)nb.push(reg[i+n]);if(x>0&&reg[i-1]>=0)nb.push(reg[i-1]);if(x<n-1&&reg[i+1]>=0)nb.push(reg[i+1]);
+      reg[i]=nb[Math.floor(r()*nb.length)];left--}
+    return reg}
+  /* 답을 limit 개까지 찾는다 (각 답은 줄마다 윤철이가 있는 칸 번호) */
+  function solve(n,reg,limit){const out=[],p=new Array(n).fill(-1),col=new Array(n).fill(false),rg=new Array(n).fill(false);
+    (function rec(i){if(out.length>=limit)return;if(i===n){out.push(p.slice());return}
+      for(let c=0;c<n;c++){const g=reg[i*n+c];if(col[c]||rg[g]||(i>0&&Math.abs(c-p[i-1])<2))continue;col[c]=rg[g]=true;p[i]=c;rec(i+1);col[c]=rg[g]=false;if(out.length>=limit)return}})(0);
+    return out}
+  function connected(n,reg,g){let start=-1,total=0;for(let i=0;i<n*n;i++)if(reg[i]===g){total++;if(start<0)start=i}if(!total)return false;
+    const seen=new Set([start]),q=[start];while(q.length){const i=q.pop(),y=Math.floor(i/n),x=i%n;
+      for(const j of [y>0?i-n:-1,y<n-1?i+n:-1,x>0?i-1:-1,x<n-1?i+1:-1])if(j>=0&&reg[j]===g&&!seen.has(j)){seen.add(j);q.push(j)}}
+    return seen.size===total}
+  /* 문제 하나 만들기. 답이 여러 개면, 다른 답에만 쓰이는 칸을 옆 구역으로 넘겨서 그 답을 없앤다. 답이 하나가 될 때까지 되풀이.
+     시계를 보지 않고 횟수로만 끊는다(같은 씨앗이면 어느 기기에서나 같은 문제가 나와야 '오늘의 문제'가 모두에게 같다). */
+  function make(n,r){r=r||Math.random;
+    for(let attempt=0;attempt<200;attempt++){const p=place(n,r);if(!p)continue;const reg=grow(n,p,r);
+      for(let step=0;step<400;step++){const sols=solve(n,reg,3);if(sols.length===1)return {n,reg,sol:p};
+        const other=sols.find(s=>s.some((c,i)=>c!==p[i]));if(!other)break;
+        const cells=shuffle(other.map((c,i)=>c!==p[i]?i*n+c:-1).filter(v=>v>=0),r);let moved=false;
+        for(const x of cells){const y0=Math.floor(x/n),x0=x%n,old=reg[x],nbs=shuffle([y0>0?x-n:-1,y0<n-1?x+n:-1,x0>0?x-1:-1,x0<n-1?x+1:-1].filter(j=>j>=0&&reg[j]!==old),r);
+          for(const j of nbs){reg[x]=reg[j];if(connected(n,reg,old)){moved=true;break}reg[x]=old}
+          if(moved)break}
+        if(!moved)break}}
+    return null}
+  /* 놓은 자리들이 규칙에 맞는 완성인지 */
+  function valid(n,reg,p){const col=new Set(),rg=new Set();for(let i=0;i<n;i++){const c=p[i];if(!(c>=0&&c<n)||col.has(c)||rg.has(reg[i*n+c])||(i>0&&Math.abs(c-p[i-1])<2))return false;col.add(c);rg.add(reg[i*n+c])}return true}
+  const SIZE={easy:5,normal:7,hard:9,daily:8},BASE={easy:500,normal:1500,hard:3000,daily:2200},LIMIT={easy:120,normal:300,hard:600,daily:420};
+  /* 점수: 기본 점수 + 남은 시간 1초에 4점 - 실수 150점씩 - 힌트 200점씩. 다 풀면 적어도 100점. */
+  function score(level,secs,mistakes,hints){return Math.max(100,Math.round(BASE[level]+Math.max(0,LIMIT[level]-secs)*4-mistakes*150-hints*200))}
+  function dayKey(d){return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()}
+  return {rng,make,solve,valid,connected,score,dayKey,SIZE}})();
+/*LOGIC-END*/
+
+const $=id=>document.getElementById(id);
+const LVNAME={daily:'오늘의 문제',easy:'쉬움',normal:'보통',hard:'어려움'},MAXMISS=3;
+const COLORS=['#ffb8b8','#ffd8a0','#fff3a0','#c9f0b8','#b2ebe2','#bdd7ff','#dccbff','#e8d3b5','#d8dce3'];   /* 구역 색 9가지: 분홍, 주황, 노랑, 연두, 청록, 파랑, 보라, 황토, 회색 */
+const SAY={ok:['오 맞았어!','그렇지!','잘한다~','천재인데?','좋아 좋아'],no:['거긴 내 자리가 아니야','아니야 아니야','색을 다시 봐봐','어허!'],hint:['이번만 알려줄게','힌트 쓰면 점수 깎여~'],near:['거의 다 왔어!','한 명 남았다!'],idle:['천천히 풀어 봐!','안 되는 칸부터 ✕로 지워 봐','색 구역이 좁은 데부터 봐']};
+const pickOne=a=>a[Math.floor(Math.random()*a.length)];
+/* 칸 상태: 0 빈칸, 1 내가 찍은 ✕, 2 저절로 찍힌 ✕(규칙상 안 되는 칸), 3 윤철이, 4 틀려서 빨간 ✕ */
+let sound=true,st='menu',level='normal',n=7,reg=[],sol=[],cell=[],hinted=[],shown=[],counts=true,secs=0,mistakes=0,hintsLeft=3,hintsUsed=0,undo=[],score=0,sayT=0,drag=null;
+let cells=[];const board=$('board');
+
+/* 소리: 짧은 삑 소리만 쓴다(생각하는 게임이라 배경음악은 없다) */
+let actx=null;const AC=window.AudioContext||window.webkitAudioContext;
+function beep(f0,f1,d,type,vol){if(!sound||!AC)return;try{if(!actx){actx=new AC();try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}}if(actx.state!=='running')actx.resume().catch(()=>{});
+  const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
+function sfx(k){if(k==='ok'){beep(660,990,.1,'triangle',.14);setTimeout(()=>beep(990,1480,.12,'triangle',.12),80)}else if(k==='no')beep(240,120,.22,'sawtooth',.16);else if(k==='tap')beep(520,520,.03,'square',.04);
+  else if(k==='win'){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,f*1.5,.2,'triangle',.16),i*130))}else if(k==='lose')beep(400,90,.6,'sawtooth',.18)}
+function buzz(p){if(navigator.vibrate)try{navigator.vibrate(p)}catch(_){}}
+
+/* 윤철이 반응: 표정 0 웃음, 1 찡그림, 2 화남, 3 놀람 */
+function say(txt,face,ms){$('say').textContent=txt;$('face').className=face?'f'+face:'';clearTimeout(sayT);if(ms)sayT=setTimeout(()=>{$('face').className='';$('say').textContent=pickOne(SAY.idle)},ms)}
+
+/* 판 만들기: 칸마다 구역 색을 칠하고, 구역이 바뀌는 쪽에만 굵은 선을 긋는다 */
+function build(){board.textContent='';board.className='';board.style.gridTemplateColumns='repeat('+n+',1fr)';board.style.gridTemplateRows='repeat('+n+',1fr)';cells=[];shown=new Array(n*n).fill(-1);
+  for(let i=0;i<n*n;i++){const c=document.createElement('div'),y=Math.floor(i/n),x=i%n,g=reg[i],w=j=>j<0||reg[j]!==g?2:0;c.className='c';c.style.background=COLORS[g%COLORS.length];
+    c.style.borderWidth=w(y>0?i-n:-1)+'px '+w(x<n-1?i+1:-1)+'px '+w(y<n-1?i+n:-1)+'px '+w(x>0?i-1:-1)+'px';board.appendChild(c);cells.push(c)}}
+function paint(){for(let i=0;i<n*n;i++){const s=cell[i],k=s*2+(hinted[i]?1:0);if(shown[i]===k)continue;shown[i]=k;const c=cells[i];
+    c.className='c'+(s===2?' auto':s===4?' bad':'')+(hinted[i]?' hint':'');c.textContent='';
+    if(s===1||s===2||s===4){const x=document.createElement('span');x.className='x';x.textContent='✕';c.appendChild(x)}else if(s===3){const f=document.createElement('i');f.className='yc';c.appendChild(f)}}
+  $('hearts').textContent='❤️'.repeat(Math.max(0,MAXMISS-mistakes))+'🖤'.repeat(Math.min(MAXMISS,mistakes));
+  const h=$('hint');h.textContent='💡 힌트 '+hintsLeft;h.disabled=hintsLeft<=0;$('undo').disabled=!undo.length;$('lvName').textContent=LVNAME[level]}
+function fmt(s){const m=Math.floor(s/60);return (m<10?'0':'')+m+':'+(s%60<10?'0':'')+s%60}
+function tickTime(){$('time').textContent=fmt(secs)}
+
+/* ── 풀기 ── */
+function placedCount(){let k=0;for(let i=0;i<n*n;i++)if(cell[i]===3)k++;return k}
+function markX(i){if(cell[i]!==0)return;undo.push(i);cell[i]=1;sfx('tap');paint();save()}
+/* 윤철이를 맞게 놓았을 때: 같은 가로줄·세로줄·색 구역, 그리고 둘레 여덟 칸은 이제 안 되는 칸이므로 ✕를 저절로 찍어 준다 */
+function place(i,byHint){const y=Math.floor(i/n),x=i%n,g=reg[i];cell[i]=3;if(byHint)hinted[i]=1;undo=[];
+  for(let j=0;j<n*n;j++){if(j===i||cell[j]>=2)continue;const yy=Math.floor(j/n),xx=j%n;if(yy===y||xx===x||reg[j]===g||(Math.abs(yy-y)<=1&&Math.abs(xx-x)<=1))cell[j]=2}
+  const k=placedCount();if(k===n){paint();win();return}
+  if(byHint)say(pickOne(SAY.hint),1,2200);else if(k===n-1)say(pickOne(SAY.near),3,2200);else say(pickOne(SAY.ok),0,1800);sfx('ok');buzz(20);paint();save()}
+function tryPlace(i){if(sol[Math.floor(i/n)]===i%n){place(i,false);return}
+  cell[i]=4;mistakes++;undo=[];sfx('no');buzz([40,40,40]);say(pickOne(SAY.no),mistakes>=MAXMISS-1?1:2,2200);paint();if(mistakes>=MAXMISS){lose();return}save()}
+function tapCell(i){if(st!=='play')return;const s=cell[i];if(s===0)markX(i);else if(s===1)tryPlace(i);else sfx('tap')}
+function undoOne(){if(st!=='play'||!undo.length)return;const i=undo.pop();if(cell[i]===1)cell[i]=0;sfx('tap');paint();save()}
+function clearX(){if(st!=='play')return;for(let i=0;i<n*n;i++)if(cell[i]===1)cell[i]=0;undo=[];sfx('tap');paint();save()}
+function hint(){if(st!=='play'||hintsLeft<=0)return;const rows=[];for(let y=0;y<n;y++)if(cell[y*n+sol[y]]!==3)rows.push(y);if(!rows.length)return;const y=pickOne(rows);hintsLeft--;hintsUsed++;place(y*n+sol[y],true)}
+$('undo').addEventListener('click',undoOne);$('clearx').addEventListener('click',clearX);$('hint').addEventListener('click',hint);
+/* 누르기와 긋기: 한 칸만 누르면 ✕ → 윤철이 순서로 바뀌고, 손가락을 다른 칸으로 옮기면 지나간 빈칸에 ✕가 이어진다 */
+function idxAt(x,y){const r=board.getBoundingClientRect();if(x<r.left||y<r.top||x>=r.right||y>=r.bottom)return -1;return Math.min(n-1,Math.floor((y-r.top)/r.height*n))*n+Math.min(n-1,Math.floor((x-r.left)/r.width*n))}
+board.addEventListener('pointerdown',e=>{if(st!=='play')return;const i=idxAt(e.clientX,e.clientY);if(i<0)return;e.preventDefault();try{board.setPointerCapture(e.pointerId)}catch(_){}drag={start:i,last:i,paint:false}});
+board.addEventListener('pointermove',e=>{if(!drag||st!=='play')return;const i=idxAt(e.clientX,e.clientY);if(i<0||i===drag.last)return;if(!drag.paint){drag.paint=true;markX(drag.start)}drag.last=i;markX(i)});
+board.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;if(!d.paint)tapCell(d.start)});
+board.addEventListener('pointercancel',()=>{drag=null});
+
+/* 풀던 판 기억하기 (화면을 닫았다 열어도 이어서) */
+function save(){if(st!=='play')return;try{localStorage.setItem('sudoku-save',JSON.stringify({v:2,level,n,reg,sol,cell,hinted,counts,secs,mistakes,hintsLeft,hintsUsed}))}catch(e){}}
+function clearSave(){try{localStorage.removeItem('sudoku-save')}catch(e){}}
+function loadSave(){try{const s=JSON.parse(localStorage.getItem('sudoku-save')||'null');if(s&&s.v===2&&LVNAME[s.level]&&s.reg&&s.reg.length===s.n*s.n&&s.cell&&s.cell.length===s.n*s.n&&QN.valid(s.n,s.reg,s.sol)&&s.mistakes<MAXMISS)return s}catch(e){}return null}
+setInterval(()=>{if(st==='play'&&!document.hidden){secs++;tickTime();if(secs%5===0)save()}},1000);
+
+/* 오늘의 문제: 날짜로 문제가 정해져서 모두가 같은 판을 푼다. 하루에 처음 푼 것만 점수로 치고, 매일 풀면 연속 기록이 쌓인다 */
+function today(){return QN.dayKey(new Date())}
+function dailyDone(){try{const d=JSON.parse(localStorage.getItem('sudoku-daily')||'null');return d&&d.d===today()?d:null}catch(e){return null}}
+function streakNow(){try{const s=JSON.parse(localStorage.getItem('sudoku-streak')||'null');if(!s)return 0;const y=new Date();y.setDate(y.getDate()-1);return s.d===today()||s.d===QN.dayKey(y)?s.n:0}catch(e){return 0}}
+function dailyWon(){try{const y=new Date();y.setDate(y.getDate()-1);const s=JSON.parse(localStorage.getItem('sudoku-streak')||'null'),k=s&&s.d===QN.dayKey(y)?s.n+1:s&&s.d===today()?s.n:1;
+  localStorage.setItem('sudoku-streak',JSON.stringify({d:today(),n:k}));localStorage.setItem('sudoku-daily',JSON.stringify({d:today(),score}))}catch(e){}}
+
+/* ── 시작·끝 화면 ── */
+function dark(v){document.documentElement.classList.toggle('dk',!!v)}
+function note(t){$('boardNote').textContent=t||''}
+function menu(){const s=loadSave(),dd=dailyDone(),sk=streakNow();$('ttl').textContent='윤철이 스도쿠';$('pic').className='';$('res').hidden=true;$('desc').hidden=false;$('lv').hidden=false;$('daily').hidden=false;$('row').hidden=true;$('rec').hidden=true;$('cont').hidden=!s;
+  if(s)$('cont').textContent='이어서 풀기 ('+LVNAME[s.level]+' '+fmt(s.secs)+')';$('daily').textContent=dd?'📅 오늘의 문제 ✓ (다시 풀기는 연습)':'📅 오늘의 문제';$('streak').hidden=false;$('streak').textContent=sk>0?'🔥 '+sk+'일 연속으로 풀었어':'';
+  note('');$('ov').hidden=false;dark(true);loadBoard()}
+function begin(){st='play';undo=[];drag=null;$('ov').hidden=true;dark(false);build();tickTime();paint();say(pickOne(SAY.idle),0,0)}
+function newGame(lv){level=lv;n=QN.SIZE[lv];$('ttl').textContent='문제 만드는 중...';setTimeout(()=>{const daily=lv==='daily',g=QN.make(n,daily?QN.rng(today()):Math.random);if(!g){$('ttl').textContent='문제를 못 만들었어. 다시 눌러 줘';return}
+  reg=g.reg;sol=g.sol;cell=new Array(n*n).fill(0);hinted=new Array(n*n).fill(0);counts=!(daily&&dailyDone());secs=0;mistakes=0;hintsLeft=3;hintsUsed=0;begin();save()},40)}
+function resume(){const s=loadSave();if(!s){menu();return}level=s.level;n=s.n;reg=s.reg;sol=s.sol;cell=s.cell;hinted=s.hinted||new Array(n*n).fill(0);counts=s.counts!==false;secs=s.secs||0;mistakes=s.mistakes||0;hintsLeft=s.hintsLeft==null?3:s.hintsLeft;hintsUsed=s.hintsUsed||0;begin()}
+function endScreen(won){$('desc').hidden=true;$('lv').hidden=true;$('daily').hidden=true;$('streak').hidden=true;$('cont').hidden=true;$('res').hidden=false;$('row').hidden=false;$('share').hidden=true;$('rec').hidden=!(won&&score>0);$('pic').className=won?'f3':'f1';$('ov').hidden=false;dark(true);note(won&&!score?'오늘의 문제를 다시 푼 연습 판이라 점수는 없어.':'');if(won&&score>0)submitScore();else loadBoard()}
+function win(){st='over';clearSave();score=counts?QN.score(level,secs,mistakes,hintsUsed):0;if(level==='daily'&&counts)dailyWon();board.classList.add('win');sfx('win');buzz([30,60,30,60,80]);say('해냈다!!',3,0);
+  $('ttl').textContent='🎉 다 풀었다!';$('big').textContent=score?score+'점':'연습 완료';$('sub').textContent=LVNAME[level]+' · '+fmt(secs)+' · 실수 '+mistakes+'번 · 힌트 '+hintsUsed+'번'+(level==='daily'&&counts?' · 🔥 '+streakNow()+'일 연속':'');setTimeout(()=>endScreen(true),1500)}
+function lose(){st='over';clearSave();score=0;sfx('lose');say('다음엔 할 수 있어',1,0);board.classList.add('lost');
+  for(let y=0;y<n;y++){const i=y*n+sol[y];if(cell[i]!==3){const c=cells[i];c.textContent='';const f=document.createElement('i');f.className='yc';c.appendChild(f);c.classList.add('ans')}}   /* 정답 자리를 흐리게 보여 준다 */
+  $('ttl').textContent='하트를 다 썼어';$('big').textContent='아쉽다!';$('sub').textContent=LVNAME[level]+' · '+fmt(secs);setTimeout(()=>endScreen(false),1800)}
+document.querySelectorAll('#lv .btn').forEach(b=>b.addEventListener('click',()=>newGame(b.dataset.lv)));
+$('daily').addEventListener('click',()=>newGame('daily'));$('cont').addEventListener('click',resume);$('again').addEventListener('click',menu);
+$('menu').addEventListener('click',()=>{if(st==='play'){save();st='menu';menu()}});
+$('mute').addEventListener('click',()=>{sound=!sound;$('mute').textContent=sound?'♪ ON':'♪ OFF'});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+
+/* ── 다같이 순위표 (표 sudoku_scores). 다른 게임과 같은 방식: 한 기기 = 한 줄, 서버가 더 낮은 점수로는 덮어쓰지 않는다 ── */
+const SB='https://gsvknzfeooslpatubyjn.supabase.co/rest/v1/sudoku_scores',KEY='sb_publishable_BFH-2_en84jSqMl_XSTw3w_h7eOGHbH';
+const HD={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
+const nickEl=$('nick'),boardList=$('boardList');
+let myId='',myBest=0,myNick='',myRank=0,saving=false;
+try{myId=localStorage.getItem('sudoku-pid')||'';if(!myId){myId='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);localStorage.setItem('sudoku-pid',myId)}}catch(e){myId='p'+Math.random().toString(36).slice(2,12)}
+try{nickEl.value=localStorage.getItem('sudoku-nick')||localStorage.getItem('find-nick')||localStorage.getItem('run3d-nick')||localStorage.getItem('slap-nick')||''}catch(e){}
+function igId(v){v=String(v||'').trim().replace(/^@+/,'').toLowerCase();return /^[a-z0-9_]([a-z0-9._]{0,28}[a-z0-9_])?$/.test(v)&&v.indexOf('..')<0?v:''}
+function li(name,scoreTxt,isMe,rankNo,ig,pre){const el=document.createElement('li');if(isMe)el.className='me';
+  const a0=document.createElement('span');a0.textContent=(rankNo?rankNo+'. ':'')+(pre||'')+(ig?'':name);
+  if(ig){const a=document.createElement('a');a.href='https://www.instagram.com/'+ig+'/';a.target='_blank';a.rel='noopener noreferrer';a.textContent='@'+ig;a0.appendChild(a)}
+  const s=document.createElement('span');s.textContent=scoreTxt;el.appendChild(a0);el.appendChild(s);return el}
+function drawBoard(all){boardList.textContent='';myRank=0;
+  const mine=all.find(v=>v.pid===myId);if(mine){myBest=Math.max(myBest,Number(mine.score)||0);myNick=String(mine.name||'')}
+  const myKey=mine?igId(mine.ig):'',seen=new Set(),rows=[];
+  for(const v of all){const k=igId(v.ig)||v.pid;if(seen.has(k))continue;seen.add(k);rows.push(v);if(rows.length>=20)break}
+  if(!rows.length){boardList.appendChild(li('아직 기록이 없어. 1등 해봐!','',false,0));return}
+  const medal=['🥇','🥈','🥉'];
+  rows.forEach((v,i)=>{const ig=igId(v.ig),me=v.pid===myId||(!!myKey&&ig===myKey);if(me)myRank=i+1;boardList.appendChild(li(String(v.name||'익명').slice(0,12),(Number(v.score)||0)+'점',me,medal[i]?0:i+1,ig,medal[i]||''))})}
+async function loadBoard(){try{const r=await fetch(SB+'?select=pid,name,score,ig&order=score.desc,at.asc&limit=40',{headers:HD});if(!r.ok)throw 0;drawBoard(await r.json())}catch(e){note('순위표를 불러오지 못했어.')}}
+async function submitScore(){const raw=nickEl.value.trim(),ig=igId(raw);
+  if(!ig){note(raw?'인스타 아이디만 쓸 수 있어 (영문, 숫자, 점, 밑줄). 예: pap.magazine':'인스타 아이디를 쓰고 저장을 누르면 순위표에 올라가.');loadBoard();return}
+  nickEl.value=ig;try{localStorage.setItem('sudoku-nick',ig)}catch(e){}
+  if(saving||score<=0)return;if(score<=myBest&&ig===myNick){$('rec').hidden=true;await loadBoard();$('share').hidden=false;return}
+  saving=true;let ok=false;
+  try{const r=await fetch(SB+'?on_conflict=pid',{method:'POST',headers:Object.assign({Prefer:'resolution=merge-duplicates,return=minimal'},HD),body:JSON.stringify({pid:myId,name:ig,ig:ig,score:Math.min(500000,Math.max(score,myBest))})});
+    if(!r.ok)throw 0;note(score>myBest?'내 최고 기록 '+score+'점 저장!':'저장했어!');myBest=Math.max(score,myBest);myNick=ig;ok=true;$('rec').hidden=true}
+  catch(e){note('기록을 저장하지 못했어. 잠시 뒤 다시 해봐.');$('rec').hidden=false}
+  saving=false;await loadBoard();if(ok)$('share').hidden=false}
+$('sv').addEventListener('click',()=>{note('');submitScore()});
+nickEl.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();nickEl.blur();if(st==='over'){note('');submitScore()}}});
+$('share').addEventListener('click',()=>{if(!window.YCShare)return;try{YCShare.prepare({game:'sudoku',title:'윤철이 스도쿠',score:Math.max(score,myBest),name:igId(myNick)?'@'+myNick:'',rank:myRank,face:'/yc-jelly-face.webp'});
+    YCShare.go(document.body).then(r=>{if(r==='wait')note('그림 만드는 중. 한 번 더 눌러줘.')}).catch(()=>{})}catch(e){note('자랑 그림을 만들지 못했어.')}});
+try{if(window.YCFull)YCFull.attach($('fs'),document.body)}catch(e){}
+menu();window.SUDOKU_READY=1;
+</script>
+</body>
+</html>

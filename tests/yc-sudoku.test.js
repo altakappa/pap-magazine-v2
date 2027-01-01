@@ -1,0 +1,92 @@
+/**
+ * 윤철이 스도쿠 검사.
+ *
+ * 도메니코 (2027-01-01): "스도쿠 게임도 만들어줘" → 앱 링크를 주며
+ *   "스도쿠 게임은 이런식으로 만들어주고 햄토리는 윤철이 얼굴로 바꿔줘"
+ *   그 앱은 숫자 스도쿠가 아니라 색 구역 퍼즐(흔히 퀸즈, 스타 배틀)이다. 놀이 방식만 따르고 그림과 화면은 새로 만들었다.
+ *
+ * 지키려는 약속:
+ *   1) 규칙: 가로줄·세로줄·색 구역마다 윤철이 한 명, 윤철이끼리는 대각선으로도 붙지 않는다.
+ *   2) 내는 문제는 답이 딱 하나다. 이 검사는 게임의 풀이 코드를 믿지 않고, 여기서 따로 만든 풀이로 다시 센다.
+ *   3) 색 구역은 끊어지지 않은 한 덩어리다.
+ *   4) 오늘의 문제는 같은 날짜면 어느 기기에서나 같은 문제다 (시계에 따라 달라지지 않는다).
+ *   5) 틀린 자리에 놓으면 하트가 줄고 3번이면 끝. 다 풀어야 순위표에 올린다.
+ *   6) 순위는 인스타 아이디로, 20등까지, sudoku_scores 표에. 게임방에 카드가 있다.
+ *
+ * Run with `node tests/yc-sudoku.test.js` (wired into `npm test`).
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const R = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+let pass = 0, fail = 0;
+function t(name, ok) { if (ok) { pass++; } else { fail++; console.error('  ✗ ' + name); } }
+
+const h = R('frontend/yc-sudoku.html');
+const games = R('frontend/yc-games.html');
+const pkg = R('package.json');
+const js = (h.match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
+t('화면 안의 코드가 문법 오류 없이 읽힌다', (() => { try { new Function(js); return js.length > 5000; } catch (e) { return false; } })());
+
+const logic = h.slice(h.indexOf('/*LOGIC-START*/'), h.indexOf('/*LOGIC-END*/'));
+const QN = new Function(logic + ';return QN')();
+
+// 게임 코드와 상관없이 따로 만든 풀이: 칸마다 "놓는다/안 놓는다"를 정해 가며 규칙을 직접 확인해 답을 2개까지 센다.
+function independentCount(n, reg) {
+  const placed = []; let found = 0;
+  const ok = (y, x) => placed.every(([py, px]) => py !== y && px !== x && reg[py * n + px] !== reg[y * n + x] && !(Math.abs(py - y) <= 1 && Math.abs(px - x) <= 1));
+  (function rec(y) { if (found >= 2) return; if (y === n) { found++; return; }
+    for (let x = 0; x < n; x++) if (ok(y, x)) { placed.push([y, x]); rec(y + 1); placed.pop(); if (found >= 2) return; } })(0);
+  return found;
+}
+function oneBlob(n, reg, g) { const idx = []; reg.forEach((v, i) => { if (v === g) idx.push(i); }); if (!idx.length) return false;
+  const seen = new Set([idx[0]]), q = [idx[0]];
+  while (q.length) { const i = q.pop(), y = Math.floor(i / n), x = i % n;
+    [[y - 1, x], [y + 1, x], [y, x - 1], [y, x + 1]].forEach(([a, b]) => { if (a < 0 || b < 0 || a >= n || b >= n) return; const j = a * n + b; if (reg[j] === g && !seen.has(j)) { seen.add(j); q.push(j); } }); }
+  return seen.size === idx.length; }
+
+t('판 크기: 쉬움 5, 보통 7, 어려움 9, 오늘의 문제 8', QN.SIZE.easy === 5 && QN.SIZE.normal === 7 && QN.SIZE.hard === 9 && QN.SIZE.daily === 8);
+for (const lv of ['easy', 'normal', 'daily', 'hard']) {
+  const n = QN.SIZE[lv]; let made = true, uniq = true, solOk = true, blobs = true, all = true;
+  for (let i = 0; i < 6; i++) { const g = QN.make(n, QN.rng(1000 + i * 17 + n)); if (!g) { made = false; continue; }
+    if (independentCount(n, g.reg) !== 1) uniq = false;
+    if (!QN.valid(n, g.reg, g.sol)) solOk = false;
+    for (let k = 0; k < n; k++) if (!oneBlob(n, g.reg, k)) blobs = false;
+    if (g.reg.length !== n * n || g.reg.some(v => !(v >= 0 && v < n))) all = false; }
+  t(lv + ': 문제가 만들어진다', made);
+  t(lv + ': 답이 딱 하나다 (따로 만든 풀이로 다시 셈)', uniq);
+  t(lv + ': 게임이 가진 답이 규칙에 맞다', solOk);
+  t(lv + ': 색 구역이 모두 한 덩어리이고 판을 빈틈없이 채운다', blobs && all);
+}
+t('규칙 확인: 대각선으로 붙은 자리는 틀린 것으로 본다', (() => { const n = 5, reg = []; for (let i = 0; i < 25; i++) reg.push(Math.floor(i / 5)); return QN.valid(n, reg, [0, 2, 4, 1, 3]) && !QN.valid(n, reg, [0, 1, 3, 2, 4]); })());
+t('규칙 확인: 같은 색 구역에 두 명이면 틀린 것으로 본다', (() => { const n = 5, reg = new Array(25).fill(0).map((_, i) => i % 5); reg[0 * 5 + 0] = 2; return !QN.valid(n, reg, [0, 2, 4, 1, 3]); })());
+t('오늘의 문제: 같은 날짜면 언제 만들어도 같은 문제', (() => { const k = QN.dayKey(new Date(2027, 0, 1)); const a = QN.make(8, QN.rng(k)), b = QN.make(8, QN.rng(k)); return JSON.stringify(a.reg) === JSON.stringify(b.reg) && JSON.stringify(a.sol) === JSON.stringify(b.sol); })());
+t('오늘의 문제: 날짜가 다르면 다른 문제', JSON.stringify(QN.make(8, QN.rng(QN.dayKey(new Date(2027, 0, 1)))).reg) !== JSON.stringify(QN.make(8, QN.rng(QN.dayKey(new Date(2027, 0, 2)))).reg));
+t('문제 만들기가 시계를 보지 않는다 (기기가 느려도 같은 문제)', !/Date\.now|performance\.now/.test(logic));
+
+t('점수: 빨리 풀수록 높다', QN.score('normal', 60, 0, 0) > QN.score('normal', 200, 0, 0));
+t('점수: 어려울수록 높다', QN.score('hard', 100, 0, 0) > QN.score('normal', 100, 0, 0) && QN.score('normal', 100, 0, 0) > QN.score('easy', 100, 0, 0));
+t('점수: 실수와 힌트는 깎는다', QN.score('easy', 60, 1, 0) === QN.score('easy', 60, 0, 0) - 150 && QN.score('easy', 60, 0, 1) === QN.score('easy', 60, 0, 0) - 200);
+t('점수: 아무리 늦어도 다 풀면 100점은 받는다', QN.score('easy', 99999, 2, 3) === 100);
+
+t('틀린 자리에 놓으면 하트가 줄고 3번이면 끝난다', h.includes('MAXMISS=3') && /cell\[i\]=4;mistakes\+\+;[^\n]*if\(mistakes>=MAXMISS\)\{lose\(\);return\}/.test(h));
+t('한 번 누르면 ✕, 한 번 더 누르면 윤철이', h.includes('if(s===0)markX(i);else if(s===1)tryPlace(i)'));
+t('저절로 찍힌 ✕ 칸은 눌러도 하트가 줄지 않는다', /function tapCell\(i\)\{[^\n]*else sfx\('tap'\)\}/.test(h));
+t('맞게 놓으면 같은 줄·구역·둘레 칸에 ✕가 저절로 찍힌다', h.includes("if(yy===y||xx===x||reg[j]===g||(Math.abs(yy-y)<=1&&Math.abs(xx-x)<=1))cell[j]=2"));
+t('손가락으로 그으면 ✕가 이어진다', h.includes("board.addEventListener('pointermove'") && h.includes('touch-action:none'));
+t('오늘의 문제는 하루에 처음 푼 것만 점수로 친다', h.includes('counts=!(daily&&dailyDone())') && h.includes('score=counts?QN.score(level,secs,mistakes,hintsUsed):0'));
+t('풀던 판을 기기에 저장하고 이어서 푼다', h.includes("localStorage.setItem('sudoku-save'") && h.includes('id="cont"') && h.includes('function resume()'));
+t('못 푼 판은 순위표에 올리지 않는다', h.includes('if(saving||score<=0)return') && /function lose\(\)\{st='over';clearSave\(\);score=0/.test(h));
+t('윤철이 얼굴은 달리기 게임의 표정 그림을 쓴다 (새 그림 파일 없음)', h.includes('url(/yc-run3d-faces.webp)') && fs.existsSync(path.join(__dirname, '..', 'frontend/yc-run3d-faces.webp')));
+t('참고한 앱의 이름이나 캐릭터 말을 화면에 쓰지 않는다', !/hamdoku|hamster|햄스터|햄토리 /i.test(h.replace(/\/\*[\s\S]*?\*\//g, '')));
+t('순위표는 sudoku_scores 표, 20등까지, 인스타 아이디만', h.includes('/rest/v1/sudoku_scores') && h.includes('rows.length>=20') && h.includes('function igId('));
+t('순위표가 찌그러지지 않는다', h.includes('#ov>*{flex-shrink:0}'));
+t('스토리 자랑과 전체화면이 다른 게임과 같은 부품을 쓴다', h.includes('/yc-share.js?v=2') && h.includes('/yc-full.js') && h.includes("YCShare.prepare({game:'sudoku'"));
+t('검색에 안 잡히게 해 둔다', h.includes('<meta name="robots" content="noindex,nofollow">'));
+t('게임방에 카드가 있고 순위 1~3등을 보여 준다', games.includes('href="/yc-sudoku.html"') && games.includes('id="topSudoku"') && games.includes("top3('sudoku_scores','topSudoku')"));
+t('게임방은 한 줄에 카드 두 개, 아주 좁은 화면에서만 하나', games.includes('.cards{display:grid;grid-template-columns:1fr 1fr') && games.includes('@media (max-width:339px){.cards{grid-template-columns:1fr}}') && (games.match(/<a class="card"/g) || []).length === 5 && games.indexOf('<div class="cards">') < games.indexOf('<a class="card"'));
+t('게임방 카드의 순위는 이름이 길어도 점수가 잘리지 않는다', games.includes('.top div span:last-child{flex:none}') && games.includes("b.textContent=(Number(v.score)||0)+'점'"));
+t('npm test 에 이 테스트가 묶여 있다', pkg.includes('node tests/yc-sudoku.test.js'));
+
+console.log(`\nyc-sudoku: ${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);
