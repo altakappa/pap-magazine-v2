@@ -167,6 +167,16 @@ a.btn{text-decoration:none;box-sizing:border-box}
 .stage .vlogo{position:absolute;pointer-events:none}
 .stage .vscrim{position:absolute;left:0;right:0;bottom:0;pointer-events:none}
 .stage .vtext{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+/* 자막 미리보기(2027-01-02) — 영상 위에 지금 시간의 줄을 보여 준다. 글꼴은 화면의 것이라 굽는 그림과 조금 다르다(자리 · 크기 · 시간은 같다). */
+.stage .vsub{position:absolute;left:50%;transform:translate(-50%,-50%);width:88%;text-align:center;pointer-events:none;line-height:1.28;
+             white-space:pre-wrap;word-break:keep-all;font-weight:400}
+.subrow{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;align-items:center}   /* 윗줄: 글(폭 전체) · 아랫줄: 시작 · 끝 · ▶ · × */
+.subrow span{flex:0 0 auto;font-size:11px;color:#8a8a92}
+.subrow input{min-height:44px;background:#101014;color:#f2f2f4;border:1px solid #2a2a30;border-radius:10px;font-family:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
+.subrow input.tm{flex:1 1 56px;min-width:0;width:56px;padding:0 4px;text-align:center;font-variant-numeric:tabular-nums}
+.subrow input.tx{flex:1 0 100%;min-width:0;padding:0 10px}
+.subrow button{flex:0 0 38px;min-height:44px;border:1px solid #2a2a30;background:#15151a;color:#c9c9d1;border-radius:10px;font-size:14px;cursor:pointer}
+.subrow.now input.tx{border-color:#f2f2f4}
 /* 손으로 옮기기를 켰을 때만 미리보기가 손가락을 가져간다. 늘 가져가면 폰에서 화면을 내릴 수 없다 —
    미리보기가 화면의 절반을 넘게 차지한다. */
 .stage.hand{outline:2px solid #f2f2f4;outline-offset:2px}
@@ -347,6 +357,7 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
       <div id="vscrim" class="vscrim hide"></div>
       <img id="vtext" class="vtext hide" alt="">
       <img id="vlogo" class="vlogo hide" alt="">
+      <div id="vsub" class="vsub hide"></div>
     </div>
     <div class="seg hide" id="segHand" style="margin-top:10px">
       <button type="button" id="btnHand" aria-pressed="false">사진 손으로 옮기기</button>
@@ -414,6 +425,16 @@ input.txt{width:100%;min-height:48px;background:#101014;color:#f2f2f4;border:1px
     <p class="note" id="textNote" style="margin-top:10px"></p>
   </section>
 
+  <!-- 자막(2027-01-02) — 영상 장에만. 말을 받아써 줄마다 시간을 맞추고, 글과 시간을 고친다. -->
+  <section class="hide" id="secSubs">
+    <p class="lbl">자막 (영상)</p>
+    <button class="btn wide" id="btnSubAuto" type="button">자막 자동 받아쓰기</button>
+    <p class="note" id="subNote" style="margin-top:10px"></p>
+    <div id="subList" style="margin-top:12px"></div>
+    <button class="btn ghost wide" id="btnSubAdd" type="button">＋ 지금 장면에 한 줄 넣기</button>
+    <div id="subStyle" class="sty hide" style="margin-top:12px"></div>
+  </section>
+
   <section class="hide" id="secCaption">
     <p class="lbl">캡션</p>
     <textarea id="caption" placeholder="인스타에 함께 올릴 글"></textarea>
@@ -460,6 +481,7 @@ var handOn = false, ptrs = {}, gest = null;     // 손으로 옮기기
    값: s 크기% · al 정렬 · col 색 · sh 그림자(on/off) · font 글꼴 · em 강조할 말 · emCol 강조 색 · emB 굵게 · dx dy 옮김(1080 폭 기준 px). */
 var textSty = {}, textBoxes = {};               // 표지 제목의 꾸미기 · 미리보기에서 칸이 차지한 자리
 var styOpen = '';                               // 펼쳐 둔 조절판 — 'p:칸' (속지) · 'c:칸' (표지)
+var subBusy = false, subFor = null;             // 자막 받아쓰는 중 · 안내 글이 어느 장의 것인지
 var handAll = false, agest = null, amove = null;      // 전체 손으로 옮기기 · 끄는 기준 · 끄는 동안의 옮김(미리보기 px · 배율)
 var handText = false, tdrag = null, tghost = null;   // 글 손으로 옮기기 · 끄는 중 · 놓은 뒤 새 그림이 올 때까지의 자리 표시
 /* 글꼴 — 서버 textLayer.FONT_OPTS 와 같은 이름(하네스가 둘이 같은지 본다). 전부 우리가 싣고 있는 글꼴이다. */
@@ -521,6 +543,11 @@ function pageDef(key){
 }
 function cur(){ return picked[active] || null; }
 /* 둘째 사진(분할 배치의 아래 사진) — 틀의 칸 표에 type: 'photo' 로 적힌 칸. 장마다 · 틀마다 따로 든다. */
+/* 영상이 드는 창 — 고른 모양에 따라 다르다(바이럴: 위아래 띠 / 위에만 띠). 서버 pageTemplates.winOf 와 같다. */
+function winNow(d, it){
+  if(d && d.winBy){ var k = choiceVal(d, d.winBy.key, it.text[it.tpl]); if(d.winBy.vals[k]) return d.winBy.vals[k]; }
+  return d ? d.win : null;
+}
 /* 고르는 칸의 값 — 안 골랐으면 가운데 것(서버 pageTemplates.choiceOf 와 같다). */
 function choiceVal(d, key, vals){
   var f = d.fields.filter(function(x){ return x.key === key; })[0], v = (vals || {})[key];
@@ -992,7 +1019,7 @@ function syncPage(){
   tdrag = null; tghost = null; agest = null; amove = null;                    // 끌던 글 표시는 장을 넘기면 지운다
   if(layFor(cur()) !== layNow){ applyLayout(); scheduleTextPreview(); }      // 장을 넘겨 자리(커버용 ↔ 본문용)가 바뀌었다
   drawLay(); drawReelMake();
-  drawMode(); drawStart(); drawPage(); drawThumbs(); syncRanges(); drawTextFields(); schedulePagePreview(); paint();
+  drawMode(); drawStart(); drawPage(); drawThumbs(); syncRanges(); drawTextFields(); drawSubs(); schedulePagePreview(); paint();
 }
 
 /* ───────── 세그먼트 ───────── */
@@ -1473,11 +1500,15 @@ function styUI(wrap, it, key, cover){
   function syncB(){ var on = !!(map[key] && map[key].emB); bB.setAttribute('aria-pressed', String(on)); bB.textContent = on ? '강조한 말 굵게 켜짐' : '강조한 말 굵게 꺼짐'; }
   em.addEventListener('input', function(){
     var cu = map[key] || {};
-    if(em.value.trim() && !cu.emCol && !cu.emB) stySet(map, key, 'emB', true);
+    if(em.value.trim() && !cu.emCol && !cu.emB && !cu.emBox) stySet(map, key, 'emB', true);
     set('em', em.value.trim() ? em.value : ''); syncB();
   });
   pn.appendChild(em);
+  pn.appendChild(styLabel('강조한 말의 글자 색'));
   pn.appendChild(stySwatches(o.emCol || '', function(c){ set('emCol', c); }, 'sty_emCol'));
+  /* 말 뒤에 까는 상자(2027-01-02) — 'GD' · '2027 새해' 뒤의 빨간 상자. 글자색은 그대로 두고 말 뒤만 칠한다. */
+  pn.appendChild(styLabel('강조한 말 뒤에 상자 · 글자색은 그대로'));
+  pn.appendChild(stySwatches(o.emBox || '', function(c){ set('emBox', c); }, 'sty_emBox'));
   var sgB = document.createElement('div'); sgB.className = 'seg';
   bB.type = 'button'; bB.id = 'sty_emB';
   bB.addEventListener('click', function(){ set('emB', !(map[key] && map[key].emB)); syncB(); });
@@ -1702,6 +1733,86 @@ function paintTextHand(g, it){
   g.restore();
 }
 
+/* ───────── 자막 (2027-01-02) ─────────
+   도메니코: (GD 새해 인사 릴스) "이거 어플에서 안만들어지네" → 시간에 따라 바뀌는 자막을 "자동 받아쓰기 + 고치기" 로.
+   영상 장마다 줄 목록(it.subs — 시작 s · 끝 e(초) · 글 t)과 모양(it.subSty — size · y · col · font · sh)을 든다.
+   받아쓰기는 단추를 눌렀을 때만 서버에 청한다(외부 음성 인식 — 영상 길이만큼 비용이 든다). 굽는 것은 서버다:
+   줄마다 글자 띠를 만들어 제 시간에만 영상에 얹는다. 화면의 미리보기는 자리 · 크기 · 시간을 보는 용도다(글꼴은 화면의 것). */
+var SUB_DEF = { size: 46, y: 82 };                 // 서버 studioSubs.SUB_DEF 와 같다
+function subsOf(it){ if(!it.subs) it.subs = []; return it.subs; }
+function subNote(t, cls){ var n = $('subNote'); n.textContent = t || ''; n.className = 'note' + (cls ? ' ' + cls : ''); }
+function subTime(v){ var n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.round(n * 10) / 10) : 0; }
+function drawSubs(){
+  var it = cur(), sec = $('secSubs');
+  if(!it || it.kind !== 'video'){ sec.classList.add('hide'); syncSubPreview(); return; }
+  sec.classList.remove('hide');
+  if(subFor !== it){ subFor = it; if(!subBusy) $('subNote').textContent = ''; }   // 다른 장으로 넘어가면 앞 장의 안내를 지운다
+  var subs = subsOf(it), list = $('subList');
+  $('btnSubAuto').disabled = subBusy;
+  $('btnSubAuto').textContent = subBusy ? '받아쓰는 중…' : (subs.length ? '자막 다시 받아쓰기' : '자막 자동 받아쓰기');
+  if(!subBusy && !$('subNote').textContent) subNote('영상의 말을 받아써 줄마다 시간을 맞춰 놓아요. 받아쓴 뒤 글과 시간을 고칠 수 있어요. 이모지는 아직 영상에 들어가지 않아요(글자만).');
+  list.innerHTML = '';
+  subs.forEach(function(c, i){
+    var row = document.createElement('div'); row.className = 'subrow'; row.dataset.i = String(i);
+    var a = document.createElement('input'), b = document.createElement('input'), t = document.createElement('input');
+    [a, b].forEach(function(el){ el.type = 'number'; el.className = 'tm'; el.step = '0.1'; el.min = '0'; el.inputMode = 'decimal'; });
+    a.value = subTime(c.s); b.value = subTime(c.e); a.id = 'sub_s_' + i; b.id = 'sub_e_' + i;
+    a.setAttribute('aria-label', (i + 1) + '번째 줄 시작(초)'); b.setAttribute('aria-label', (i + 1) + '번째 줄 끝(초)');
+    t.type = 'text'; t.className = 'tx'; t.id = 'sub_t_' + i; t.value = c.t || ''; t.maxLength = 80; t.placeholder = '자막'; t.autocapitalize = 'off'; t.autocomplete = 'off';
+    a.addEventListener('input', function(){ c.s = subTime(a.value); invalidate(); syncSubPreview(); });
+    b.addEventListener('input', function(){ c.e = subTime(b.value); invalidate(); syncSubPreview(); });
+    t.addEventListener('input', function(){ c.t = t.value; invalidate(); syncSubPreview(); });
+    var go = document.createElement('button'); go.type = 'button'; go.textContent = '\u25B6'; go.setAttribute('aria-label', '이 줄의 장면으로');
+    go.addEventListener('click', function(){ try { var v = $('vid'); v.currentTime = Math.max(0, Number(c.s) || 0) + 0.02; v.play().catch(function(){}); } catch(_){} syncSubPreview(); });
+    var del = document.createElement('button'); del.type = 'button'; del.textContent = '\u00D7'; del.setAttribute('aria-label', '이 줄 지우기');
+    del.addEventListener('click', function(){ subs.splice(i, 1); invalidate(); drawSubs(); });
+    var la = document.createElement('span'), lb = document.createElement('span'); la.textContent = '시작'; lb.textContent = '끝';
+    row.appendChild(t); row.appendChild(la); row.appendChild(a); row.appendChild(lb); row.appendChild(b); row.appendChild(go); row.appendChild(del);
+    list.appendChild(row);
+  });
+  /* 모양 — 줄이 있을 때만. */
+  var box = $('subStyle'), st = it.subSty || (it.subSty = {});
+  box.classList.toggle('hide', !subs.length);
+  box.innerHTML = '';
+  if(subs.length){
+    var set = function(k, v){ if(v === '' || v === undefined) delete st[k]; else st[k] = v; invalidate(); syncSubPreview(); };
+    box.appendChild(styRange('크기', 'sub_size', 24, 110, 2, st.size || SUB_DEF.size, '', function(v){ set('size', v === SUB_DEF.size ? '' : v); }));
+    box.appendChild(styRange('위아래', 'sub_y', 6, 94, 1, st.y === undefined ? SUB_DEF.y : st.y, '%', function(v){ set('y', v === SUB_DEF.y ? '' : v); }));
+    box.appendChild(styLabel('자막 색'));
+    box.appendChild(stySwatches(st.col || '', function(c){ set('col', c); }, 'sub_col'));
+    box.appendChild(styLabel('글꼴'));
+    var sel = document.createElement('select'); sel.id = 'sub_font';
+    [['', '기본 (프리텐다드 보통)']].concat(STY_FONTS).forEach(function(f){ var op = document.createElement('option'); op.value = f[0]; op.textContent = f[1]; sel.appendChild(op); });
+    sel.value = st.font || '';
+    sel.addEventListener('change', function(){ set('font', sel.value); });
+    box.appendChild(sel);
+    var sg = document.createElement('div'); sg.className = 'seg'; sg.id = 'sub_sh';
+    seg(sg, [{key:'on',label:'그림자 켜기'},{key:'off',label:'그림자 끄기'}], st.sh === 'off' ? 'off' : 'on', function(k){ set('sh', k === 'off' ? 'off' : ''); drawSubs(); });
+    box.appendChild(sg);
+  }
+  syncSubPreview();
+}
+/* 지금 시간의 줄을 영상 위에 보여 준다. */
+function syncSubPreview(){
+  var el = $('vsub'), it = cur(), v = $('vid');
+  if(!it || it.kind !== 'video' || !it.subs || !it.subs.length){ el.classList.add('hide'); return; }
+  var t = v.currentTime || 0, cue = null, at = -1;
+  it.subs.forEach(function(c, i){ if(t >= Number(c.s) && t < Number(c.e) && String(c.t || '').trim()){ cue = c; at = i; } });
+  Array.prototype.forEach.call($('subList').children, function(r){ r.classList.toggle('now', Number(r.dataset.i) === at); });
+  if(!cue){ el.classList.add('hide'); return; }
+  var st = it.subSty || {}, w = $('stage').getBoundingClientRect().width || 1, f = st.font || '';
+  /* 이모지는 굽는 쪽이 빼므로(실린 글꼴에 없다) 미리보기에서도 뺀다. */
+  el.textContent = String(cue.t).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').trim();
+  el.style.top = (st.y === undefined ? SUB_DEF.y : st.y) + '%';
+  el.style.fontSize = ((st.size || SUB_DEF.size) / 1080 * w) + 'px';
+  el.style.color = st.col || '#ffffff';
+  el.style.fontStyle = /^i(LightIt|Italic)$/.test(f) ? 'italic' : 'normal';
+  el.style.fontFamily = /^mono/.test(f) ? 'ui-monospace, Menlo, monospace' : '';
+  el.style.fontWeight = ({ pXLight: 200, pRegular: 400, pMedium: 500, pSemi: 600, pBold: 700, pXBold: 800, iLightIt: 300, iBlack: 900, monoBold: 700 })[f] || 400;
+  el.style.textShadow = st.sh === 'off' ? 'none' : '0 ' + (3 / 1080 * w) + 'px ' + (12 / 1080 * w) + 'px rgba(0,0,0,.85)';
+  el.classList.remove('hide');
+}
+
 /* ───────── 로고 ───────── */
 /* 파일 목록을 화면에 따로 적지 않는다 — 서버 표(brandLayout)가 유일한 출처다. */
 function variantOf(key){
@@ -1801,6 +1912,7 @@ function paint(){
     $('cv').classList.add('hide'); $('vid').classList.remove('hide');
     var v = $('vid');
     if(v.getAttribute('src') !== it.url){ v.src = it.url; v.play().catch(function(){}); }
+    syncSubPreview();
     /* 영상은 CSS 비율 상자 + object-fit:cover 로 보여 준다 — ffmpeg 가 하는
        "판형 비율로 확대 후 중앙 크롭" 과 같은 그림이다. */
     v.style.aspectRatio = '1 / ' + hw;
@@ -1809,8 +1921,9 @@ function paint(){
        그 틀에는 로고 · 그라디언트 · 제목이 없다. */
     var vdef = pageDef(it.tpl), vov = $('vov'), stg = $('stage');
     if(vdef){
-      if(vdef.win){
-        var wt = vdef.win.top / 1080 / hw * 100, wb = vdef.win.bottom / 1080 / hw * 100;
+      var vwin = winNow(vdef, it);
+      if(vwin){
+        var wt = vwin.top / 1080 / hw * 100, wb = vwin.bottom / 1080 / hw * 100;
         stg.style.aspectRatio = '1 / ' + hw;
         v.style.position = 'absolute'; v.style.left = '0'; v.style.top = wt + '%'; v.style.height = (100 - wt - wb) + '%'; v.style.aspectRatio = 'auto';
       } else { stg.style.aspectRatio = ''; v.style.position = ''; v.style.top = ''; v.style.height = ''; }
@@ -1850,6 +1963,7 @@ function paint(){
   }
 
   try { $('vid').pause(); } catch(_){}
+  $('vsub').classList.add('hide');
   $('stage').style.aspectRatio = ''; $('vov').classList.add('hide');
   $('vid').classList.add('hide'); $('vlogo').classList.add('hide');
   $('vscrim').classList.add('hide'); $('vtext').classList.add('hide');
@@ -1970,7 +2084,7 @@ function invalidate(){
 function syncAll(){
   ensureReelCover();
   if(layFor(cur()) !== layNow) applyLayout();
-  drawMode(); drawBrandSegs(); drawAspectSegs(); drawStart(); drawPage(); drawThumbs(); syncRanges(); drawTextFields(); drawLay(); drawReelMake();
+  drawMode(); drawBrandSegs(); drawAspectSegs(); drawStart(); drawPage(); drawThumbs(); syncRanges(); drawTextFields(); drawSubs(); drawLay(); drawReelMake();
   loadLogo(); scheduleTextPreview(); schedulePagePreview(); paint(); updateBar();
 }
 
@@ -2137,6 +2251,54 @@ $('btnReset').addEventListener('click', function(){
 });
 $('btnHand').addEventListener('click', function(){ handOn = !handOn; if(handOn){ handText = false; handAll = false; } syncHand(); paint(); });
 $('btnHandText').addEventListener('click', function(){ handText = !handText; if(handText){ handOn = false; handAll = false; } syncHand(); paint(); });
+$('vid').addEventListener('timeupdate', syncSubPreview);
+$('vid').addEventListener('seeked', syncSubPreview);
+$('btnSubAdd').addEventListener('click', function(){
+  var it = cur(); if(!it || it.kind !== 'video') return;
+  var subs = subsOf(it), now = subTime($('vid').currentTime || 0);
+  if(subs.length >= 120){ subNote('자막은 120줄까지예요.', 'bad'); return; }
+  subs.push({ s: now, e: subTime(now + 2), t: '' });
+  subs.sort(function(a, b){ return a.s - b.s; });
+  invalidate(); drawSubs();
+  var k = subs.map(function(c){ return c.s; }).indexOf(now), el = $('sub_t_' + k);
+  if(el) el.focus();
+});
+/* 받아쓰기 — 영상을 먼저 올리고(이미 올렸으면 다시 올리지 않는다), 서버에 받아써 달라고 한다. 단추를 눌렀을 때만. */
+$('btnSubAuto').addEventListener('click', async function(){
+  var it = cur();
+  if(!it || it.kind !== 'video' || subBusy) return;
+  if(subsOf(it).some(function(c){ return !!String(c.t || '').trim(); }) && !confirm('지금 자막을 지우고 다시 받아쓸까요?')) return;
+  subBusy = true; subNote('영상을 올리는 중이에요…'); drawSubs();
+  try {
+    if(!it.path && it.file){
+      var ur = await fetch('/api/admin/studio/upload-url', { method:'POST', headers:headers(),
+        body: JSON.stringify({ files: [{ name: it.file.name, type: it.file.type, size: it.file.size }] }) });
+      var uj = await ur.json().catch(function(){ return {}; });
+      if(!ur.ok || !uj.uploads || !uj.uploads[0]) throw new Error(uj.message || '업로드 준비에 실패했어요');
+      var put = await fetch(uj.uploads[0].signedUrl, { method:'PUT', headers:{ 'Content-Type': uj.uploads[0].contentType }, body: it.file });
+      if(!put.ok){
+        var why = ''; try { why = await put.text(); } catch(_){}
+        throw new Error((put.status === 413 || /EntityTooLarge|Payload too large|exceeded the maximum/i.test(why))
+          ? '영상이 ' + (Math.round(it.file.size / 1048576 * 10) / 10) + 'MB라서 저장소가 받지 않았어요 (한 파일 한도를 넘었어요). 조금 짧게 자르거나 화질을 낮춰 주세요.'
+          : '영상 업로드에 실패했어요');
+      }
+      it.path = uj.uploads[0].path;
+    }
+    if(!it.path) throw new Error('영상을 올리지 못했어요');
+    subNote('말을 받아쓰는 중이에요 — 영상 길이만큼 걸릴 수 있어요.');
+    var r = await fetch('/api/admin/studio/transcribe', { method:'POST', headers:headers(), body: JSON.stringify({ path: it.path }) });
+    var j = await r.json().catch(function(){ return {}; });
+    if(!r.ok) throw new Error(j.message || '받아쓰지 못했어요');
+    it.subs = (j.cues || []).map(function(c){ return { s: subTime(c.s), e: subTime(c.e), t: String(c.t || '') }; });
+    invalidate();
+    subNote(it.subs.length ? '자막 ' + it.subs.length + '줄을 받아썼어요. 틀린 글과 시간(초)을 고쳐 주세요 — ▶ 를 누르면 그 장면으로 가요.' : (j.message || '말을 찾지 못했어요. 아래에서 직접 넣을 수 있어요.'), '');
+  } catch(e){
+    subNote((e && e.message) || '받아쓰지 못했어요', 'bad');
+  }
+  subBusy = false;
+  if(cur() !== it) $('subNote').textContent = '';     // 그새 다른 장으로 넘어갔으면 그 장에 앞 장의 안내를 남기지 않는다
+  drawSubs();
+});
 $('btnHandAll').addEventListener('click', function(){ handAll = !handAll; if(handAll){ handOn = false; handText = false; } syncHand(); paint(); });
 $('btnVidText').addEventListener('click', function(){ vidText = !vidText; invalidate(); drawTextFields(); paint(); });
 $('btnStartChange').addEventListener('click', function(){ startOpen = true; drawStart(); });
@@ -2253,6 +2415,11 @@ function renderBody(kind, idxs){
       if(p.noPhoto) return { template: p.tpl, text: p.text[p.tpl] || {}, style: styOf(p) };
       if(p.bare) return { template: p.tpl, text: p.text[p.tpl] || {}, style: styOf(p), bare: true };
       var o = { path: p.path, template: p.tpl, text: p.text[p.tpl] || {}, style: styOf(p), adj: p.adj };
+      /* 자막은 영상 장에만 — 글이 있는 줄만 보낸다. */
+      if(p.kind === 'video' && p.subs && p.subs.some(function(c){ return !!String(c.t || '').trim(); })){
+        o.subs = p.subs.filter(function(c){ return !!String(c.t || '').trim(); });
+        o.subStyle = p.subSty || {};
+      }
       photoFields(p).forEach(function(f){ var e = extraOf(p, f.key); if(e && e.path){ if(!o.photos) o.photos = {}; o.photos[f.key] = e.path; } });
       return o;
     })

@@ -2349,6 +2349,7 @@
     "api/admin/studio/page-preview.js": { "includeFiles": "api/_assets/**" },
     "api/admin/studio/publish.js": { "maxDuration": 300, "memory": 1024 },
     "api/admin/studio/translate.js": { "maxDuration": 60 },
+    "api/admin/studio/transcribe.js": { "maxDuration": 300, "memory": 3008 },
     "api/submissions/collab-telegram.js": {
       "maxDuration": 300,
       "memory": 1024

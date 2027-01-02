@@ -144,6 +144,21 @@ async function gridPage(raw, photos, W, H, text, adj) {
 
 /* 영상에도 얹을 수 있는 틀 — 사진 없이도 그려지는 것 전부(2026-12-22. 도메니코: "영상에 텍스트도 올릴수있게해줘. 표지는
    만들수있는데 그외에 것들이안되네"). 사진을 흐려 만드는 상자 · 사진 색에 맞추는 상자 · 분할은 영상에서 그릴 수 없다. */
+/* 영상이 드는 창 — 고른 모양(위에만 / 위아래)에 따라 다르다. 없으면 null(영상 전체 위에 얹는 틀). */
+function winOf(brand, key, text) {
+  const sp = PS.getSheet(String(brand || '').toLowerCase(), key);
+  if (!sp) return null;
+  const v = PS.pickVariant(sp, (text && typeof text === 'object') ? text : {});
+  return v.win ? { top: v.win.top, bottom: v.win.bottom } : null;
+}
+/* 화면에 내려 주는 꼴: 어느 칸의 어느 값일 때 창이 달라지는지. */
+function winByOf(brand, key) {
+  const sp = PS.getSheet(String(brand || '').toLowerCase(), key);
+  if (!sp || !sp.by || Array.isArray(sp.choice)) return null;
+  const vals = {};
+  Object.keys(sp.by).forEach((k) => { if (sp.by[k].win) vals[k] = { top: sp.by[k].win.top, bottom: sp.by[k].win.bottom }; });
+  return Object.keys(vals).length ? { key: sp.choice, vals } : null;
+}
 function videoOk(tpl) { return !!tpl && !!tpl.photo && !tpl.needsPhoto && !tpl.split && !tpl.grid; }
 
 /* 레이아웃 폴더의 나머지 틀 — 값의 표로 적어 둔 것(pageSheets)을 같은 목록에 얹는다.
@@ -194,7 +209,7 @@ function listTemplates(brand) {
     key: k, label: b[k].label, short: b[k].short, group: b[k].group || '', photo: b[k].photo, once: !!b[k].once, needsPhoto: !!b[k].needsPhoto,
     /* thumb: 썸네일로 쓰는 틀(화면의 첫 목록). aspect: 세로(9:16)로 잰 틀 — 고르면 판형도 같이 옮긴다. */
     thumb: !!b[k].thumb, aspect: b[k].aspect || '',
-    video: videoOk(b[k]), win: b[k].win ? { top: b[k].win.top, bottom: b[k].win.bottom } : null,
+    video: videoOk(b[k]), win: b[k].win ? { top: b[k].win.top, bottom: b[k].win.bottom } : null, winBy: winByOf(brand, k),
     /* rawPhoto: 미리보기에 앉히지 않은 사진을 보낸다(분할). boxSize: 상자의 폭 · 높이를 바꿀 수 있는 틀 — [최소, 최대, 기본](1080 폭 기준).
        move: 틀 전체를 옮기고 키울 수 있다(판에 붙은 막 · 띠는 제자리). */
     rawPhoto: !!b[k].rawPhoto, boxSize: b[k].boxSize || null, move: !!b[k].photo && !b[k].split && !b[k].grid || (!b[k].photo && !!b[k].sheet),
@@ -796,4 +811,4 @@ async function renderBareFile(p) {
   return { buffer, ext: 'png', mime: 'image/png' };
 }
 
-module.exports = { TEMPLATES, getTemplate, listTemplates, styleKeys, videoOk, gridCells, GRID, renderPage, renderPageFile, renderOverlay, renderBareFile, LONG, SHORT, ARCHIVE, CARD, BOX, LABEL, PEP_LOGO };
+module.exports = { TEMPLATES, getTemplate, listTemplates, styleKeys, videoOk, winOf, gridCells, GRID, renderPage, renderPageFile, renderOverlay, renderBareFile, LONG, SHORT, ARCHIVE, CARD, BOX, LABEL, PEP_LOGO };

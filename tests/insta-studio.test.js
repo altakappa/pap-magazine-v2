@@ -2244,9 +2244,9 @@ console.log('\n[34] 릴스 — 커버용 · 본문용 따로 / 바이럴 틀 / �
   t('판 밖으로 나가는 창은 무시한다', VO.buildFilter(VO.resolveOpts({ width: 1080, height: 1920, seconds: 0, window: { x: 0, y: 1500, w: 1080, h: 964 } })) === f0);
   t('영상에는 영상에 얹을 수 있는 틀만 받는다', /if \(media === 'video' && tpl && !videoOk\(tpl\)\) \{/.test(RJ));
   t('덮개는 사진 없이 굽는 그림(띠 · 글자), 창은 짝수 화소로', /if \(pg\.tpl\) \{\s*overlay = \(await renderBareFile\(\{ brand: opts\.brand, template: pg\.key, logoRaw, W: opts\.W, H: opts\.H, text: pg\.text, style: pg\.style \}\)\)\.buffer;/.test(RJ)
-    && /const u = opts\.W \/ 1080, even = \(n\) => Math\.round\(n \/ 2\) \* 2;/.test(RJ) && /burnIntro\(raw, overlay, \{ width: opts\.W, height: opts\.H, seconds: 0, window: win \}\)/.test(RJ));
+    && /const u = opts\.W \/ 1080, even = \(n\) => Math\.round\(n \/ 2\) \* 2;/.test(RJ) && /burnIntro\(raw, overlay, \{ width: opts\.W, height: opts\.H, seconds: 0, window: win, cues \}\)/.test(RJ));
   t('화면: 영상 장에서 바이럴을 고를 수 있다 (릴스는 기본 · 바이럴)', /var vt = pageDefs\(\)\.filter\(function\(p\)\{ return p\.video; \}\);\s*return \(isReel\(\) \? \[\{ key:'cover', label:'기본', short:'영상' \}\] : \[BASE_KINDS\[0\], \{ key:'photo', label:'영상만', short:'영상' \}\]\)\.concat\(vt\);/.test(UI));
-  t('화면: 미리보기에서 덮개를 영상 위에 얹고 영상을 창에 넣는다', /<img id="vov" class="vtext hide" alt="">/.test(UI) && /var wt = vdef\.win\.top \/ 1080 \/ hw \* 100, wb = vdef\.win\.bottom \/ 1080 \/ hw \* 100;/.test(UI) && /v\.style\.top = wt \+ '%'; v\.style\.height = \(100 - wt - wb\) \+ '%';/.test(UI));
+  t('화면: 미리보기에서 덮개를 영상 위에 얹고 영상을 창에 넣는다', /<img id="vov" class="vtext hide" alt="">/.test(UI) && /var wt = vwin\.top \/ 1080 \/ hw \* 100, wb = vwin\.bottom \/ 1080 \/ hw \* 100;/.test(UI) && /v\.style\.top = wt \+ '%'; v\.style\.height = \(100 - wt - wb\) \+ '%';/.test(UI));
 
   console.log('  · 자리 — 커버용 / 본문용');
   t('자리가 둘인 판형(PAP 9:16)에서만 고른다', /function layHas\(\)\{ var L = \(\(brand\(\)\.layouts \|\| \{\}\)\[aspect\]\) \|\| \{\}; return !!\(L\.image && L\.video\); \}/.test(UI));
@@ -2799,6 +2799,171 @@ console.log('\n[41] 업로드가 거절되면 까닭을 알려 준다 · 번역 
   const ST8 = require(path.join(ROOT, 'api/_lib/studioTranslate.js'));
   t('번역의 출력 한도를 넉넉히 준다 (제목 2000 · 본문 6000 이상)', ST8.buildRequest('제목', false).max_tokens >= 2000 && ST8.buildRequest('본문', true).max_tokens >= 6000);
   t('답이 비면 왜 비었는지 로그에 남긴다 (stop_reason · 칸 종류)', /stop_reason=' \+ \(json && json\.stop_reason\) \+ ' · blocks=' \+ claudeBlockTypes\(json\)/.test(R('api/_lib/studioTranslate.js')) && typeof require(path.join(ROOT, 'api/_lib/claudeModel.js')).claudeBlockTypes === 'function');
+}
+
+console.log('\n[42] 말 뒤 상자 · 위에만 검은 띠 · 시간 따라 바뀌는 자막');
+{
+  /* 도메니코 2027-01-02: (GD 새해 인사 릴스를 보내며) "이거 어플에서 안만들어지네" —
+     안 되는 것: "말 뒤 빨간 상자, 시간따라 바뀌는 자막, 위에만 검은 띠". 자막은 "자동 받아쓰기 + 고치기". */
+  const sharp = require('sharp');
+  const TL9 = require(path.join(ROOT, 'api/_lib/textLayer.js'));
+  const PT9 = require(path.join(ROOT, 'api/_lib/pageTemplates.js'));
+  const VO9 = require(path.join(ROOT, 'api/_lib/videoOverlay.js'));
+  const SB = require(path.join(ROOT, 'api/_lib/studioSubs.js'));
+  const RJ9 = R('api/admin/studio/render.js'), TR9 = R('api/admin/studio/transcribe.js');
+  const W9 = 540, H9 = 960;
+  const raw9 = async (buf) => sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const count = (im, fn) => { let n = 0; for (let i = 0; i < im.data.length; i += 4) if (fn(im.data[i], im.data[i + 1], im.data[i + 2], im.data[i + 3])) n++; return n; };
+  const isRed = (r, g, b, a) => a > 250 && Math.abs(r - 151) < 6 && Math.abs(g - 22) < 6 && Math.abs(b - 22) < 6;
+
+  console.log('  · 강조한 말 뒤에 상자');
+  {
+    const c = TL9.cleanStyle({ l1: { em: 'GD', emBox: '#971616' }, l2: { em: 'x', emBox: 'red' }, l3: { em: 'x', emBox: '#971616', emCol: '#FFFFFF', emB: true } });
+    t('상자 색은 #rrggbb 만 받는다 (이상한 값뿐이면 강조가 통째로 빠진다)', c.l1.em === 'GD' && c.l1.emBox === '#971616' && !('l2' in c) && c.l3.emBox === '#971616' && c.l3.emCol === '#ffffff' && c.l3.emB === true, JSON.stringify(c));
+    const text = { l1: 'GD가 전하는', l2: '2027 새해 인사!' };
+    const plain = await raw9((await PT9.renderBareFile({ brand: 'pap', template: 'viral', W: W9, H: H9, text })).buffer);
+    const boxed = await raw9((await PT9.renderBareFile({ brand: 'pap', template: 'viral', W: W9, H: H9, text, style: { l1: { em: 'GD', emBox: '#971616' }, l2: { em: '2027 새해', emBox: '#971616' } } })).buffer);
+    const r0 = count(plain, isRed), r1 = count(boxed, isRed);
+    t('고른 말 뒤에만 상자가 깔린다 (안 고르면 없다)', r0 === 0 && r1 > 1500 && r1 < W9 * 80, r0 + ' → ' + r1);
+    const white = (im) => count(im, (r, g, b, a) => a > 250 && r > 235 && g > 235 && b > 235);
+    t('글자는 제 색(흰색) 그대로다', Math.abs(white(plain) - white(boxed)) < white(plain) * 0.12 && white(boxed) > 300, white(plain) + ' · ' + white(boxed));
+    t('화면: 「강조한 말 뒤에 상자」 색 고르기 · 상자만 골라도 강조가 남는다', UI.indexOf("'sty_emBox'") >= 0 && /set\('emBox', c\)/.test(UI) && /!cu\.emCol && !cu\.emB && !cu\.emBox/.test(UI));
+  }
+
+  console.log('  · 바이럴: 위에만 검은 띠');
+  {
+    const px = (im, x, y) => { const i = (y * im.info.width + x) * 4; return [im.data[i], im.data[i + 1], im.data[i + 2], im.data[i + 3]].join(','); };
+    for (const brand of ['pap', 'pepperit']) {
+      const both = await raw9((await PT9.renderBareFile({ brand, template: 'viral', W: W9, H: H9, text: { l1: 'Top', l2: 'Only' } })).buffer);
+      const top = await raw9((await PT9.renderBareFile({ brand, template: 'viral', W: W9, H: H9, text: { l1: 'Top', l2: 'Only', band: 'top' } })).buffer);
+      t(brand + ': 안 고르면 종전 그대로 위아래 띠, 「위에만」 이면 아래가 비어 있다', px(both, 270, 20) === '0,0,0,255' && px(both, 270, 940) === '0,0,0,255' && px(top, 270, 20) === '0,0,0,255' && px(top, 270, 940).split(',')[3] === '0' && px(top, 270, 760).split(',')[3] === '0',
+        [px(both, 270, 940), px(top, 270, 940)].join(' | '));
+      t(brand + ': 영상이 드는 창도 따라 바뀐다 (위에만 → 띠 아래부터 끝까지)', JSON.stringify(PT9.winOf(brand, 'viral', {})) === '{"top":526,"bottom":430}' && JSON.stringify(PT9.winOf(brand, 'viral', { band: 'both' })) === '{"top":526,"bottom":430}'
+        && JSON.stringify(PT9.winOf(brand, 'viral', { band: 'top' })) === '{"top":526,"bottom":0}' && PT9.winOf(brand, 'news', {}) === null);
+      const d = PT9.listTemplates(brand).filter((x) => x.key === 'viral')[0];
+      t(brand + ': 화면에 내려 주는 표에도 있다 (winBy) · 고르는 칸의 기본은 위아래', JSON.stringify(d.winBy) === '{"key":"band","vals":{"top":{"top":526,"bottom":0}}}' && d.fields.filter((f) => f.key === 'band')[0].options.map((o) => o.key).join(',') === 'top,both');
+    }
+    t('굽기와 화면이 같은 창을 쓴다', /const tw = winOf\(opts\.brand, pg\.key, pg\.text\);/.test(RJ9) && /var vwin = winNow\(vdef, it\);/.test(UI) && /if\(d && d\.winBy\)\{ var k = choiceVal\(d, d\.winBy\.key, it\.text\[it\.tpl\]\); if\(d\.winBy\.vals\[k\]\) return d\.winBy\.vals\[k\]; \}/.test(UI));
+  }
+
+  console.log('  · 자막 줄 거르기 · 묶기');
+  {
+    const c = SB.cleanCues([{ s: 5, e: 7, t: ' 둘째  줄 ' }, { s: 0, e: 6, t: '첫 줄' }, { s: 'x', e: 2, t: 'bad' }, { s: 8, e: 8, t: '짧다' }, { s: 9, e: 10, t: '   ' }, null, { s: 10, e: 99999, t: 'a'.repeat(200) }, { s: -3, e: 0.1, t: '맨 앞' }], 12);
+    t('시작순으로 · 겹치면 앞 줄을 줄이고 · 빈 줄과 이상한 줄은 버린다', c.map((x) => x.t.slice(0, 4)).join('|') === '맨 앞|첫 줄|둘째 줄|짧다|aaaa' && c[0].s === 0 && c[0].e === 0.25 && c[1].s === 0.25 && c[1].e === 5 && c[3].e - c[3].s >= 0.25 && c[4].t.length === 80 && c[4].s === 10 && c[4].e === 12, JSON.stringify(c).slice(0, 300));
+    t('줄 수는 120까지', SB.cleanCues(Array.from({ length: 300 }, (_, i) => ({ s: i, e: i + 0.5, t: 'x' + i }))).length === 120 && SB.cleanCues('nope').length === 0);
+    const st = SB.cleanSubStyle({ size: 9999, y: -5, col: 'red', font: 'comic', sh: 'off' }), d0 = SB.cleanSubStyle(null);
+    t('모양: 범위 안으로 · 모르는 글꼴과 색은 기본으로', st.size === 140 && st.y === 4 && st.col === '#ffffff' && st.font === 'pRegular' && st.sh === 'off' && d0.size === 46 && d0.y === 82 && d0.sh === 'on' && SB.cleanSubStyle({ font: 'iLightIt', col: '#FFEE00' }).font === 'iLightIt');
+    t('화면의 기본값이 서버와 같다 (크기 46 · 높이 82%)', /var SUB_DEF = \{ size: 46, y: 82 \};/.test(UI) && SB.SUB_DEF.size === 46 && SB.SUB_DEF.y === 82);
+    const w = (word, start, end) => ({ word, start, end });
+    const g = SB.groupWords([w('사실', 0.1, 0.4), w('다사다난한', 0.45, 1.1), w('날들이', 1.15, 1.6), w('있었는데요.', 1.65, 2.3), w('올해는', 3.4, 3.8), w('더', 3.85, 4.0), w('좋은', 4.05, 4.3), w('음악으로', 4.35, 4.9), w('찾아뵙겠습니다', 4.95, 5.9)]);
+    t('낱말을 짧은 줄로 묶는다 — 쉬면 끊고, 길면 끊고, 끝의 마침표는 뗀다', g.length >= 3 && g.every((x) => x.t.length <= 16 && x.e > x.s) && g[0].s === 0.1 && !/[.,]$/.test(g.map((x) => x.t).join('|')) && g.map((x) => x.t).join(' ') === '사실 다사다난한 날들이 있었는데요 올해는 더 좋은 음악으로 찾아뵙겠습니다', JSON.stringify(g));
+    const sp = SB.splitByTime('Happy new year everyone, thank you for all the love this year', 10, 16);
+    t('시간이 한 덩어리뿐인 글은 글자 수만큼 나눠 준다', sp.length >= 2 && Math.abs(sp[0].s - 10) < 1e-9 && Math.abs(sp[sp.length - 1].e - 16) < 1e-9 && sp.every((x, i) => i === 0 || Math.abs(x.s - sp[i - 1].e) < 1e-9) && sp.every((x) => x.t.length <= 28));
+    const spans = SB.speechSpans('[silencedetect @ 0x1] silence_start: 2.0\n[silencedetect @ 0x1] silence_end: 3.5 | silence_duration: 1.5\n[silencedetect @ 0x1] silence_start: 20.0\n', 24);
+    t('쉬는 자리로 말 덩어리를 나눈다 (긴 덩어리는 6초씩)', spans.length === 4 && spans[0].s === 0 && Math.abs(spans[0].e - 2.1) < 1e-9 && Math.abs(spans[1].s - 3.45) < 1e-9 && spans.every((x) => x.e - x.s <= 7.001) && Math.abs(spans[3].e - 20.1) < 1e-9, JSON.stringify(spans));
+  }
+
+  console.log('  · 자막 띠 · 영상에 얹기');
+  {
+    const strips = await SB.cueStrips([{ s: 1, e: 2.5, t: '새해 복 많이 받으세요' }, { s: 2.5, e: 4, t: 'Happy new year' }], { y: 80 }, 1080, 1920);
+    const m = await Promise.all(strips.map((x) => sharp(x.png).metadata()));
+    t('줄마다 글자 띠 하나 — 판 전체가 아니라 글자 둘레만', strips.length === 2 && m.every((x, i) => x.hasAlpha && x.width === m[i].width && x.width < 1080 && x.height < 260 && x.width > 200), m.map((x) => x.width + 'x' + x.height).join(' '));
+    t('띠는 짝수 자리 · 짝수 크기로 판 안에 놓인다 · 가운데 · 정한 높이', strips.every((x, i) => x.x % 2 === 0 && x.y % 2 === 0 && m[i].width % 2 === 0 && m[i].height % 2 === 0 && x.x + m[i].width <= 1080 && Math.abs(x.x + m[i].width / 2 - 540) < 12 && Math.abs(x.y + m[i].height / 2 - 1920 * 0.8) < 60) && strips[0].s === 1 && strips[0].e === 2.5,
+      strips.map((x, i) => [x.x, x.y, m[i].width, m[i].height].join(',')).join(' | '));
+    const em = await SB.cueStrips([{ s: 0, e: 1, t: '있었는데요 \u{1F979}' }, { s: 1, e: 2, t: '있었는데요' }, { s: 2, e: 3, t: '\u{1F979}\u{2764}\u{FE0F}' }], {}, 1080, 1920);
+    const me = await Promise.all(em.map((x) => sharp(x.png).metadata()));
+    t('실린 글꼴에 없는 글자(이모지)는 빈 네모로 찍지 않고 뺀다 · 이모지뿐인 줄은 얹지 않는다', SB.drawable('있었는데요 \u{1F979}', SB.cleanSubStyle()) === '있었는데요' && SB.drawable('Happy 2027!', SB.cleanSubStyle()) === 'Happy 2027!' && em.length === 2 && me[0].width === me[1].width, em.length + ' · ' + me.map((x) => x.width).join(','));
+    const f0 = VO9.buildFilter(VO9.resolveOpts({ width: 1080, height: 1920, seconds: 0 }));
+    t('자막이 없으면 굽는 필터는 종전 그대로', VO9.withCues(f0, []) === f0 && VO9.withCues(f0, null) === f0);
+    t('자막은 제 시간에만 얹는다 (enable=between)', VO9.withCues(f0, [{ x: 100, y: 1500, s: 1, e: 2.5 }, { x: 120, y: 1502, s: 2.5, e: 4 }])
+      === "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[bg];[1:v]format=rgba[ov];[bg][ov]overlay=0:0[v0];[v0][2:v]overlay=100:1500:enable='between(t,1.00,2.50)'[v1];[v1][3:v]overlay=120:1502:enable='between(t,2.50,4.00)'[v]", VO9.withCues(f0, [{ x: 100, y: 1500, s: 1, e: 2.5 }]));
+    t('굽기: 영상 장의 자막을 받아 띠로 만들어 넘긴다 · 띠를 못 만들면 자막 없이 굽지 않는다', /subs: \(media === 'video' && Array\.isArray\(it\.subs\)\) \? it\.subs : null,/.test(RJ9) && /cueStrips\(pg\.subs, pg\.subStyle, opts\.W, opts\.H\)/.test(RJ9) && /code: 'subs_layout_failed'/.test(RJ9));
+  }
+
+  console.log('  · 받아쓰기 (바깥은 가짜 — 진짜 음성 인식을 부르지 않는다)');
+  {
+    const keep = { f: global.fetch, k: process.env.OPENAI_API_KEY, m: process.env.STUDIO_STT_MODEL, fb: process.env.STUDIO_STT_FALLBACK, w: console.warn, e: console.error };
+    const calls = [];
+    try {
+      console.warn = () => {}; console.error = () => {};
+      delete process.env.STUDIO_STT_MODEL; delete process.env.STUDIO_STT_FALLBACK;
+      global.fetch = async () => { calls.push('x'); throw new Error('부르면 안 된다'); };
+      delete process.env.OPENAI_API_KEY;
+      const none = await SB.transcribe(Buffer.from('x'));
+      t('열쇠가 없으면 부르지 않고 알린다', none.code === 'stt_unavailable' && none.cues.length === 0 && calls.length === 0);
+
+      /* 실린 ffmpeg 이 이 기계에서 도는지 먼저 본다(맥에서 깐 것은 리눅스에서 안 돈다). 안 돌면 건너뛴다 —
+         PAP_TEST_FFMPEG 에 도는 ffmpeg 의 경로를 주면 그것으로 검사한다. */
+      const os = require('os'), cp = require('child_process');
+      const runs = (b) => { try { cp.execFileSync(b, ['-version'], { timeout: 15000, stdio: 'ignore' }); return true; } catch (_) { return false; } };
+      let bin = VO9.ffmpegPath(), swap = null;
+      if (!(bin && runs(bin)) && process.env.PAP_TEST_FFMPEG && runs(process.env.PAP_TEST_FFMPEG)) {
+        let key = null; try { key = require.resolve(path.join(ROOT, 'node_modules/ffmpeg-static')); } catch (_) { /* 없음 */ }
+        if (key) { swap = { key, old: require.cache[key] }; require.cache[key] = { id: key, filename: key, loaded: true, exports: process.env.PAP_TEST_FFMPEG }; bin = VO9.ffmpegPath(); }
+      }
+      if (!(bin && runs(bin))) console.log('    (이 기계에서 도는 ffmpeg 이 없다 — 소리를 꺼내는 검사는 건너뛴다)');
+      else {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pap-stt-test-'));
+        try {
+          const mk = (name, args) => { cp.execFileSync(bin, ['-y', '-hide_banner', '-loglevel', 'error'].concat(args, [path.join(dir, name)]), { timeout: 60000 }); return fs.readFileSync(path.join(dir, name)); };
+          /* 견본 영상(3초 삐 소리 · 1초 소리 없음)은 이 자리에서 만든다. 못 만드는 ffmpeg 이면(코덱 없음) 건너뛴다 — 우리 코드의 잘못이 아니다. */
+          let talk = null, mute = null;
+          try {
+            talk = mk('talk.mp4', ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=3', '-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=3', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac']);
+            mute = mk('mute.mp4', ['-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+          } catch (e) { console.log('    (견본 영상을 만들지 못했다 — 소리를 꺼내는 검사는 건너뛴다: ' + String(e && e.message).split('\n')[0].slice(0, 80) + ')'); }
+          if (talk && mute) {
+          process.env.OPENAI_API_KEY = 'test-key-not-real';
+          const seen = [];
+          const json = (o, status) => ({ ok: !status, status: status || 200, json: async () => o, text: async () => JSON.stringify(o) });
+          global.fetch = async (url, init) => {
+            const fd = init.body, model = fd.get('model'); seen.push({ url: String(url), model, fmt: fd.get('response_format'), gran: fd.getAll('timestamp_granularities[]').join(','), file: fd.get('file').size, auth: init.headers.Authorization });
+            return json({ text: '새해 복 많이 받으세요', words: [{ word: '새해', start: 0.2, end: 0.6 }, { word: '복', start: 0.65, end: 0.8 }, { word: '많이', start: 0.85, end: 1.2 }, { word: '받으세요', start: 1.25, end: 1.9 }] });
+          };
+          const a = await SB.transcribe(talk, { language: 'ko' });
+          t('첫 길: 낱말마다의 시간을 청하고(verbose_json · word) 줄로 묶어 돌려준다', !a.code && a.engine === 'whisper-1' && a.cues.length === 1 && a.cues[0].t === '새해 복 많이 받으세요' && a.cues[0].s === 0.2 && a.cues[0].e === 1.9
+            && seen.length === 1 && /\/v1\/audio\/transcriptions$/.test(seen[0].url) && seen[0].fmt === 'verbose_json' && /word/.test(seen[0].gran) && seen[0].file > 800 && seen[0].file < 200000, JSON.stringify([a, seen]).slice(0, 400));
+
+          seen.length = 0;
+          global.fetch = async (url, init) => {
+            const model = init.body.get('model'); seen.push(model);
+            if (model === 'whisper-1') return json({ error: { message: 'The model `whisper-1` has been deprecated' } }, 404);
+            return json({ text: '올해도 잘 부탁드립니다' });
+          };
+          const b = await SB.transcribe(talk);
+          t('첫 길이 막히면(모델 종료 등) 쉬는 자리로 나눠 글만 받아쓴다 — 시간은 우리가 단다', !b.code && b.engine === 'gpt-transcribe' && b.cues.length >= 1 && b.cues.map((x) => x.t).join(' ') === '올해도 잘 부탁드립니다' && b.cues[0].s === 0 && b.cues[b.cues.length - 1].e > 2.5 && seen[0] === 'whisper-1' && seen.slice(1).every((x) => x === 'gpt-transcribe') && seen.length >= 2, JSON.stringify([b, seen]));
+
+          global.fetch = async () => json({ error: { message: 'down' } }, 500);
+          const c = await SB.transcribe(talk);
+          t('둘 다 실패하면 실패라고 알린다 (빈 자막을 성공처럼 돌려주지 않는다)', c.code === 'stt_failed' && c.cues.length === 0);
+
+          calls.length = 0;
+          global.fetch = async () => { calls.push('x'); return json({ text: '' }); };
+          const d = await SB.transcribe(mute);
+          t('소리 없는 영상은 부르지 않고 알린다', d.code === 'no_audio' && calls.length === 0, JSON.stringify(d));
+          }
+        } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* 무시 */ } }
+      }
+      if (swap) { if (swap.old) require.cache[swap.key] = swap.old; else delete require.cache[swap.key]; }
+    } finally {
+      global.fetch = keep.f; console.warn = keep.w; console.error = keep.e;
+      const put = (k, v) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; };
+      put('OPENAI_API_KEY', keep.k); put('STUDIO_STT_MODEL', keep.m); put('STUDIO_STT_FALLBACK', keep.fb);
+    }
+    t('받아쓰기 길: 관리자만 · 우리가 올린 영상 경로만 · 아무것도 저장하지 않는다', /const admin = await requireAdmin\(req, res\);\s*if \(!admin\) return;/.test(TR9) && /const SAFE_PATH = \/\^studio\\\/\[A-Za-z0-9_-\]\+\\\/\[0-9\]\+_\[a-z0-9\]\+\\\.\(\?:mp4\|mov\)\$\/;/.test(TR9) && !/\.upload\(|\.insert\(|\.update\(/.test(TR9));
+    const vj = JSON.parse(R('vercel.json'));
+    t('받아쓰기 길은 오래 돌 수 있다 (maxDuration 300)', !!vj.functions['api/admin/studio/transcribe.js'] && vj.functions['api/admin/studio/transcribe.js'].maxDuration === 300);
+    /* 자동으로 부르지 않는다 — 단추를 눌렀을 때만(영상 길이만큼 돈이 든다). 크론이 부르지도 않는다. */
+    t('받아쓰기는 단추를 눌렀을 때만 부른다 (자동 · 크론 없음)', (UI.match(/\/api\/admin\/studio\/transcribe/g) || []).length === 1 && /\$\('btnSubAuto'\)\.addEventListener\('click', async function\(\)\{[\s\S]{0,2600}\/api\/admin\/studio\/transcribe/.test(UI) && !(vj.crons || []).some((c) => /transcribe/.test(c.path)));
+  }
+
+  console.log('  · 화면');
+  t('자막 칸은 영상 장에만 나온다', /<section class="hide" id="secSubs">/.test(UI) && /if\(!it \|\| it\.kind !== 'video'\)\{ sec\.classList\.add\('hide'\); syncSubPreview\(\); return; \}/.test(UI));
+  t('줄마다 시작 · 끝 · 글을 고치고, 그 장면으로 가고, 지우고, 한 줄 넣는다', ["'sub_s_'", "'sub_e_'", "'sub_t_'"].every((id) => UI.indexOf(id) >= 0) && /v\.currentTime = Math\.max\(0, Number\(c\.s\) \|\| 0\) \+ 0\.02;/.test(UI) && /subs\.splice\(i, 1\); invalidate\(\); drawSubs\(\);/.test(UI) && /id="btnSubAdd"/.test(UI) && /subs\.push\(\{ s: now, e: subTime\(now \+ 2\), t: '' \}\);/.test(UI));
+  t('모양: 크기 · 위아래 · 색 · 글꼴 · 그림자', ["'sub_size'", "'sub_y'", "'sub_col'"].every((id) => UI.indexOf(id) >= 0) && /sel\.id = 'sub_font';/.test(UI) && /sg\.id = 'sub_sh';/.test(UI));
+  t('미리보기: 영상의 지금 시간에 맞는 줄을 보여 준다', /<div id="vsub" class="vsub hide"><\/div>/.test(UI) && /\$\('vid'\)\.addEventListener\('timeupdate', syncSubPreview\);/.test(UI) && /if\(t >= Number\(c\.s\) && t < Number\(c\.e\) && String\(c\.t \|\| ''\)\.trim\(\)\)\{ cue = c; at = i; \}/.test(UI));
+  t('굽기 요청: 영상 장에 글이 있는 줄만 자막으로 싣는다', /if\(p\.kind === 'video' && p\.subs && p\.subs\.some\(function\(c\)\{ return !!String\(c\.t \|\| ''\)\.trim\(\); \}\)\)\{\s*o\.subs = p\.subs\.filter\(function\(c\)\{ return !!String\(c\.t \|\| ''\)\.trim\(\); \}\);\s*o\.subStyle = p\.subSty \|\| \{\};/.test(UI));
+  t('자막을 고치면 만든 결과물을 버린다 (옛 자막이 구워진 영상을 내보내지 않게)', /t\.addEventListener\('input', function\(\)\{ c\.t = t\.value; invalidate\(\); syncSubPreview\(\); \}\);/.test(UI) && /it\.subs = \(j\.cues \|\| \[\]\)\.map\([\s\S]{0,140}\);\s*invalidate\(\);/.test(UI));
 }
 
   console.log('\npassed: ' + pass + '   failed: ' + fail);

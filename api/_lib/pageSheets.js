@@ -605,7 +605,11 @@ const SHEETS = {
        — PAP 용 PSD 는 없다(새로 지은 틀). video: 영상에도 얹는다. win: 영상이 드는 창(1080 폭 기준 위 · 아래 띠의 두께). */
     viral: {
       label: '바이럴 (위아래 검은 띠)', short: '바이럴', group: '스토리', H0: 1920, thumb: true, video: true, win: { top: 526, bottom: 430 },
+      /* band(2027-01-02. 도메니코: 위에만 검은 띠) — 'top' 이면 아래 띠를 빼고 영상을 띠 아래 끝까지 채운다. 안 고르면 위아래(종전 그대로). */
+      choice: 'band',
+      by: { top: { shades: [{ pin: 'top', pts: [[0, 1], [525, 1], [526, 0]] }], win: { top: 526, bottom: 0 } }, both: {} },
       fields: [
+        { key: 'band', label: '검은 띠', rows: 1, type: 'choice', options: [{ key: 'top', label: '위에만' }, { key: 'both', label: '위아래' }] },
         { key: 'l1', label: '첫 줄 · 굵게', rows: 1, type: 'line', placeholder: 'PFW Men’s 2027' },
         { key: 'l2', label: '둘째 줄', rows: 1, type: 'line', placeholder: '지금 파리에서 가장 뜨거운 장면' },
       ],
@@ -623,7 +627,11 @@ const SHEETS = {
     /* [Pepperit]Sub_9X16.psd — '본문 바이럴'. 9:16. 위아래를 검게 가리고 가운데에 사진, 위 검은 띠에 두 줄(분홍 + 흰색). */
     viral: {
       label: '위아래 검은 띠', short: '검은띠', group: '세로', H0: 1920, thumb: true, video: true, win: { top: 526, bottom: 430 },
+      /* band(2027-01-02. 도메니코: 위에만 검은 띠) — 'top' 이면 아래 띠를 빼고 영상을 띠 아래 끝까지 채운다. 안 고르면 위아래(종전 그대로). */
+      choice: 'band',
+      by: { top: { shades: [{ pin: 'top', pts: [[0, 1], [525, 1], [526, 0]] }], win: { top: 526, bottom: 0 } }, both: {} },
       fields: [
+        { key: 'band', label: '검은 띠', rows: 1, type: 'choice', options: [{ key: 'top', label: '위에만' }, { key: 'both', label: '위아래' }] },
         { key: 'l1', label: '첫 줄 · 분홍', rows: 1, type: 'line', placeholder: '2 AM Where you at?' },
         { key: 'l2', label: '둘째 줄 · 흰색', rows: 1, type: 'line', placeholder: '샷티 어디 있었어요?' },
       ],

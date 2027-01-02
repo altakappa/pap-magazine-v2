@@ -106,6 +106,22 @@ function buildFilter(o) {
 }
 
 /**
+ * 자막 띠(2027-01-02) — 제 시간에만 얹는 작은 그림들. 기본 필터의 마지막 [v] 뒤에 차례로 잇는다.
+ * cues: [{ x, y, s, e }] (입력 번호는 2 부터 — 0 영상 · 1 덮개). 자막이 없으면 기본 필터 그대로다.
+ */
+function withCues(filter, cues) {
+  const list = Array.isArray(cues) ? cues : [];
+  if (!list.length) return filter;
+  const at = filter.lastIndexOf('[v]');
+  let out = filter.slice(0, at) + '[v0]';
+  list.forEach((c, i) => {
+    out += ';[v' + i + '][' + (i + 2) + ":v]overlay=" + Math.round(c.x) + ':' + Math.round(c.y)
+      + ":enable='between(t," + Number(c.s).toFixed(2) + ',' + Number(c.e).toFixed(2) + ")'" + (i === list.length - 1 ? '[v]' : '[v' + (i + 1) + ']');
+  });
+  return out;
+}
+
+/**
  * @param {Buffer} videoBuffer  원본 mp4
  * @param {Buffer} overlayPng   투명 배경 오버레이 (celebThumb.renderOverlay)
  * @param {object} opts         DEFAULTS 참고. **variant('feed'|'reels') 를 줄 것** —
@@ -131,11 +147,15 @@ async function burnIntro(videoBuffer, overlayPng, opts) {
   try {
     fs.writeFileSync(inPath, videoBuffer);
     fs.writeFileSync(ovPath, overlayPng);
+    /* 자막 띠 — opts.cues: [{ png, x, y, s, e }]. 줄마다 그림 파일 하나, 제 시간에만 얹는다. */
+    const cues = (opts && Array.isArray(opts.cues)) ? opts.cues.filter((c) => c && c.png && c.png.length && Number(c.e) > Number(c.s)).slice(0, 120) : [];
+    const cueIn = [];
+    cues.forEach((c, i) => { const p = path.join(dir, 'c' + i + '.png'); fs.writeFileSync(p, c.png); cueIn.push('-i', p); });
 
     const args = [
       '-y', '-hide_banner', '-loglevel', 'error',
-      '-i', inPath, '-i', ovPath,
-      '-filter_complex', buildFilter(o),
+      '-i', inPath, '-i', ovPath, ...cueIn,
+      '-filter_complex', withCues(buildFilter(o), cues),
       '-map', '[v]', '-map', '0:a?',
       '-c:v', 'libx264', '-preset', o.preset, '-crf', String(o.crf),
       '-pix_fmt', 'yuv420p',
@@ -238,4 +258,4 @@ async function cropToVariant(videoBuffer, variant, opts) {
   }
 }
 
-module.exports = { burnIntro, cropToVariant, isEnabled, buildFilter, ffmpegPath, DEFAULTS, dimsForVariant, resolveOpts };
+module.exports = { burnIntro, cropToVariant, isEnabled, buildFilter, withCues, ffmpegPath, DEFAULTS, dimsForVariant, resolveOpts };

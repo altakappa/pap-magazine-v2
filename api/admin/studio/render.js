@@ -23,7 +23,7 @@ const { supabaseAdmin } = require('../../_lib/supabase');
 const { requireAdmin } = require('../../_lib/auth');
 const { handleCors } = require('../../_lib/cors');
 const { resolveStudioOpts, clampAdj } = require('../../_lib/brandLayout');
-const { getTemplate, renderPageFile, renderBareFile, videoOk } = require('../../_lib/pageTemplates');
+const { getTemplate, renderPageFile, renderBareFile, videoOk, winOf } = require('../../_lib/pageTemplates');
 const { getRawLogo, instaCompositeFile, logoOverlayPng } = require('../../_lib/instaComposite');
 
 const SRC_BUCKET = 'pap-temp';
@@ -139,6 +139,9 @@ module.exports = async function handler(req, res) {
       text: (it.text && typeof it.text === 'object') ? it.text : {},
       /* 글 꾸미기 — 칸마다 얹는 덮어쓰기(크기 · 색 · 정렬 · 글꼴 · 강조 · 옮김 · 그림자). 값은 그리는 쪽이 거른다(textLayer.cleanStyle). */
       style: (it.style && typeof it.style === 'object') ? it.style : null,
+      /* 자막(영상 장만) — 줄마다 시작 · 끝 · 글, 그리고 모양. 값은 그리는 쪽이 거른다(studioSubs.cleanCues · cleanSubStyle). */
+      subs: (media === 'video' && Array.isArray(it.subs)) ? it.subs : null,
+      subStyle: (it.subStyle && typeof it.subStyle === 'object') ? it.subStyle : null,
     });
   }
 
@@ -231,9 +234,11 @@ module.exports = async function handler(req, res) {
         let overlay, win = null;
         if (pg.tpl) {
           overlay = (await renderBareFile({ brand: opts.brand, template: pg.key, logoRaw, W: opts.W, H: opts.H, text: pg.text, style: pg.style })).buffer;
-          if (pg.tpl.win) {
+          /* 창은 고른 모양에 따라 다르다(바이럴: 위아래 띠 / 위에만 띠). */
+          const tw = winOf(opts.brand, pg.key, pg.text);
+          if (tw) {
             const u = opts.W / 1080, even = (n) => Math.round(n / 2) * 2;
-            const y = even(pg.tpl.win.top * u), h = even(opts.H - pg.tpl.win.top * u - pg.tpl.win.bottom * u);
+            const y = even(tw.top * u), h = even(opts.H - tw.top * u - tw.bottom * u);
             if (h >= 16) win = { x: 0, y, w: opts.W, h };
           }
         } else {
@@ -246,7 +251,16 @@ module.exports = async function handler(req, res) {
         }
         /* seconds: 0 = 전 구간. 도메니코 2026-08-23: "섬네일은 3초 후에
            사라지지 않고 계속 유지하자". */
-        const burned = await burnIntro(raw, overlay, { width: opts.W, height: opts.H, seconds: 0, window: win });
+        /* 자막 — 줄마다 글자 띠를 만들어 제 시간에만 얹는다. 띠를 못 만들면 자막 없이 굽지 않고 알린다(자막이 빠진 줄 모르고 올리지 않게). */
+        let cues = [];
+        if (pg.subs && pg.subs.length) {
+          try { cues = await require('../../_lib/studioSubs').cueStrips(pg.subs, pg.subStyle, opts.W, opts.H); }
+          catch (e) {
+            console.error('[studio/render] 자막 조판 실패:', e.message);
+            return res.status(422).json({ message: '자막을 앉히지 못했습니다', code: 'subs_layout_failed' });
+          }
+        }
+        const burned = await burnIntro(raw, overlay, { width: opts.W, height: opts.H, seconds: 0, window: win, cues });
         if (!burned || !burned.length) {
           console.error('[studio/render] 영상 굽기 실패 — burnIntro null');
           return res.status(422).json({

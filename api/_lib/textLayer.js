@@ -470,10 +470,12 @@ function cleanStyle(raw) {
     if (dx) o.dx = dx;
     if (dy) o.dy = dy;
     const terms = emTerms(r.em);
-    if (terms.length && (HEX6.test(String(r.emCol || '')) || r.emB === true)) {
+    /* emBox(2027-01-02): 강조할 말 **뒤에 까는 상자**의 색 — 글자색은 그대로 두고 말 뒤만 칠한다('GD' · '2027 새해' 뒤의 빨간 상자). */
+    if (terms.length && (HEX6.test(String(r.emCol || '')) || r.emB === true || HEX6.test(String(r.emBox || '')))) {
       o.em = terms.join(', ');
       if (HEX6.test(String(r.emCol || ''))) o.emCol = String(r.emCol).toLowerCase();
       if (r.emB === true) o.emB = true;
+      if (HEX6.test(String(r.emBox || ''))) o.emBox = String(r.emBox).toLowerCase();
     }
     if (Object.keys(o).length) out[k] = o;
   }
@@ -506,7 +508,10 @@ function styleBlock(b, st, u, opt) {
   if (st.font && FONT_OPTS[st.font]) { b.font = FONT_OPTS[st.font].font; b.fallback = FONT_OPTS[st.font].fallback; }
   const terms = emTerms(st.em);
   if (terms.length && !b.box) {
-    if (st.emCol) { b.highlight = terms; b.highlightColor = st.emCol; }
+    /* 상자와 글자색 강조는 같은 자리(highlight)를 쓴다 — 둘 다 고르면 상자가 이긴다(상자 위의 글자는 제 색 그대로).
+       상자의 키는 글자 크기에 맞춘다(아카이브 틀의 빨간 상자와 같은 비율: 위 0.83 · 아래 0.12). */
+    if (st.emBox) { b.highlight = terms; b.highlightColor = st.emBox; b.box = { up: b.px * 0.86, down: b.px * 0.16, padX: b.px * 0.05 }; }
+    else if (st.emCol) { b.highlight = terms; b.highlightColor = st.emCol; }
     if (st.emB) { b.bold = terms; b.boldFont = 'pretendardExtraBold'; b.boldFallback = undefined; }
   }
   if (st.dx) b.dx = (Number(b.dx) || 0) + st.dx * u;
